@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:mmb_app/component/custom_widget.dart';
 import 'package:mmb_app/utils/theme/app.fonts.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
 import '../../component/home_appbar.dart';
 import '../../network/provider/bottom_provider.dart';
@@ -28,11 +29,24 @@ class ProfileScreen extends StatefulWidget {
 class _ProfileScreenState extends State<ProfileScreen> {
   String accountType = '';
   bool isLoading = true;
+  String appVersion = '';
 
   @override
   void initState() {
     super.initState();
     _checkAccountType();
+    _loadAppVersion();
+  }
+
+  /// Version from pubspec.yaml (`version: 1.2.0+5` -> "1.2.0").
+  Future<void> _loadAppVersion() async {
+    try {
+      final info = await PackageInfo.fromPlatform();
+      if (!mounted) return;
+      setState(() => appVersion = info.version);
+    } catch (e) {
+      debugPrint('App version load error: $e');
+    }
   }
 
   Future<void> _checkAccountType() async {
@@ -930,7 +944,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
                           Center(
                             child: AppText(
-                              "App Version 1.2",
+                              appVersion.isEmpty
+                                  ? ""
+                                  : "App Version $appVersion",
                               style: TextStyle(
                                 color: Colors.grey,
                                 fontSize: 12.sp,

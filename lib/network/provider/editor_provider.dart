@@ -864,6 +864,17 @@ class EditorProvider extends ChangeNotifier with MyNotifier {
     if (!r.left.isFinite || !r.top.isFinite || !r.width.isFinite || !r.height.isFinite) {
       return null;
     }
+    // A picked mask / image-relative clip is flipped together with the media;
+    // a canvas-pinned (absolute) window is not.
+    if (_imageMaskUrls[id] != null ||
+        imageClipPath(id)?['absolutePositioned'] != true) {
+      if (templateFlipX(id)) {
+        r = Rect.fromLTWH(w - r.right, r.top, r.width, r.height);
+      }
+      if (templateFlipY(id)) {
+        r = Rect.fromLTWH(r.left, h - r.bottom, r.width, r.height);
+      }
+    }
     r = r.intersect(Rect.fromLTWH(0, 0, w, h));
     if (r.width <= 1 || r.height <= 1) return null;
     // Practically the whole image is visible -> normal box.
@@ -1178,6 +1189,8 @@ class EditorProvider extends ChangeNotifier with MyNotifier {
     _clipWindows[id] = <String, dynamic>{'released': true};
     _maskEditRect = rect;
     _applyMaskRect(id, rect);
+    // Mask changed inside EDIT MASK -> auto save at once.
+    _editRevision++;
     _syncCurrentPage();
     notifyListeners();
   }
@@ -1955,8 +1968,20 @@ class EditorProvider extends ChangeNotifier with MyNotifier {
     _lastSnapshotAt = null;
   }
 
+  /// Goes up on every user edit. The editor's auto save watches it, so an
+  /// edit calls the project API even if the exported JSON looks the same.
+  int get editRevision => _editRevision;
+  int _editRevision = 0;
+
+  /// For edits kept outside this provider (brand frame).
+  void markEdited() {
+    _editRevision++;
+    notifyListeners();
+  }
+
   /// Call BEFORE changing anything. Records the current state as an undo step.
   void _saveState() {
+    _editRevision++;
     final now = DateTime.now();
 
     // Sliders call this on every tick. Changes that follow each other within
@@ -4309,8 +4334,9 @@ class EditorProvider extends ChangeNotifier with MyNotifier {
         'flipX': templateFlipX(id),
         'flipY': templateFlipY(id),
         'isBackground': _templateBackgroundIds.contains(id),
-        // Image colour tools that used to be lost on save.
-        if (item.type == 'image')
+        // Image colour tools + mask. A VIDEO can be masked too: without this
+        // its mask was never in the JSON (no API call, lost on re-open).
+        if (item.type == 'image' || item.type == 'video')
           'imageAdjust': {
             'filterIntensity': imageFilterIntensity(id),
             'tint': imageTint(id),
@@ -4715,6 +4741,7 @@ class EditorProvider extends ChangeNotifier with MyNotifier {
     }
     if (_undoStack.isEmpty) return;
 
+    _editRevision++;
     _redoStack.add(_takeSnapshot());
     _applySnapshot(_undoStack.removeLast());
     _lastSnapshotAt = null;
@@ -4724,6 +4751,7 @@ class EditorProvider extends ChangeNotifier with MyNotifier {
   void redo() {
     if (_redoStack.isEmpty) return;
 
+    _editRevision++;
     _undoStack.add(_takeSnapshot());
     _applySnapshot(_redoStack.removeLast());
     _lastSnapshotAt = null;
@@ -5809,6 +5837,7 @@ class EditorProvider extends ChangeNotifier with MyNotifier {
     _pageNames.insert(newIndex, name);
     // The open page stays open, only its position in the list changes.
     _currentPageIndex = _pageIds.indexOf(openId);
+    _editRevision++;
     notifyListeners();
   }
 
@@ -6221,6 +6250,36 @@ class EditorProvider extends ChangeNotifier with MyNotifier {
 
     _items[index] = transformed.copyWith(position: nextPosition);
 
+    // NORMAL drag (not EDIT MASK): a canvas-pinned mask window must travel
+    // together with its image / video. Only inside EDIT MASK does the picture
+    // move behind a fixed window.
+    final pureMove = position != null &&
+        scale == null &&
+        rotation == null &&
+        width == null &&
+        height == null;
+    if (pureMove && _clipEditId != id) {
+      final delta = nextPosition - current.position;
+      if (delta != Offset.zero) {
+        // Template clipPath that is absolutePositioned but not yet copied
+        // into _clipWindows: copy it first so it can be shifted.
+        if (_clipWindows[id] == null) {
+          final c = imageClipPath(id);
+          if (c != null && c['absolutePositioned'] == true) {
+            _clipWindows[id] = Map<String, dynamic>.from(
+              jsonDecode(jsonEncode(c)) as Map,
+            );
+          }
+        }
+        final win = _clipWindows[id];
+        if (win != null &&
+            win['released'] != true &&
+            win['absolutePositioned'] == true) {
+          _shiftClipWindow(id, delta);
+        }
+      }
+    }
+
     // EDIT MASK on a picked mask: the mask stays fixed on the canvas while
     // the picture moves / scales behind it.
     if (_clipEditId == id && _maskEditRect != null) {
@@ -6238,6 +6297,7 @@ class EditorProvider extends ChangeNotifier with MyNotifier {
     final base = _transformBaseline;
     _transformBaseline = null;
     if (base == null) return; // the gesture never changed anything
+    _editRevision++;
     _pushUndo(base);
     _lastSnapshotAt = null;
     final moved = _lastMovedId;

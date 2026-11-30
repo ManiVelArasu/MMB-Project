@@ -106,7 +106,7 @@ class TemplateEditScreen extends StatelessWidget {
 
       resolvedCanvasHeight =
           double.tryParse(heightValue?.toString() ?? '') ??
-              resolvedCanvasHeight;
+          resolvedCanvasHeight;
 
       final uid = args['templateUid'] ?? args['template_uid'] ?? args['uid'];
 
@@ -262,9 +262,9 @@ class _EditorViewState extends State<EditorView> {
     final h = item.height * sc;
     final coversPage =
         item.position.dx.abs() <= 12 &&
-            item.position.dy.abs() <= 12 &&
-            w >= provider.canvasWidth * 0.95 &&
-            h >= provider.canvasHeight * 0.95;
+        item.position.dy.abs() <= 12 &&
+        w >= provider.canvasWidth * 0.95 &&
+        h >= provider.canvasHeight * 0.95;
     if (!coversPage) return false;
     // A canvas-sized PNG with transparent areas (person / sticker cut-out)
     // is a NORMAL image, not a background. Only an (almost) fully opaque
@@ -290,7 +290,7 @@ class _EditorViewState extends State<EditorView> {
       if (response.statusCode != 200) return null;
       final bytes = await response.fold<List<int>>(
         <int>[],
-            (buffer, data) => buffer..addAll(data),
+        (buffer, data) => buffer..addAll(data),
       );
       client.close();
       final dir = await getTemporaryDirectory();
@@ -309,10 +309,10 @@ class _EditorViewState extends State<EditorView> {
   ///  * text  -> text editor (never the crop screen of an image behind it)
   ///  * image -> crop screen of THAT image (not another one lying below it)
   Future<void> _handleItemDoubleTap(
-      BuildContext context,
-      EditorProvider provider,
-      String reportedId,
-      ) async {
+    BuildContext context,
+    EditorProvider provider,
+    String reportedId,
+  ) async {
     var targetId = reportedId;
     final tapAt = _lastTapCanvasPos;
     if (tapAt != null) {
@@ -382,10 +382,10 @@ class _EditorViewState extends State<EditorView> {
 
   /// Canva-style crop (Auto / Aspect ratio / Rotate / Expand).
   Future<void> _cropSelectedImage(
-      BuildContext context,
-      EditorProvider provider,
-      String itemId,
-      ) async {
+    BuildContext context,
+    EditorProvider provider,
+    String itemId,
+  ) async {
     final matching = provider.items.where((e) => e.id == itemId);
     if (matching.isEmpty) return;
     final item = matching.first;
@@ -398,11 +398,11 @@ class _EditorViewState extends State<EditorView> {
 
     final result = await Navigator.of(context, rootNavigator: true)
         .push<CanvaCropResult>(
-      MaterialPageRoute(
-        fullscreenDialog: true,
-        builder: (_) => CanvaCropScreen(source: source),
-      ),
-    );
+          MaterialPageRoute(
+            fullscreenDialog: true,
+            builder: (_) => CanvaCropScreen(source: source),
+          ),
+        );
     if (result == null || !mounted) return;
 
     // The picture was shown filling the item box, so 1 source px =
@@ -421,7 +421,7 @@ class _EditorViewState extends State<EditorView> {
     final cs = math.cos(item.rotation), sn = math.sin(item.rotation);
     final shift =
         Offset(local.dx * cs - local.dy * sn, local.dx * sn + local.dy * cs) *
-            item.scale;
+        item.scale;
     final oldCentre =
         item.position + Offset(item.width, item.height) * item.scale / 2;
     final newCentre = oldCentre + shift;
@@ -463,11 +463,11 @@ class _EditorViewState extends State<EditorView> {
   }
 
   Future<bool> _confirmReplaceBackground(
-      BuildContext context,
-      EditorProvider provider,
-      String imageUrl, {
-        String? selectedItemId,
-      }) async {
+    BuildContext context,
+    EditorProvider provider,
+    String imageUrl, {
+    String? selectedItemId,
+  }) async {
     final replace = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -620,6 +620,7 @@ class _EditorViewState extends State<EditorView> {
   bool _projectSaveQueued = false;
   String _projectSaveStatus = '';
   String? _lastQueuedContent;
+  int _projectSaveRetries = 0;
   int _lastPageCount = 1;
 
   // Small preview of every page, keyed by the page's stable id. A page's
@@ -648,10 +649,20 @@ class _EditorViewState extends State<EditorView> {
 
   String? _lastSavedProjectContent;
 
+  /// Changes when the canvas JSON changes OR the user edits anything.
+  String _projectSignature(EditorProvider provider, String content) =>
+      '${provider.editRevision}|$content';
+
+  void _onBrandFrameChangedForProjectSave() {
+    if (!_projectAutoSaveReady || !mounted) return;
+    _editorRef?.markEdited();
+  }
+
   void _attachProjectAutoSaveListener() {
     if (_projectSaveListenerAttached || !mounted) return;
     final editorProvider = context.read<EditorProvider>();
     editorProvider.addListener(_onEditorChangedForProjectSave);
+    ActiveBrandFrame.instance.addListener(_onBrandFrameChangedForProjectSave);
     _projectSaveListenerAttached = true;
   }
 
@@ -660,12 +671,16 @@ class _EditorViewState extends State<EditorView> {
 
     // EditorProvider notifies for UI-only changes too (upload progress,
     // media gallery refresh, selection panels, etc.). Only schedule a save
-    // when the actual canvas JSON has changed.
+    // when the canvas JSON changed or the user made an edit.
     final editorProvider = context.read<EditorProvider>();
-    final currentContent = jsonEncode(editorProvider.exportCurrentPageJson());
+    final currentContent = _projectSignature(
+      editorProvider,
+      jsonEncode(editorProvider.exportCurrentPageJson()),
+    );
     if (currentContent == _lastQueuedContent) return;
 
     _lastQueuedContent = currentContent;
+    _projectSaveRetries = 0;
     _projectSaveTimer?.cancel();
     _projectSaveStatus = 'Saving...';
     setState(() {});
@@ -756,10 +771,14 @@ class _EditorViewState extends State<EditorView> {
         // Export the latest canvas content without truncating text.
         final content = jsonEncode(editorProvider.exportCurrentPageJson());
 
+        final signature = _projectSignature(editorProvider, content);
+
         // `force` = a page was deleted / duplicated from the Pages sheet:
         // always call PATCH project/{id}, even when the open page's JSON
         // did not change.
-        if (!forceThis && content == _lastSavedProjectContent) {
+        if (!forceThis && signature == _lastSavedProjectContent) {
+          _projectSaveStatus = 'Saved';
+          if (mounted) setState(() {});
           continue;
         }
         forceThis = false;
@@ -781,10 +800,12 @@ class _EditorViewState extends State<EditorView> {
         if (!mounted) return;
 
         if (success) {
-          _lastSavedProjectContent = content;
+          _lastSavedProjectContent = signature;
+          _projectSaveRetries = 0;
           _projectSaveStatus = 'Saved';
         } else {
           _projectSaveStatus = 'Save failed';
+          _retryProjectSave();
         }
 
         setState(() {});
@@ -794,10 +815,19 @@ class _EditorViewState extends State<EditorView> {
 
       if (mounted) {
         setState(() => _projectSaveStatus = 'Save failed');
+        _retryProjectSave();
       }
     } finally {
       _projectSaveRunning = false;
     }
+  }
+
+  /// A failed save is tried again (3 times), without waiting for a new edit.
+  void _retryProjectSave() {
+    if (_projectSaveRetries >= 3) return;
+    _projectSaveRetries++;
+    _projectSaveTimer?.cancel();
+    _projectSaveTimer = Timer(const Duration(seconds: 5), _saveProjectNow);
   }
 
   Future<void> _showPlanRequiredDialog() async {
@@ -826,7 +856,7 @@ class _EditorViewState extends State<EditorView> {
             ),
             content: const AppText(
               'You have reached your Business Posts Templates limit. '
-                  'Please upgrade your plan or buy a top-up to continue.',
+              'Please upgrade your plan or buy a top-up to continue.',
             ),
             actions: [
               TextButton(
@@ -878,8 +908,9 @@ class _EditorViewState extends State<EditorView> {
     _editorRef = editorProvider;
     _projectRef = context.read<ProjectProvider>();
     final initialContent = jsonEncode(editorProvider.exportCurrentPageJson());
-    _lastQueuedContent = initialContent;
-    _lastSavedProjectContent = initialContent;
+    final initialSignature = _projectSignature(editorProvider, initialContent);
+    _lastQueuedContent = initialSignature;
+    _lastSavedProjectContent = initialSignature;
     _lastPageCount = editorProvider.pageCount;
 
     _projectAutoSaveReady = true;
@@ -982,7 +1013,7 @@ class _EditorViewState extends State<EditorView> {
       // loaded canvas and JSON-encode it exactly once.
       final selectedSize =
           resizeCanvas ??
-              Size(editorProvider.canvasWidth, editorProvider.canvasHeight);
+          Size(editorProvider.canvasWidth, editorProvider.canvasHeight);
       if (selectedSize.width > 0 && selectedSize.height > 0) {
         editorProvider.setCanvasSize(selectedSize.width, selectedSize.height);
       }
@@ -1165,10 +1196,10 @@ class _EditorViewState extends State<EditorView> {
 
   /// Loads a saved project into the editor, then calls the UPDATE project API.
   Future<void> _openExistingProject(
-      EditorProvider editorProvider,
-      ProjectProvider projectProvider,
-      String projectUid,
-      ) async {
+    EditorProvider editorProvider,
+    ProjectProvider projectProvider,
+    String projectUid,
+  ) async {
     final content = widget.projectContent?.trim() ?? '';
 
     if (content.isEmpty) {
@@ -1250,10 +1281,10 @@ class _EditorViewState extends State<EditorView> {
   }
 
   Future<void> _addRemoteShape(
-      BuildContext context,
-      EditorProvider provider,
-      String url,
-      ) async {
+    BuildContext context,
+    EditorProvider provider,
+    String url,
+  ) async {
     try {
       final uri = Uri.tryParse(url);
       if (uri == null || !uri.hasScheme) {
@@ -1274,7 +1305,7 @@ class _EditorViewState extends State<EditorView> {
 
         final bytes = await response.fold<List<int>>(
           <int>[],
-              (buffer, data) => buffer..addAll(data),
+          (buffer, data) => buffer..addAll(data),
         );
 
         final contentType =
@@ -1364,10 +1395,10 @@ class _EditorViewState extends State<EditorView> {
   }
 
   Future<void> _addLocalShape(
-      BuildContext context,
-      EditorProvider provider,
-      String assetPath,
-      ) async {
+    BuildContext context,
+    EditorProvider provider,
+    String assetPath,
+  ) async {
     try {
       final pictureInfo = await vg.loadPicture(
         svg.SvgAssetLoader(assetPath),
@@ -1465,9 +1496,9 @@ class _EditorViewState extends State<EditorView> {
 
   /// true = frame applied (sheet can close).
   Future<bool> _applyMineFrame(
-      BusinessProfileProvider bp,
-      dynamic frame,
-      ) async {
+    BusinessProfileProvider bp,
+    dynamic frame,
+  ) async {
     final uid = _frameUid(frame);
     if (uid.isEmpty) return false;
 
@@ -1555,10 +1586,10 @@ class _EditorViewState extends State<EditorView> {
   }
 
   void _showFramesBottomSheet(
-      BuildContext context,
-      EditorProvider provider,
-      bool isDark,
-      ) {
+    BuildContext context,
+    EditorProvider provider,
+    bool isDark,
+  ) {
     final bp = context.read<BusinessProfileProvider>();
     final bgColor = isDark ? const Color(0xFF1E1E1E) : Colors.white;
     final textColor = isDark ? Colors.white : const Color(0xFF1B1B1B);
@@ -1594,11 +1625,11 @@ class _EditorViewState extends State<EditorView> {
                     onTap: imageUrl.isEmpty || p.isFrameDetailLoading
                         ? null
                         : () async {
-                      final ok = await _applyMineFrame(p, frame);
-                      if (ok && modalContext.mounted) {
-                        Navigator.pop(modalContext);
-                      }
-                    },
+                            final ok = await _applyMineFrame(p, frame);
+                            if (ok && modalContext.mounted) {
+                              Navigator.pop(modalContext);
+                            }
+                          },
                     child: Opacity(
                       opacity: isApplied ? 0.5 : 1,
                       child: Stack(
@@ -1619,23 +1650,23 @@ class _EditorViewState extends State<EditorView> {
                                 borderRadius: BorderRadius.circular(9),
                                 child: imageUrl.isEmpty
                                     ? const Center(
-                                  child: Icon(
-                                    Icons.image_not_supported_rounded,
-                                    color: Colors.grey,
-                                  ),
-                                )
+                                        child: Icon(
+                                          Icons.image_not_supported_rounded,
+                                          color: Colors.grey,
+                                        ),
+                                      )
                                     : Image.network(
-                                  imageUrl,
-                                  fit: BoxFit.contain,
-                                  errorBuilder: (_, __, ___) =>
-                                  const Center(
-                                    child: Icon(
-                                      Icons
-                                          .image_not_supported_rounded,
-                                      color: Colors.grey,
-                                    ),
-                                  ),
-                                ),
+                                        imageUrl,
+                                        fit: BoxFit.contain,
+                                        errorBuilder: (_, __, ___) =>
+                                            const Center(
+                                              child: Icon(
+                                                Icons
+                                                    .image_not_supported_rounded,
+                                                color: Colors.grey,
+                                              ),
+                                            ),
+                                      ),
                               ),
                             ),
                           ),
@@ -1777,10 +1808,10 @@ class _EditorViewState extends State<EditorView> {
   }
 
   void _showTemplatesBottomSheet(
-      BuildContext context,
-      EditorProvider provider,
-      bool isDark,
-      ) {
+    BuildContext context,
+    EditorProvider provider,
+    bool isDark,
+  ) {
     // Chips + templates all come from the API through EditorProvider.
     provider.fetchEditorTemplateCategories();
     final chipScroll = ScrollController();
@@ -1799,8 +1830,8 @@ class _EditorViewState extends State<EditorView> {
               final selectedIndex = chips.isEmpty
                   ? 0
                   : p.selectedEditorTemplateCategoryIndex
-                  .clamp(0, chips.length - 1)
-                  .toInt();
+                        .clamp(0, chips.length - 1)
+                        .toInt();
               final templates = p.editorSelectedCategoryTemplates;
               final loadingTemplates = p.isEditorSelectedCategoryLoading;
               final fg = isDark ? Colors.white : Colors.black;
@@ -1822,8 +1853,8 @@ class _EditorViewState extends State<EditorView> {
                     decoration: BoxDecoration(
                       color: selected
                           ? (isDark
-                          ? const Color(0xFF4A2024)
-                          : const Color(0xFFFFE3E3))
+                                ? const Color(0xFF4A2024)
+                                : const Color(0xFFFFE3E3))
                           : (isDark ? const Color(0xFF24262B) : Colors.white),
                       borderRadius: BorderRadius.circular(22),
                       border: Border.all(
@@ -1896,10 +1927,10 @@ class _EditorViewState extends State<EditorView> {
                   onTap: uid.isEmpty
                       ? null
                       : () async {
-                    Navigator.pop(modalContext);
-                    await provider.loadTemplateByUid(uid);
-                    if (mounted) setState(() {});
-                  },
+                          Navigator.pop(modalContext);
+                          await provider.loadTemplateByUid(uid);
+                          if (mounted) setState(() {});
+                        },
                   child: Container(
                     decoration: BoxDecoration(
                       color: isDark
@@ -1915,24 +1946,24 @@ class _EditorViewState extends State<EditorView> {
                     clipBehavior: Clip.antiAlias,
                     child: imageUrl.isEmpty
                         ? const Center(
-                      child: Icon(
-                        Icons.image_outlined,
-                        color: Colors.grey,
-                        size: 30,
-                      ),
-                    )
+                            child: Icon(
+                              Icons.image_outlined,
+                              color: Colors.grey,
+                              size: 30,
+                            ),
+                          )
                         : Image.network(
-                      imageUrl,
-                      cacheWidth: 800,
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, __, ___) => const Center(
-                        child: Icon(
-                          Icons.broken_image_outlined,
-                          color: Colors.grey,
-                          size: 30,
-                        ),
-                      ),
-                    ),
+                            imageUrl,
+                            cacheWidth: 800,
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, __, ___) => const Center(
+                              child: Icon(
+                                Icons.broken_image_outlined,
+                                color: Colors.grey,
+                                size: 30,
+                              ),
+                            ),
+                          ),
                   ),
                 );
               }
@@ -2203,10 +2234,10 @@ class _EditorViewState extends State<EditorView> {
   }
 
   void _showTextStylesBottomSheet(
-      BuildContext context,
-      EditorProvider provider,
-      bool isDark,
-      ) {
+    BuildContext context,
+    EditorProvider provider,
+    bool isDark,
+  ) {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -2342,7 +2373,7 @@ class _EditorViewState extends State<EditorView> {
                       fontSize: AppFontSize.fontSize14,
                       fontWeight: fontWeight,
                       color:
-                      textColor ?? (isDark ? Colors.white : Colors.black),
+                          textColor ?? (isDark ? Colors.white : Colors.black),
                     ),
                   ),
                 ),
@@ -2400,11 +2431,11 @@ class _EditorViewState extends State<EditorView> {
   }
 
   void _showMediaBottomSheet(
-      BuildContext context,
-      EditorProvider provider,
-      bool isDark, {
-        bool elementsOnly = false,
-      }) {
+    BuildContext context,
+    EditorProvider provider,
+    bool isDark, {
+    bool elementsOnly = false,
+  }) {
     // 0 uploads, 1 elements, 2 images, 3 videos
     int selectedTab = elementsOnly ? 1 : 0;
     String? expandedCategory;
@@ -2443,11 +2474,11 @@ class _EditorViewState extends State<EditorView> {
     ];
 
     void loadCategory(
-        String query,
-        void Function(void Function()) setState, {
-          int limit = 4,
-          bool force = false,
-        }) {
+      String query,
+      void Function(void Function()) setState, {
+      int limit = 4,
+      bool force = false,
+    }) {
       if (query == 'shapes') {
         if (!force && provider.elementCategoryAssets(query).isNotEmpty) return;
         if (provider.isElementCategoryLoading(query)) return;
@@ -2581,10 +2612,10 @@ class _EditorViewState extends State<EditorView> {
             }
 
             Widget elementCard(
-                String url, {
-                  bool locked = false,
-                  VoidCallback? onTap,
-                }) {
+              String url, {
+              bool locked = false,
+              VoidCallback? onTap,
+            }) {
               final isLocalShape = url.startsWith('assets/shapes/');
               final bool isSvg = url
                   .toLowerCase()
@@ -2594,71 +2625,71 @@ class _EditorViewState extends State<EditorView> {
 
               final Widget preview = url.isEmpty
                   ? const Icon(
-                Icons.image_not_supported_outlined,
-                color: Colors.grey,
-              )
+                      Icons.image_not_supported_outlined,
+                      color: Colors.grey,
+                    )
                   : isLocalShape
                   ? SvgPicture.asset(
-                url,
-                fit: BoxFit.contain,
-                width: 58,
-                height: 58,
-                placeholderBuilder: (_) => const Center(
-                  child: SizedBox(
-                    width: 16,
-                    height: 16,
-                    child: CircularProgressIndicator(strokeWidth: 1.5),
-                  ),
-                ),
-                errorBuilder: (_, __, ___) => const Icon(
-                  Icons.broken_image_outlined,
-                  color: Colors.grey,
-                ),
-              )
+                      url,
+                      fit: BoxFit.contain,
+                      width: 58,
+                      height: 58,
+                      placeholderBuilder: (_) => const Center(
+                        child: SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 1.5),
+                        ),
+                      ),
+                      errorBuilder: (_, __, ___) => const Icon(
+                        Icons.broken_image_outlined,
+                        color: Colors.grey,
+                      ),
+                    )
                   : isSvg
                   ? SvgPicture.network(
-                url,
-                fit: BoxFit.contain,
-                placeholderBuilder: (_) => const Center(
-                  child: SizedBox(
-                    width: 16,
-                    height: 16,
-                    child: CircularProgressIndicator(strokeWidth: 1.5),
-                  ),
-                ),
-                errorBuilder: (_, __, ___) =>
-                const Icon(Icons.image_outlined, color: Colors.grey),
-              )
+                      url,
+                      fit: BoxFit.contain,
+                      placeholderBuilder: (_) => const Center(
+                        child: SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 1.5),
+                        ),
+                      ),
+                      errorBuilder: (_, __, ___) =>
+                          const Icon(Icons.image_outlined, color: Colors.grey),
+                    )
                   : Image.network(
-                url,
-                cacheWidth: 800,
-                fit: BoxFit.contain,
-                errorBuilder: (_, __, ___) =>
-                const Icon(Icons.image_outlined, color: Colors.grey),
-                loadingBuilder: (context, child, progress) {
-                  if (progress == null) return child;
-                  return const Center(
-                    child: SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: CircularProgressIndicator(strokeWidth: 1.5),
-                    ),
-                  );
-                },
-              );
+                      url,
+                      cacheWidth: 800,
+                      fit: BoxFit.contain,
+                      errorBuilder: (_, __, ___) =>
+                          const Icon(Icons.image_outlined, color: Colors.grey),
+                      loadingBuilder: (context, child, progress) {
+                        if (progress == null) return child;
+                        return const Center(
+                          child: SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(strokeWidth: 1.5),
+                          ),
+                        );
+                      },
+                    );
 
               return GestureDetector(
                 onTap: locked
                     ? null
                     : onTap ??
-                        () {
-                      if (isLocalShape) {
-                        _addLocalShape(modalContext, provider, url);
-                      } else {
-                        provider.addFreePikElement(url);
-                        Navigator.pop(modalContext);
-                      }
-                    },
+                          () {
+                            if (isLocalShape) {
+                              _addLocalShape(modalContext, provider, url);
+                            } else {
+                              provider.addFreePikElement(url);
+                              Navigator.pop(modalContext);
+                            }
+                          },
                 child: Stack(
                   children: [
                     Container(
@@ -2672,11 +2703,11 @@ class _EditorViewState extends State<EditorView> {
                         border: Border.all(
                           color: locked
                               ? (isDark
-                              ? Colors.orange.withValues(alpha: .55)
-                              : Colors.orange.shade200)
+                                    ? Colors.orange.withValues(alpha: .55)
+                                    : Colors.orange.shade200)
                               : (isDark
-                              ? Colors.white12
-                              : const Color(0xFFE8E8E8)),
+                                    ? Colors.white12
+                                    : const Color(0xFFE8E8E8)),
                         ),
                       ),
                       clipBehavior: Clip.antiAlias,
@@ -2716,15 +2747,15 @@ class _EditorViewState extends State<EditorView> {
             }
 
             Widget assetCategoryCard(
-                AssetCategoryItem item, {
-                  bool isShape = false,
-                }) {
+              AssetCategoryItem item, {
+              bool isShape = false,
+            }) {
               final previewUrl = item.previewKey;
 
               final rawAssetKey = item.s3Key.trim();
               final assetUrl =
-              rawAssetKey.startsWith('http://') ||
-                  rawAssetKey.startsWith('https://')
+                  rawAssetKey.startsWith('http://') ||
+                      rawAssetKey.startsWith('https://')
                   ? rawAssetKey
                   : '${FreePikService.assetCdnBaseUrl}/${rawAssetKey.replaceFirst(RegExp(r'^/+'), '')}';
 
@@ -2734,21 +2765,21 @@ class _EditorViewState extends State<EditorView> {
                 onTap: item.isLocked
                     ? null
                     : () async {
-                  if (isShape) {
-                    // Canvas-ல் original SVG-ஐ PNG-ஆக மாற்றி சேர்க்கவும்.
-                    await _addRemoteShape(
-                      modalContext,
-                      provider,
-                      assetUrl,
-                    );
-                  } else {
-                    provider.addImage(previewUrl, isLocal: false);
+                        if (isShape) {
+                          // Canvas-ல் original SVG-ஐ PNG-ஆக மாற்றி சேர்க்கவும்.
+                          await _addRemoteShape(
+                            modalContext,
+                            provider,
+                            assetUrl,
+                          );
+                        } else {
+                          provider.addImage(previewUrl, isLocal: false);
 
-                    if (modalContext.mounted) {
-                      Navigator.pop(modalContext);
-                    }
-                  }
-                },
+                          if (modalContext.mounted) {
+                            Navigator.pop(modalContext);
+                          }
+                        }
+                      },
               );
             }
 
@@ -2825,50 +2856,50 @@ class _EditorViewState extends State<EditorView> {
                     height: 58,
                     child: isLoading
                         ? const Center(
-                      child: SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 1.8,
-                        ),
-                      ),
-                    )
+                            child: SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 1.8,
+                              ),
+                            ),
+                          )
                         : !hasItems
                         ? const Center(
-                      child: AppText(
-                        'No items found',
-                        style: TextStyle(
-                          color: Colors.grey,
-                          fontSize: 11,
-                        ),
-                      ),
-                    )
+                            child: AppText(
+                              'No items found',
+                              style: TextStyle(
+                                color: Colors.grey,
+                                fontSize: 11,
+                              ),
+                            ),
+                          )
                         : Row(
-                      children: stickerProxy
-                          ? previewStickers.map((url) {
-                        return Expanded(
-                          child: Padding(
-                            padding: const EdgeInsets.only(
-                              right: 8,
-                            ),
-                            child: elementCard(url),
+                            children: stickerProxy
+                                ? previewStickers.map((url) {
+                                    return Expanded(
+                                      child: Padding(
+                                        padding: const EdgeInsets.only(
+                                          right: 8,
+                                        ),
+                                        child: elementCard(url),
+                                      ),
+                                    );
+                                  }).toList()
+                                : previewAssets.map((item) {
+                                    return Expanded(
+                                      child: Padding(
+                                        padding: const EdgeInsets.only(
+                                          right: 8,
+                                        ),
+                                        child: assetCategoryCard(
+                                          item,
+                                          isShape: query == 'shapes',
+                                        ),
+                                      ),
+                                    );
+                                  }).toList(),
                           ),
-                        );
-                      }).toList()
-                          : previewAssets.map((item) {
-                        return Expanded(
-                          child: Padding(
-                            padding: const EdgeInsets.only(
-                              right: 8,
-                            ),
-                            child: assetCategoryCard(
-                              item,
-                              isShape: query == 'shapes',
-                            ),
-                          ),
-                        );
-                      }).toList(),
-                    ),
                   ),
 
                   const SizedBox(height: 18),
@@ -2880,7 +2911,7 @@ class _EditorViewState extends State<EditorView> {
               if (expandedCategory != null) {
                 final query = expandedCategory!;
                 final title = categories.firstWhere(
-                      (e) => e['query'] == query,
+                  (e) => e['query'] == query,
                 )['title']!;
                 final bool stickerProxy = isStickerProxyCategory(query);
                 final List<AssetCategoryItem> assetItems = stickerProxy
@@ -2893,45 +2924,45 @@ class _EditorViewState extends State<EditorView> {
                   children: [
                     Expanded(
                       child:
-                      (isStickerProxyCategory(query)
-                          ? (provider
-                          .isFreePikStickerCategoryLoading[query] ??
-                          false)
-                          : provider.isElementCategoryLoading(query))
+                          (isStickerProxyCategory(query)
+                              ? (provider
+                                        .isFreePikStickerCategoryLoading[query] ??
+                                    false)
+                              : provider.isElementCategoryLoading(query))
                           ? const Center(
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
                           : (isStickerProxyCategory(query)
-                          ? stickerItems.isEmpty
-                          : assetItems.isEmpty)
+                                ? stickerItems.isEmpty
+                                : assetItems.isEmpty)
                           ? const Center(
-                        child: AppText(
-                          'No items found. Please try again.',
-                          style: TextStyle(
-                            color: Colors.grey,
-                            fontSize: 13,
-                          ),
-                        ),
-                      )
+                              child: AppText(
+                                'No items found. Please try again.',
+                                style: TextStyle(
+                                  color: Colors.grey,
+                                  fontSize: 13,
+                                ),
+                              ),
+                            )
                           : GridView.builder(
-                        padding: const EdgeInsets.fromLTRB(4, 4, 4, 20),
-                        gridDelegate:
-                        const SliverGridDelegateWithFixedCrossAxisCount(
-                          crossAxisCount: 4,
-                          crossAxisSpacing: 10,
-                          mainAxisSpacing: 10,
-                        ),
-                        itemCount: isStickerProxyCategory(query)
-                            ? stickerItems.length
-                            : assetItems.length,
-                        itemBuilder: (_, index) =>
-                        isStickerProxyCategory(query)
-                            ? elementCard(stickerItems[index])
-                            : assetCategoryCard(
-                          assetItems[index],
-                          isShape: query == 'shapes',
-                        ),
-                      ),
+                              padding: const EdgeInsets.fromLTRB(4, 4, 4, 20),
+                              gridDelegate:
+                                  const SliverGridDelegateWithFixedCrossAxisCount(
+                                    crossAxisCount: 4,
+                                    crossAxisSpacing: 10,
+                                    mainAxisSpacing: 10,
+                                  ),
+                              itemCount: isStickerProxyCategory(query)
+                                  ? stickerItems.length
+                                  : assetItems.length,
+                              itemBuilder: (_, index) =>
+                                  isStickerProxyCategory(query)
+                                  ? elementCard(stickerItems[index])
+                                  : assetCategoryCard(
+                                      assetItems[index],
+                                      isShape: query == 'shapes',
+                                    ),
+                            ),
                     ),
                   ],
                 );
@@ -3037,157 +3068,157 @@ class _EditorViewState extends State<EditorView> {
                   const SizedBox(height: 10),
                   Expanded(
                     child:
-                    provider.isLoadingMyUploads &&
-                        provider.uploadedMediaImages.isEmpty
+                        provider.isLoadingMyUploads &&
+                            provider.uploadedMediaImages.isEmpty
                         ? const Center(child: CircularProgressIndicator())
                         : provider.myUploadsError != null &&
-                        provider.uploadedMediaImages.isEmpty
+                              provider.uploadedMediaImages.isEmpty
                         ? Center(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            provider.myUploadsError!,
-                            textAlign: TextAlign.center,
-                            style: const TextStyle(color: Colors.grey),
-                          ),
-                          const SizedBox(height: 8),
-                          TextButton(
-                            onPressed: () => provider.loadMyUploads(
-                              forceRefresh: true,
-                            ),
-                            child: const Text('Retry'),
-                          ),
-                        ],
-                      ),
-                    )
-                        : provider.uploadedMediaImages.isEmpty
-                        ? const Center(
-                      child: Text(
-                        'Uploaded images will appear here',
-                        style: TextStyle(color: Colors.grey),
-                      ),
-                    )
-                        : GridView.builder(
-                      itemCount: provider.uploadedMediaImages.length,
-                      gridDelegate:
-                      const SliverGridDelegateWithFixedCrossAxisCount(
-                        crossAxisCount: 3,
-                        crossAxisSpacing: 10,
-                        mainAxisSpacing: 10,
-                        childAspectRatio: 0.9,
-                      ),
-                      itemBuilder: (_, index) {
-                        final image = provider.uploadedMediaImages[index];
-                        final url = image['url'] ?? '';
-                        final localPath = image['localPath'] ?? '';
-                        final isUploading = image['uploading'] == 'true';
-                        final hasLocalFile =
-                            localPath.isNotEmpty &&
-                                File(localPath).existsSync();
-                        return GestureDetector(
-                          onTap: isUploading
-                              ? null
-                              : () {
-                            final key = image['key'] ?? '';
-                            if (key.isNotEmpty) {
-                              provider.selectedMediaS3Key = key;
-                            }
-                            final source = url.isNotEmpty
-                                ? url
-                                : localPath;
-                            if (source.isEmpty) return;
-                            provider.addImage(
-                              source,
-                              isLocal: url.isEmpty,
-                            );
-                            Navigator.pop(modalContext);
-                          },
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(10),
-                            child: Stack(
-                              fit: StackFit.expand,
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
                               children: [
-                                if (hasLocalFile)
-                                  Image.file(
-                                    File(localPath),
-                                    fit: BoxFit.cover,
-                                    errorBuilder: (_, error, stackTrace) {
-                                      return Container(
-                                        color: Colors.black12,
-                                        child: const Icon(
-                                          Icons.broken_image_outlined,
-                                        ),
-                                      );
-                                    },
-                                  )
-                                else if (url.isNotEmpty)
-                                  Image.network(
-                                    url,
-                                    fit: BoxFit.cover,
-                                    loadingBuilder:
-                                        (context, child, progress) {
-                                      if (progress == null)
-                                        return child;
-                                      return Container(
-                                        color: Colors.black12,
-                                        alignment: Alignment.center,
-                                        child:
-                                        const CircularProgressIndicator(
-                                          strokeWidth: 2,
-                                        ),
-                                      );
-                                    },
-                                    errorBuilder: (_, error, stackTrace) {
-                                      return Container(
-                                        color: Colors.black12,
-                                        child: const Icon(
-                                          Icons.broken_image_outlined,
-                                        ),
-                                      );
-                                    },
-                                  )
-                                else
-                                  Container(
-                                    color: Colors.black12,
-                                    child: const Icon(
-                                      Icons.image_outlined,
-                                    ),
+                                Text(
+                                  provider.myUploadsError!,
+                                  textAlign: TextAlign.center,
+                                  style: const TextStyle(color: Colors.grey),
+                                ),
+                                const SizedBox(height: 8),
+                                TextButton(
+                                  onPressed: () => provider.loadMyUploads(
+                                    forceRefresh: true,
                                   ),
-                                if (isUploading)
-                                  Container(
-                                    color: Colors.black45,
-                                    alignment: Alignment.center,
-                                    child: const Column(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        SizedBox(
-                                          width: 24,
-                                          height: 24,
-                                          child:
-                                          CircularProgressIndicator(
-                                            strokeWidth: 2.5,
-                                            color: Colors.white,
-                                          ),
-                                        ),
-                                        SizedBox(height: 6),
-                                        Text(
-                                          'Uploading...',
-                                          style: TextStyle(
-                                            color: Colors.white,
-                                            fontSize: 10,
-                                            fontWeight: FontWeight.w600,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
+                                  child: const Text('Retry'),
+                                ),
                               ],
                             ),
+                          )
+                        : provider.uploadedMediaImages.isEmpty
+                        ? const Center(
+                            child: Text(
+                              'Uploaded images will appear here',
+                              style: TextStyle(color: Colors.grey),
+                            ),
+                          )
+                        : GridView.builder(
+                            itemCount: provider.uploadedMediaImages.length,
+                            gridDelegate:
+                                const SliverGridDelegateWithFixedCrossAxisCount(
+                                  crossAxisCount: 3,
+                                  crossAxisSpacing: 10,
+                                  mainAxisSpacing: 10,
+                                  childAspectRatio: 0.9,
+                                ),
+                            itemBuilder: (_, index) {
+                              final image = provider.uploadedMediaImages[index];
+                              final url = image['url'] ?? '';
+                              final localPath = image['localPath'] ?? '';
+                              final isUploading = image['uploading'] == 'true';
+                              final hasLocalFile =
+                                  localPath.isNotEmpty &&
+                                  File(localPath).existsSync();
+                              return GestureDetector(
+                                onTap: isUploading
+                                    ? null
+                                    : () {
+                                        final key = image['key'] ?? '';
+                                        if (key.isNotEmpty) {
+                                          provider.selectedMediaS3Key = key;
+                                        }
+                                        final source = url.isNotEmpty
+                                            ? url
+                                            : localPath;
+                                        if (source.isEmpty) return;
+                                        provider.addImage(
+                                          source,
+                                          isLocal: url.isEmpty,
+                                        );
+                                        Navigator.pop(modalContext);
+                                      },
+                                child: ClipRRect(
+                                  borderRadius: BorderRadius.circular(10),
+                                  child: Stack(
+                                    fit: StackFit.expand,
+                                    children: [
+                                      if (hasLocalFile)
+                                        Image.file(
+                                          File(localPath),
+                                          fit: BoxFit.cover,
+                                          errorBuilder: (_, error, stackTrace) {
+                                            return Container(
+                                              color: Colors.black12,
+                                              child: const Icon(
+                                                Icons.broken_image_outlined,
+                                              ),
+                                            );
+                                          },
+                                        )
+                                      else if (url.isNotEmpty)
+                                        Image.network(
+                                          url,
+                                          fit: BoxFit.cover,
+                                          loadingBuilder:
+                                              (context, child, progress) {
+                                                if (progress == null)
+                                                  return child;
+                                                return Container(
+                                                  color: Colors.black12,
+                                                  alignment: Alignment.center,
+                                                  child:
+                                                      const CircularProgressIndicator(
+                                                        strokeWidth: 2,
+                                                      ),
+                                                );
+                                              },
+                                          errorBuilder: (_, error, stackTrace) {
+                                            return Container(
+                                              color: Colors.black12,
+                                              child: const Icon(
+                                                Icons.broken_image_outlined,
+                                              ),
+                                            );
+                                          },
+                                        )
+                                      else
+                                        Container(
+                                          color: Colors.black12,
+                                          child: const Icon(
+                                            Icons.image_outlined,
+                                          ),
+                                        ),
+                                      if (isUploading)
+                                        Container(
+                                          color: Colors.black45,
+                                          alignment: Alignment.center,
+                                          child: const Column(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              SizedBox(
+                                                width: 24,
+                                                height: 24,
+                                                child:
+                                                    CircularProgressIndicator(
+                                                      strokeWidth: 2.5,
+                                                      color: Colors.white,
+                                                    ),
+                                              ),
+                                              SizedBox(height: 6),
+                                              Text(
+                                                'Uploading...',
+                                                style: TextStyle(
+                                                  color: Colors.white,
+                                                  fontSize: 10,
+                                                  fontWeight: FontWeight.w600,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                              );
+                            },
                           ),
-                        );
-                      },
-                    ),
                   ),
                 ],
               );
@@ -3225,8 +3256,8 @@ class _EditorViewState extends State<EditorView> {
                         color: selected
                             ? Colors.redAccent
                             : (isDark
-                            ? Colors.white24
-                            : const Color(0xFFE0E0E0)),
+                                  ? Colors.white24
+                                  : const Color(0xFFE0E0E0)),
                       ),
                     ),
                     child: AppText(
@@ -3307,73 +3338,73 @@ class _EditorViewState extends State<EditorView> {
                   const SizedBox(height: 12),
                   Expanded(
                     child:
-                    (provider.isMediaImagesLoading ||
-                        (images.isEmpty && !imagesInitialLoadDone))
+                        (provider.isMediaImagesLoading ||
+                            (images.isEmpty && !imagesInitialLoadDone))
                         ? const Center(
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
                         : images.isEmpty
                         ? const Center(
-                      child: AppText(
-                        'No images found',
-                        style: TextStyle(color: Colors.grey),
-                      ),
-                    )
-                        : GridView.builder(
-                      padding: const EdgeInsets.only(bottom: 20),
-                      gridDelegate:
-                      const SliverGridDelegateWithFixedCrossAxisCount(
-                        crossAxisCount: 2,
-                        crossAxisSpacing: 10,
-                        mainAxisSpacing: 10,
-                        childAspectRatio: 0.92,
-                      ),
-                      itemCount: images.length,
-                      itemBuilder: (_, index) {
-                        return GestureDetector(
-                          onTap: () {
-                            provider.addImage(
-                              images[index],
-                              isLocal: false,
-                            );
-                            Navigator.pop(modalContext);
-                          },
-                          child: Container(
-                            decoration: BoxDecoration(
-                              color: isDark
-                                  ? const Color(0xFF24262B)
-                                  : const Color(0xFFF7F7F7),
-                              borderRadius: BorderRadius.circular(10),
-                              border: Border.all(
-                                color: isDark
-                                    ? Colors.white12
-                                    : const Color(0xFFE6E6E6),
-                              ),
+                            child: AppText(
+                              'No images found',
+                              style: TextStyle(color: Colors.grey),
                             ),
-                            clipBehavior: Clip.antiAlias,
-                            child: Image.network(
-                              images[index],
-                              cacheWidth: 800,
-                              fit: BoxFit.cover,
-                              errorBuilder: (_, __, ___) =>
-                              const SizedBox.shrink(),
-                              loadingBuilder: (context, child, progress) {
-                                if (progress == null) return child;
-                                return const Center(
-                                  child: SizedBox(
-                                    width: 18,
-                                    height: 18,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 1.6,
+                          )
+                        : GridView.builder(
+                            padding: const EdgeInsets.only(bottom: 20),
+                            gridDelegate:
+                                const SliverGridDelegateWithFixedCrossAxisCount(
+                                  crossAxisCount: 2,
+                                  crossAxisSpacing: 10,
+                                  mainAxisSpacing: 10,
+                                  childAspectRatio: 0.92,
+                                ),
+                            itemCount: images.length,
+                            itemBuilder: (_, index) {
+                              return GestureDetector(
+                                onTap: () {
+                                  provider.addImage(
+                                    images[index],
+                                    isLocal: false,
+                                  );
+                                  Navigator.pop(modalContext);
+                                },
+                                child: Container(
+                                  decoration: BoxDecoration(
+                                    color: isDark
+                                        ? const Color(0xFF24262B)
+                                        : const Color(0xFFF7F7F7),
+                                    borderRadius: BorderRadius.circular(10),
+                                    border: Border.all(
+                                      color: isDark
+                                          ? Colors.white12
+                                          : const Color(0xFFE6E6E6),
                                     ),
                                   ),
-                                );
-                              },
-                            ),
+                                  clipBehavior: Clip.antiAlias,
+                                  child: Image.network(
+                                    images[index],
+                                    cacheWidth: 800,
+                                    fit: BoxFit.cover,
+                                    errorBuilder: (_, __, ___) =>
+                                        const SizedBox.shrink(),
+                                    loadingBuilder: (context, child, progress) {
+                                      if (progress == null) return child;
+                                      return const Center(
+                                        child: SizedBox(
+                                          width: 18,
+                                          height: 18,
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 1.6,
+                                          ),
+                                        ),
+                                      );
+                                    },
+                                  ),
+                                ),
+                              );
+                            },
                           ),
-                        );
-                      },
-                    ),
                   ),
                 ],
               );
@@ -3411,8 +3442,8 @@ class _EditorViewState extends State<EditorView> {
                         color: selected
                             ? Colors.redAccent
                             : (isDark
-                            ? Colors.white24
-                            : const Color(0xFFE0E0E0)),
+                                  ? Colors.white24
+                                  : const Color(0xFFE0E0E0)),
                       ),
                     ),
                     child: AppText(
@@ -3474,7 +3505,7 @@ class _EditorViewState extends State<EditorView> {
                               cacheWidth: 600,
                               fit: BoxFit.cover,
                               errorBuilder: (_, __, ___) =>
-                              const SizedBox.shrink(),
+                                  const SizedBox.shrink(),
                             ),
                           if (asset.durationLabel.isNotEmpty)
                             Positioned(
@@ -3514,9 +3545,9 @@ class _EditorViewState extends State<EditorView> {
                 var leftH = 0.0, rightH = 0.0;
                 for (final asset in videos) {
                   final ratio =
-                  (asset.aspectRatio > 0 ? asset.aspectRatio : 16 / 9)
-                      .clamp(0.55, 1.8)
-                      .toDouble();
+                      (asset.aspectRatio > 0 ? asset.aspectRatio : 16 / 9)
+                          .clamp(0.55, 1.8)
+                          .toDouble();
                   final card = Padding(
                     padding: const EdgeInsets.only(bottom: 10),
                     child: videoCard(asset, ratio),
@@ -3598,18 +3629,18 @@ class _EditorViewState extends State<EditorView> {
                   const SizedBox(height: 12),
                   Expanded(
                     child:
-                    (provider.isMediaVideosLoading ||
-                        (videos.isEmpty && !videosInitialLoadDone))
+                        (provider.isMediaVideosLoading ||
+                            (videos.isEmpty && !videosInitialLoadDone))
                         ? const Center(
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
                         : videos.isEmpty
                         ? const Center(
-                      child: AppText(
-                        'No videos found',
-                        style: TextStyle(color: Colors.grey),
-                      ),
-                    )
+                            child: AppText(
+                              'No videos found',
+                              style: TextStyle(color: Colors.grey),
+                            ),
+                          )
                         : masonry(),
                   ),
                 ],
@@ -3690,8 +3721,8 @@ class _EditorViewState extends State<EditorView> {
                               onTap: () {
                                 setSheetState(() => selectedTab = 2);
                                 WidgetsBinding.instance.addPostFrameCallback((
-                                    _,
-                                    ) {
+                                  _,
+                                ) {
                                   if (!sheetOpen || !sheetContext.mounted)
                                     return;
                                   if (provider.mediaImageAssets.isEmpty &&
@@ -3708,8 +3739,8 @@ class _EditorViewState extends State<EditorView> {
                               onTap: () {
                                 setSheetState(() => selectedTab = 3);
                                 WidgetsBinding.instance.addPostFrameCallback((
-                                    _,
-                                    ) {
+                                  _,
+                                ) {
                                   if (!sheetOpen || !sheetContext.mounted) {
                                     return;
                                   }
@@ -3781,10 +3812,10 @@ class _EditorViewState extends State<EditorView> {
   }
 
   void _showBackgroundBottomSheet(
-      BuildContext context,
-      EditorProvider provider,
-      bool isDark,
-      ) {
+    BuildContext context,
+    EditorProvider provider,
+    bool isDark,
+  ) {
     int selectedTab = 0; // 0 images, 1 videos, 2 colors
     String searchQuery = 'background';
     String videoSearchQuery = 'background';
@@ -3925,8 +3956,8 @@ class _EditorViewState extends State<EditorView> {
                   decoration: BoxDecoration(
                     color: selected
                         ? (isDark
-                        ? const Color(0xFF4A2024)
-                        : const Color(0xFFFFE7E7))
+                              ? const Color(0xFF4A2024)
+                              : const Color(0xFFFFE7E7))
                         : (isDark ? const Color(0xFF24262B) : Colors.white),
                     borderRadius: BorderRadius.circular(18),
                     border: Border.all(
@@ -3966,8 +3997,8 @@ class _EditorViewState extends State<EditorView> {
                   decoration: BoxDecoration(
                     color: selected
                         ? (isDark
-                        ? const Color(0xFF4A2024)
-                        : const Color(0xFFFFE7E7))
+                              ? const Color(0xFF4A2024)
+                              : const Color(0xFFFFE7E7))
                         : (isDark ? const Color(0xFF24262B) : Colors.white),
                     borderRadius: BorderRadius.circular(18),
                     border: Border.all(
@@ -4041,10 +4072,10 @@ class _EditorViewState extends State<EditorView> {
 
               final items = provider.backgroundAssets
                   .where((u) {
-                final uri = Uri.tryParse(u);
-                return uri != null &&
-                    (uri.scheme == 'http' || uri.scheme == 'https');
-              })
+                    final uri = Uri.tryParse(u);
+                    return uri != null &&
+                        (uri.scheme == 'http' || uri.scheme == 'https');
+                  })
                   .take(24)
                   .toList();
               if (items.isEmpty) {
@@ -4081,9 +4112,9 @@ class _EditorViewState extends State<EditorView> {
                         Expanded(
                           child: rightIndex < items.length
                               ? imageCard(
-                            items[rightIndex],
-                            rowHeight * (rowIndex.isEven ? .78 : 1.18),
-                          )
+                                  items[rightIndex],
+                                  rowHeight * (rowIndex.isEven ? .78 : 1.18),
+                                )
                               : const SizedBox.shrink(),
                         ),
                       ],
@@ -4111,7 +4142,7 @@ class _EditorViewState extends State<EditorView> {
               if (!provider.isVideosLoading &&
                   provider.pexelsVideoAssets.isEmpty) {
                 Future.microtask(
-                      () => provider.fetchFreePikVideos(videoSearchQuery),
+                  () => provider.fetchFreePikVideos(videoSearchQuery),
                 );
               }
               if (provider.isVideosLoading || isInitialVideoLoading) {
@@ -4209,7 +4240,7 @@ class _EditorViewState extends State<EditorView> {
                               cacheWidth: 800,
                               fit: BoxFit.cover,
                               errorBuilder: (_, __, ___) =>
-                              const SizedBox.shrink(),
+                                  const SizedBox.shrink(),
                             ),
                           Container(color: Colors.black26),
                           const Center(
@@ -4398,15 +4429,15 @@ class _EditorViewState extends State<EditorView> {
     super.initState();
 
     _musicPositionSubscription = _musicPlayer.onPositionChanged.listen((
-        position,
-        ) {
+      position,
+    ) {
       if (!mounted) return;
       context.read<EditorProvider>().setMusicPosition(position);
     });
 
     _musicDurationSubscription = _musicPlayer.onDurationChanged.listen((
-        duration,
-        ) {
+      duration,
+    ) {
       if (!mounted) return;
       context.read<EditorProvider>().setMusicDuration(duration);
     });
@@ -4438,6 +4469,9 @@ class _EditorViewState extends State<EditorView> {
     final project = _projectRef;
     if (editor != null && _projectSaveListenerAttached) {
       editor.removeListener(_onEditorChangedForProjectSave);
+      ActiveBrandFrame.instance.removeListener(
+        _onBrandFrameChangedForProjectSave,
+      );
       _projectSaveListenerAttached = false;
     }
     if (_projectAutoSaveReady && editor != null && project != null) {
@@ -4445,7 +4479,7 @@ class _EditorViewState extends State<EditorView> {
         final uid = project.projectUid?.trim() ?? '';
         if (uid.isNotEmpty) {
           final content = jsonEncode(editor.exportCurrentPageJson());
-          if (content != _lastSavedProjectContent) {
+          if (_projectSignature(editor, content) != _lastSavedProjectContent) {
             // ignore: discarded_futures
             ProjectRepository.instance.updateProject(
               projectUid: uid,
@@ -4525,15 +4559,15 @@ class _EditorViewState extends State<EditorView> {
           try {
             if (!mounted) return;
             final ImageProvider p =
-            (src.startsWith('http://') || src.startsWith('https://'))
+                (src.startsWith('http://') || src.startsWith('https://'))
                 ? NetworkImage(src)
                 : FileImage(
-              File(
-                src.startsWith('file://')
-                    ? src.replaceFirst('file://', '')
-                    : src,
-              ),
-            );
+                    File(
+                      src.startsWith('file://')
+                          ? src.replaceFirst('file://', '')
+                          : src,
+                    ),
+                  );
             await precacheImage(
               p,
               context,
@@ -4547,7 +4581,7 @@ class _EditorViewState extends State<EditorView> {
       );
       await Future.wait(
         maskSources.map(
-              (u) => ItemMaskCache.load(u).then<void>((_) {}, onError: (_) {}),
+          (u) => ItemMaskCache.load(u).then<void>((_) {}, onError: (_) {}),
         ),
       );
     } catch (_) {}
@@ -4640,8 +4674,8 @@ class _EditorViewState extends State<EditorView> {
     // Visual centre stays put while the element grows / shrinks.
     _pinchStartCenter =
         item.position +
-            Offset(_pinchBaseSize.width, _pinchBaseSize.height) *
-                (_pinchStartScale / 2);
+        Offset(_pinchBaseSize.width, _pinchBaseSize.height) *
+            (_pinchStartScale / 2);
     return true;
   }
 
@@ -4755,9 +4789,9 @@ class _EditorViewState extends State<EditorView> {
   /// smaller than the viewport, plus 16px padding).
   double _zoomOrigin(double canvasLen, double viewLen) =>
       (math.max(viewLen, canvasLen + _zoomPad * 2) -
-          (canvasLen + _zoomPad * 2)) /
+              (canvasLen + _zoomPad * 2)) /
           2 +
-          _zoomPad;
+      _zoomPad;
 
   /// Fraction (0..1 over the canvas) that sits under [viewPoint].
   Offset _zoomFracAt(Offset viewPoint, double zoom) {
@@ -4882,7 +4916,7 @@ class _EditorViewState extends State<EditorView> {
           rel.dx * math.cos(a) - rel.dy * math.sin(a),
           rel.dx * math.sin(a) + rel.dy * math.cos(a),
         ) +
-            centre;
+        centre;
     return Rect.fromLTWH(
       0,
       0,
@@ -5004,8 +5038,6 @@ class _EditorViewState extends State<EditorView> {
     if (_gestureOnItem) {
       _endItemPinch();
       _gestureOnItem = false;
-      // One finger was lifted but another is still down: ignore the rest of
-      // this touch sequence (cleared in _onCanvasGestureIdle).
       if (d.pointerCount > 0) _gestureSuppressed = true;
     }
   }
@@ -5224,19 +5256,19 @@ class _EditorViewState extends State<EditorView> {
           behavior: HitTestBehavior.translucent,
           gestures: <Type, GestureRecognizerFactory>{
             _TwoFingerScaleRecognizer:
-            GestureRecognizerFactoryWithHandlers<_TwoFingerScaleRecognizer>(
+                GestureRecognizerFactoryWithHandlers<_TwoFingerScaleRecognizer>(
                   () => _TwoFingerScaleRecognizer(),
                   (r) {
-                r
-                // One finger pans the canvas only while it is zoomed in.
-                  ..allowSinglePointer = _canvasZoom > 1.01
-                  ..onStart = _onCanvasGestureStart
-                  ..onUpdate = _onCanvasGestureUpdate
-                  ..onEnd = _onCanvasGestureEnd
-                  ..onFreshSequence = _onCanvasGestureFresh
-                  ..onIdle = _onCanvasGestureIdle;
-              },
-            ),
+                    r
+                      // One finger pans the canvas only while it is zoomed in.
+                      ..allowSinglePointer = _canvasZoom > 1.01
+                      ..onStart = _onCanvasGestureStart
+                      ..onUpdate = _onCanvasGestureUpdate
+                      ..onEnd = _onCanvasGestureEnd
+                      ..onFreshSequence = _onCanvasGestureFresh
+                      ..onIdle = _onCanvasGestureIdle;
+                  },
+                ),
           },
           child: Listener(
             behavior: HitTestBehavior.translucent,
@@ -5267,12 +5299,12 @@ class _EditorViewState extends State<EditorView> {
 
   /// Selection box + handles of the selected (non-background) item.
   Widget _buildSelectionOverlay(
-      EditorProvider provider,
-      double scaleX,
-      double scaleY,
-      Offset origin,
-      Size canvasSize,
-      ) {
+    EditorProvider provider,
+    double scaleX,
+    double scaleY,
+    Offset origin,
+    Size canvasSize,
+  ) {
     if (provider.multiSelectMode) {
       return _buildMultiSelectHighlights(provider, scaleX, scaleY, origin);
     }
@@ -5319,11 +5351,11 @@ class _EditorViewState extends State<EditorView> {
     final fg = isDark ? Colors.white : Colors.black87;
 
     Widget btn(
-        IconData icon,
-        String tip,
-        VoidCallback onTap, {
-          bool active = false,
-        }) {
+      IconData icon,
+      String tip,
+      VoidCallback onTap, {
+      bool active = false,
+    }) {
       return Tooltip(
         message: tip,
         child: InkWell(
@@ -5360,14 +5392,14 @@ class _EditorViewState extends State<EditorView> {
                 provider.multiSelectMode
                     ? 'Exit multi-select'
                     : 'Select multiple (group animation)',
-                    () => _toggleMultiSelectMode(provider),
+                () => _toggleMultiSelectMode(provider),
                 active: provider.multiSelectMode,
               ),
               if (provider.selectedItemId != null)
                 btn(
                   Icons.highlight_off_rounded,
                   'Unselect',
-                      () => provider.clearSelection(),
+                  () => provider.clearSelection(),
                 ),
               // Zoom buttons removed: zoom is pinch-only (Canva style).
             ],
@@ -5386,50 +5418,50 @@ class _EditorViewState extends State<EditorView> {
     final saveIndicator = _projectSaveStatus.isEmpty
         ? const SizedBox.shrink()
         : AnimatedSwitcher(
-      duration: const Duration(milliseconds: 180),
-      child: Container(
-        key: ValueKey(_projectSaveStatus),
-        margin: const EdgeInsets.only(right: 12, top: 8),
-        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-        decoration: BoxDecoration(
-          color: isDark ? const Color(0xFF303030) : Colors.white,
-          borderRadius: BorderRadius.circular(14),
-          boxShadow: const [
-            BoxShadow(blurRadius: 5, color: Color(0x22000000)),
-          ],
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (_projectSaveStatus == 'Saving...')
-              const SizedBox(
-                width: 12,
-                height: 12,
-                child: CircularProgressIndicator(strokeWidth: 1.8),
-              )
-            else
-              Icon(
-                _projectSaveStatus == 'Saved'
-                    ? Icons.check_circle_outline
-                    : Icons.error_outline,
-                size: 14,
-                color: _projectSaveStatus == 'Saved'
-                    ? Colors.green
-                    : Colors.red,
+            duration: const Duration(milliseconds: 180),
+            child: Container(
+              key: ValueKey(_projectSaveStatus),
+              margin: const EdgeInsets.only(right: 12, top: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+              decoration: BoxDecoration(
+                color: isDark ? const Color(0xFF303030) : Colors.white,
+                borderRadius: BorderRadius.circular(14),
+                boxShadow: const [
+                  BoxShadow(blurRadius: 5, color: Color(0x22000000)),
+                ],
               ),
-            const SizedBox(width: 5),
-            AppText(
-              _projectSaveStatus,
-              style: TextStyle(
-                fontSize: AppFontSize.fontSize11,
-                fontWeight: FontWeight.w600,
-                color: isDark ? Colors.white70 : Colors.black87,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (_projectSaveStatus == 'Saving...')
+                    const SizedBox(
+                      width: 12,
+                      height: 12,
+                      child: CircularProgressIndicator(strokeWidth: 1.8),
+                    )
+                  else
+                    Icon(
+                      _projectSaveStatus == 'Saved'
+                          ? Icons.check_circle_outline
+                          : Icons.error_outline,
+                      size: 14,
+                      color: _projectSaveStatus == 'Saved'
+                          ? Colors.green
+                          : Colors.red,
+                    ),
+                  const SizedBox(width: 5),
+                  AppText(
+                    _projectSaveStatus,
+                    style: TextStyle(
+                      fontSize: AppFontSize.fontSize11,
+                      fontWeight: FontWeight.w600,
+                      color: isDark ? Colors.white70 : Colors.black87,
+                    ),
+                  ),
+                ],
               ),
             ),
-          ],
-        ),
-      ),
-    );
+          );
     final hasTemplateUid = (widget.templateUid?.trim() ?? '').isNotEmpty;
 
     if (_isOpeningProject && _projectOpenError != null) {
@@ -5466,7 +5498,7 @@ class _EditorViewState extends State<EditorView> {
         imagePath: 'assets/images/no_templates.png',
         title: 'No Templates Available',
         message:
-        'We’re adding more templates for this category. '
+            'We’re adding more templates for this category. '
             'Explore other categories to find the right design for your business.',
         primaryButtonText: 'GO BACK',
         secondaryButtonText: 'EXPLORE TEMPLATES',
@@ -5512,9 +5544,9 @@ class _EditorViewState extends State<EditorView> {
 
     final Size canvasSize = (hasTemplateUid || _isOpeningProject)
         ? Size(
-      provider.canvasWidth > 0 ? provider.canvasWidth : 1080.0,
-      provider.canvasHeight > 0 ? provider.canvasHeight : 1080.0,
-    )
+            provider.canvasWidth > 0 ? provider.canvasWidth : 1080.0,
+            provider.canvasHeight > 0 ? provider.canvasHeight : 1080.0,
+          )
         : _getCanvasSize();
 
     final double aspectRatio = canvasSize.width / canvasSize.height;
@@ -5671,7 +5703,7 @@ class _EditorViewState extends State<EditorView> {
                           final quick =
                               DateTime.now().millisecondsSinceEpoch -
                                   _tapDownMs <
-                                  400;
+                              400;
                           if (!quick ||
                               (e.localPosition - down).distance > 10) {
                             return;
@@ -5695,7 +5727,7 @@ class _EditorViewState extends State<EditorView> {
                           }
                           if (provider.selectedItemId != id) {
                             final it = provider.items.firstWhere(
-                                  (x) => x.id == id,
+                              (x) => x.id == id,
                             );
                             provider.setSelectedItem(it.type, it.id);
                           }
@@ -5718,7 +5750,7 @@ class _EditorViewState extends State<EditorView> {
                                     decoration: BoxDecoration(
                                       color: provider.backgroundColor,
                                       gradient:
-                                      provider.importedBackgroundGradient,
+                                          provider.importedBackgroundGradient,
                                     ),
                                   ),
                                 ),
@@ -5731,10 +5763,10 @@ class _EditorViewState extends State<EditorView> {
                                     // Canva style: the background only reacts
                                     // once it was selected with a double tap.
                                     gesturesEnabled:
-                                    _canvasZoom <= 1.01 &&
+                                        _canvasZoom <= 1.01 &&
                                         !provider.multiSelectMode,
                                     isSelected:
-                                    provider.selectedItemId ==
+                                        provider.selectedItemId ==
                                         backgroundItems.first.id,
                                     onDoubleTapped: () => _bgDoubleTapMs =
                                         DateTime.now().millisecondsSinceEpoch,
@@ -5771,7 +5803,7 @@ class _EditorViewState extends State<EditorView> {
                                         );
                                         if (hitId != null) {
                                           final hit = provider.items.firstWhere(
-                                                (x) => x.id == hitId,
+                                            (x) => x.id == hitId,
                                           );
                                           provider.setSelectedItem(
                                             hit.type,
@@ -5803,7 +5835,7 @@ class _EditorViewState extends State<EditorView> {
                                   final orderedItems = provider.items
                                       .where(
                                         (item) => !_isCanvasBackground(item),
-                                  )
+                                      )
                                       .toList();
 
                                   return orderedItems.map((item) {
@@ -5950,9 +5982,9 @@ class _EditorViewState extends State<EditorView> {
 
       bool truthy(dynamic v) =>
           v == true ||
-              v == 1 ||
-              v?.toString().toLowerCase() == 'true' ||
-              v?.toString() == '1';
+          v == 1 ||
+          v?.toString().toLowerCase() == 'true' ||
+          v?.toString() == '1';
 
       bool locked = false;
       try {
@@ -6077,10 +6109,10 @@ class _EditorViewState extends State<EditorView> {
   }
 
   void _showEditorPreview(
-      BuildContext context,
-      EditorProvider provider,
-      double aspectRatio,
-      ) {
+    BuildContext context,
+    EditorProvider provider,
+    double aspectRatio,
+  ) {
     final items = provider.templateDetail?.data.items ?? [];
 
     final thumbnailKey = items.isNotEmpty ? items.first.thumbnailS3Key : null;
@@ -6169,11 +6201,11 @@ class _EditorViewState extends State<EditorView> {
             child: Center(
               child: image != null
                   ? Image.asset(
-                image,
-                width: 20,
-                height: 20,
-                fit: BoxFit.contain,
-              )
+                      image,
+                      width: 20,
+                      height: 20,
+                      fit: BoxFit.contain,
+                    )
                   : Icon(icon, color: iconColor, size: 20),
             ),
           ),
@@ -6183,10 +6215,10 @@ class _EditorViewState extends State<EditorView> {
   }
 
   Widget _buildEditorBottomBar(
-      BuildContext context,
-      EditorProvider provider,
-      bool isDark,
-      ) {
+    BuildContext context,
+    EditorProvider provider,
+    bool isDark,
+  ) {
     if (provider.multiSelectMode) {
       return _buildGroupAnimationPanel(context, provider, isDark);
     }
@@ -6265,33 +6297,33 @@ class _EditorViewState extends State<EditorView> {
             _bottomTool(
               Image.asset("assets/images/templates.png"),
               'TEMPLATES',
-                  () => _showTemplatesBottomSheet(context, provider, isDark),
+              () => _showTemplatesBottomSheet(context, provider, isDark),
             ),
             _bottomTool(
               Image.asset("assets/images/brush.png"),
               'FRAMES',
-                  () => _showFramesBottomSheet(context, provider, isDark),
+              () => _showFramesBottomSheet(context, provider, isDark),
             ),
 
             _bottomTool(
               Image.asset("assets/images/text.png"),
               'TEXT',
-                  () => _showTextStylesBottomSheet(context, provider, isDark),
+              () => _showTextStylesBottomSheet(context, provider, isDark),
             ),
             _bottomTool(
               Image.asset("assets/images/gallery.png"),
               'MEDIA',
-                  () => _showMediaBottomSheet(context, provider, isDark),
+              () => _showMediaBottomSheet(context, provider, isDark),
             ),
             _bottomTool(
               Image.asset("assets/images/gallery.png"),
               'BACKGROUND',
-                  () => _showBackgroundBottomSheet(context, provider, isDark),
+              () => _showBackgroundBottomSheet(context, provider, isDark),
             ),
             _bottomTool(
               Image.asset("assets/images/elements.png"),
               'ELEMENTS',
-                  () => _showMediaBottomSheet(
+              () => _showMediaBottomSheet(
                 context,
                 provider,
                 isDark,
@@ -6301,22 +6333,22 @@ class _EditorViewState extends State<EditorView> {
             _bottomTool(
               Image.asset("assets/images/magic_star.png"),
               'AI TOOLS',
-                  () => () {},
+              () => () {},
             ),
             _bottomTool(
               Image.asset("assets/images/music.png"),
               provider.isEditorMusicPlaying ? 'PLAYING' : 'MUSIC',
-                  () => _showMusicBottomSheet(context, provider, isDark),
+              () => _showMusicBottomSheet(context, provider, isDark),
             ),
             _bottomTool(
               Image.asset("assets/images/brand_kit.png"),
               'BRAND KIT',
-                  () => () {},
+              () => () {},
             ),
             _bottomTool(
               Image.asset("assets/images/heart.png"),
               'FAVORITES',
-                  () => () {},
+              () => () {},
             ),
           ],
         ),
@@ -6325,11 +6357,11 @@ class _EditorViewState extends State<EditorView> {
   }
 
   Future<void> _showTextColorPicker(
-      BuildContext context,
-      EditorProvider provider,
-      String id,
-      bool isDark,
-      ) async {
+    BuildContext context,
+    EditorProvider provider,
+    String id,
+    bool isDark,
+  ) async {
     await showCanvaColorPicker(
       context,
       initial: provider.textColor(id),
@@ -6341,12 +6373,12 @@ class _EditorViewState extends State<EditorView> {
   }
 
   Widget _colorSlider(
-      String label,
-      double value,
-      double min,
-      double max,
-      ValueChanged<double> onChanged,
-      ) {
+    String label,
+    double value,
+    double min,
+    double max,
+    ValueChanged<double> onChanged,
+  ) {
     return Row(
       children: [
         SizedBox(
@@ -6411,11 +6443,11 @@ class _EditorViewState extends State<EditorView> {
   /// overlay layer (outside the capture boundary), so it never ends up in an
   /// exported image / GIF / video.
   Widget _buildMultiSelectHighlights(
-      EditorProvider provider,
-      double sx,
-      double sy,
-      Offset origin,
-      ) {
+    EditorProvider provider,
+    double sx,
+    double sy,
+    Offset origin,
+  ) {
     final out = <Widget>[];
     var order = 0;
     for (final id in provider.multiSelectedIds) {
@@ -6487,10 +6519,10 @@ class _EditorViewState extends State<EditorView> {
   /// type tiles, mode chips, dropdowns, sliders, preview button). After a
   /// choice it shrinks to a slim bar so the canvas preview is fully visible.
   Widget _buildGroupAnimationPanel(
-      BuildContext context,
-      EditorProvider provider,
-      bool isDark,
-      ) {
+    BuildContext context,
+    EditorProvider provider,
+    bool isDark,
+  ) {
     final count = provider.multiSelectedIds.length;
     final bg = isDark ? const Color(0xFF1A1A1A) : Colors.white;
     final fg = isDark ? Colors.white : const Color(0xFF171717);
@@ -6502,11 +6534,11 @@ class _EditorViewState extends State<EditorView> {
         _applyGroupAnimation(provider, preview: preview);
 
     Widget quick(
-        IconData icon,
-        VoidCallback? onTap, {
-          bool active = false,
-          bool danger = false,
-        }) {
+      IconData icon,
+      VoidCallback? onTap, {
+      bool active = false,
+      bool danger = false,
+    }) {
       return Opacity(
         opacity: onTap == null ? .4 : 1,
         child: InkWell(
@@ -6636,17 +6668,17 @@ class _EditorViewState extends State<EditorView> {
                 const SizedBox(width: 8),
                 quick(
                   Icons.replay_rounded,
-                      () => provider.previewGroupAnimation(),
+                  () => provider.previewGroupAnimation(),
                 ),
                 const SizedBox(width: 6),
                 quick(
                   Icons.tune_rounded,
-                      () => setState(() => _grpCollapsed = false),
+                  () => setState(() => _grpCollapsed = false),
                 ),
                 const SizedBox(width: 6),
                 quick(
                   Icons.close_rounded,
-                      () => _toggleMultiSelectMode(provider),
+                  () => _toggleMultiSelectMode(provider),
                 ),
               ],
             ),
@@ -6718,13 +6750,13 @@ class _EditorViewState extends State<EditorView> {
     }
 
     Widget labelledSlider(
-        String label,
-        String hint,
-        double value,
-        double max,
-        int divisions,
-        ValueChanged<double> onChanged,
-        ) {
+      String label,
+      String hint,
+      double value,
+      double max,
+      int divisions,
+      ValueChanged<double> onChanged,
+    ) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -6795,8 +6827,8 @@ class _EditorViewState extends State<EditorView> {
                       color: selected
                           ? accent
                           : (isNone
-                          ? Colors.transparent
-                          : accent.withValues(alpha: .28)),
+                                ? Colors.transparent
+                                : accent.withValues(alpha: .28)),
                       width: selected ? 2 : 1,
                     ),
                   ),
@@ -6827,8 +6859,8 @@ class _EditorViewState extends State<EditorView> {
     Widget modeChip(ItemAnimationMode m) {
       final selected =
           _grpMode == m ||
-              (m == ItemAnimationMode.entrance &&
-                  _grpMode == ItemAnimationMode.both);
+          (m == ItemAnimationMode.entrance &&
+              _grpMode == ItemAnimationMode.both);
       return Expanded(
         child: Padding(
           padding: EdgeInsets.only(right: m == ItemAnimationMode.exit ? 0 : 8),
@@ -7006,7 +7038,7 @@ class _EditorViewState extends State<EditorView> {
                   ),
                   quick(
                     Icons.check_rounded,
-                        () => _toggleMultiSelectMode(provider),
+                    () => _toggleMultiSelectMode(provider),
                   ),
                 ],
               ),
@@ -7070,7 +7102,7 @@ class _EditorViewState extends State<EditorView> {
                   _grpDelay,
                   2.9,
                   29,
-                      (v) => _grpDelay = v,
+                  (v) => _grpDelay = v,
                 ),
                 labelledSlider(
                   'Gap between items (0-1s)',
@@ -7078,7 +7110,7 @@ class _EditorViewState extends State<EditorView> {
                   _grpStagger,
                   1.0,
                   10,
-                      (v) => _grpStagger = v,
+                  (v) => _grpStagger = v,
                 ),
                 InkWell(
                   borderRadius: BorderRadius.circular(12),
@@ -7159,10 +7191,10 @@ class _EditorViewState extends State<EditorView> {
   }
 
   Widget _buildAnimatePanel(
-      BuildContext context,
-      EditorProvider provider,
-      bool isDark,
-      ) {
+    BuildContext context,
+    EditorProvider provider,
+    bool isDark,
+  ) {
     final id = provider.selectedItemId;
     if (id == null) return const SizedBox.shrink();
     final matches = provider.items.where((e) => e.id == id);
@@ -7183,8 +7215,8 @@ class _EditorViewState extends State<EditorView> {
     final firstTabLabel = isText
         ? 'EFFECTS'
         : (item.type == 'image'
-        ? 'IMAGE'
-        : (item.type == 'video' ? 'VIDEO' : 'ELEMENT'));
+              ? 'IMAGE'
+              : (item.type == 'video' ? 'VIDEO' : 'ELEMENT'));
 
     Widget tab(String label, bool active, VoidCallback onTap) {
       return GestureDetector(
@@ -7213,12 +7245,12 @@ class _EditorViewState extends State<EditorView> {
     }
 
     Widget quick(
-        IconData icon,
-        VoidCallback onTap, {
-          bool active = false,
-          bool danger = false,
-          String? image,
-        }) {
+      IconData icon,
+      VoidCallback onTap, {
+      bool active = false,
+      bool danger = false,
+      String? image,
+    }) {
       return InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(12),
@@ -7267,8 +7299,8 @@ class _EditorViewState extends State<EditorView> {
                       color: selected
                           ? accent
                           : (isNone
-                          ? Colors.transparent
-                          : accent.withValues(alpha: .28)),
+                                ? Colors.transparent
+                                : accent.withValues(alpha: .28)),
                       width: selected ? 2 : 1,
                     ),
                   ),
@@ -7591,14 +7623,14 @@ class _EditorViewState extends State<EditorView> {
               display: '${v.round()}${spec.unit}',
               onChanged: (nv) => provider.updateTextEffect(
                 id,
-                    (e) => e.withValue(spec.key, nv.roundToDouble()),
+                (e) => e.withValue(spec.key, nv.roundToDouble()),
               ),
             );
           }),
           if (fx.type.hasColor)
             colorChips(
               fx.color,
-                  (c) => provider.updateTextEffect(id, (e) => e.copyWith(color: c)),
+              (c) => provider.updateTextEffect(id, (e) => e.copyWith(color: c)),
             ),
           if (fx.type.hasGlitchPresets) ...[
             const SizedBox(height: 6),
@@ -7615,7 +7647,7 @@ class _EditorViewState extends State<EditorView> {
                       borderRadius: BorderRadius.circular(12),
                       onTap: () => provider.updateTextEffect(
                         id,
-                            (e) => e.copyWith(glitchPreset: i),
+                        (e) => e.copyWith(glitchPreset: i),
                       ),
                       child: Container(
                         height: 52,
@@ -7626,8 +7658,8 @@ class _EditorViewState extends State<EditorView> {
                             color: selected
                                 ? accent
                                 : (isDark
-                                ? Colors.white12
-                                : const Color(0xFFE6E6E6)),
+                                      ? Colors.white12
+                                      : const Color(0xFFE6E6E6)),
                             width: selected ? 1.6 : 1,
                           ),
                         ),
@@ -7686,8 +7718,8 @@ class _EditorViewState extends State<EditorView> {
       // BOTH is the same as ENTRANCE now (item always stays visible).
       final selected =
           anim.mode == mode ||
-              (mode == ItemAnimationMode.entrance &&
-                  anim.mode == ItemAnimationMode.both);
+          (mode == ItemAnimationMode.entrance &&
+              anim.mode == ItemAnimationMode.both);
       return Expanded(
         child: Padding(
           padding: EdgeInsets.only(
@@ -7886,7 +7918,7 @@ class _EditorViewState extends State<EditorView> {
                 // the full panel (tune -> X).
                 quick(
                   Icons.tune_rounded,
-                      () => setState(() => _animatePanelCollapsed = false),
+                  () => setState(() => _animatePanelCollapsed = false),
                 ),
               ],
             ),
@@ -7947,7 +7979,7 @@ class _EditorViewState extends State<EditorView> {
                 children: [
                   quick(
                     Icons.layers_rounded,
-                        () {
+                    () {
                       _showLayerSheet(context, provider, id, isDark);
                     },
                     image: "assets/images/layer_effect.png",
@@ -7958,7 +7990,7 @@ class _EditorViewState extends State<EditorView> {
                   }),
                   quick(
                     locked ? Icons.lock_rounded : Icons.lock_open_rounded,
-                        () {
+                    () {
                       provider.toggleItemLock(id);
                       Fluttertoast.showToast(
                         msg: provider.isItemLocked(id) ? 'Locked' : 'Unlocked',
@@ -7978,7 +8010,7 @@ class _EditorViewState extends State<EditorView> {
                   }),
                   quick(
                     Icons.delete_rounded,
-                        () {
+                    () {
                       provider.removeItem(id);
                       provider.clearSelection();
                       _closeAnimatePanel();
@@ -8105,11 +8137,11 @@ class _EditorViewState extends State<EditorView> {
   }
 
   void _showAlignSheet(
-      BuildContext context,
-      EditorProvider provider,
-      String id,
-      bool isDark,
-      ) {
+    BuildContext context,
+    EditorProvider provider,
+    String id,
+    bool isDark,
+  ) {
     void alignTo(String where) => _alignItemToPage(provider, id, where);
 
     showModalBottomSheet<void>(
@@ -8154,10 +8186,10 @@ class _EditorViewState extends State<EditorView> {
   }
 
   Widget _buildTextEditorToolbar(
-      BuildContext context,
-      EditorProvider provider,
-      bool isDark,
-      ) {
+    BuildContext context,
+    EditorProvider provider,
+    bool isDark,
+  ) {
     final id = provider.selectedItemId;
     if (id == null) return const SizedBox.shrink();
 
@@ -8249,11 +8281,11 @@ class _EditorViewState extends State<EditorView> {
   }
 
   void _showTextFormatBottomSheet(
-      BuildContext context,
-      EditorProvider provider,
-      String id,
-      bool isDark,
-      ) {
+    BuildContext context,
+    EditorProvider provider,
+    String id,
+    bool isDark,
+  ) {
     final item = provider.items.where((e) => e.id == id).firstOrNull;
     if (item == null) return;
     final alignments = <Map<String, dynamic>>[
@@ -8296,8 +8328,8 @@ class _EditorViewState extends State<EditorView> {
                     color: selected
                         ? const Color(0xFFFFE5E5)
                         : (isDark
-                        ? const Color(0xFF292B31)
-                        : const Color(0xFFF2F2F2)),
+                              ? const Color(0xFF292B31)
+                              : const Color(0xFFF2F2F2)),
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: Icon(
@@ -8308,12 +8340,12 @@ class _EditorViewState extends State<EditorView> {
                 ),
               );
           Widget sliderRow(
-              String title,
-              double value,
-              double min,
-              double max,
-              ValueChanged<double> onChanged,
-              ) {
+            String title,
+            double value,
+            double min,
+            double max,
+            ValueChanged<double> onChanged,
+          ) {
             final safeValue = value.clamp(min, max).toDouble();
             return Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -8438,29 +8470,29 @@ class _EditorViewState extends State<EditorView> {
                       iconButton(
                         Icons.format_bold_rounded,
                         provider.textWeight(id) == FontWeight.bold,
-                            () => provider.toggleTextBold(id),
+                        () => provider.toggleTextBold(id),
                       ),
                       // "Tт": toggles UPPERCASE <-> normal case.
                       // (Font picker is still available from the FONT tool.)
                       iconButton(
                         Icons.text_fields_rounded,
                         provider.isTextUpperCase(id),
-                            () => provider.toggleTextCase(id),
+                        () => provider.toggleTextCase(id),
                       ),
                       iconButton(
                         Icons.format_italic_rounded,
                         provider.textStyle(id) == FontStyle.italic,
-                            () => provider.toggleTextItalic(id),
+                        () => provider.toggleTextItalic(id),
                       ),
                       iconButton(
                         Icons.format_underlined_rounded,
                         provider.textUnderline(id),
-                            () => provider.toggleTextUnderline(id),
+                        () => provider.toggleTextUnderline(id),
                       ),
                       iconButton(
                         Icons.strikethrough_s_rounded,
                         provider.textStrike(id),
-                            () => provider.toggleTextStrike(id),
+                        () => provider.toggleTextStrike(id),
                       ),
                     ],
                   ),
@@ -8470,23 +8502,23 @@ class _EditorViewState extends State<EditorView> {
                     children: alignments
                         .map(
                           (a) => Expanded(
-                        child: Center(
-                          child: iconButton(
-                            a['icon'] as IconData,
-                            provider.textAlignment(id) == a['value'],
+                            child: Center(
+                              child: iconButton(
+                                a['icon'] as IconData,
+                                provider.textAlignment(id) == a['value'],
                                 () {
-                              // Align ONLY inside the text's own editor box
-                              // (the selection line). The item is not moved
-                              // on the page.
-                              provider.updateTextAlignment(
-                                id,
-                                a['value'] as TextAlign,
-                              );
-                            },
+                                  // Align ONLY inside the text's own editor box
+                                  // (the selection line). The item is not moved
+                                  // on the page.
+                                  provider.updateTextAlignment(
+                                    id,
+                                    a['value'] as TextAlign,
+                                  );
+                                },
+                              ),
+                            ),
                           ),
-                        ),
-                      ),
-                    )
+                        )
                         .toList(),
                   ),
                   const SizedBox(height: 12),
@@ -8495,7 +8527,7 @@ class _EditorViewState extends State<EditorView> {
                     current.fontSize,
                     8,
                     300,
-                        (v) => provider.updateFontSize(id, v),
+                    (v) => provider.updateFontSize(id, v),
                   ),
                   sliderRow(
                     'Rotate',
@@ -8503,14 +8535,14 @@ class _EditorViewState extends State<EditorView> {
                     _degFromRad(current.rotation),
                     -180,
                     180,
-                        (v) => provider.updateRotation(id, v * math.pi / 180),
+                    (v) => provider.updateRotation(id, v * math.pi / 180),
                   ),
                   sliderRow(
                     'Transparency',
                     current.opacity * 100,
                     0,
                     100,
-                        (v) => provider.updateOpacity(id, v / 100),
+                    (v) => provider.updateOpacity(id, v / 100),
                   ),
                 ],
               ),
@@ -8522,11 +8554,11 @@ class _EditorViewState extends State<EditorView> {
   }
 
   void _showTextFontPicker(
-      BuildContext context,
-      EditorProvider provider,
-      String id,
-      bool isDark,
-      ) {
+    BuildContext context,
+    EditorProvider provider,
+    String id,
+    bool isDark,
+  ) {
     String current = '';
     for (final e in provider.items) {
       if (e.id == id) {
@@ -8555,11 +8587,11 @@ class _EditorViewState extends State<EditorView> {
   }
 
   void _showTextSpacingBottomSheet(
-      BuildContext context,
-      EditorProvider provider,
-      String id,
-      bool isDark,
-      ) {
+    BuildContext context,
+    EditorProvider provider,
+    String id,
+    bool isDark,
+  ) {
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -8744,11 +8776,11 @@ class _EditorViewState extends State<EditorView> {
   }
 
   void _showTextOrderBottomSheet(
-      BuildContext context,
-      EditorProvider provider,
-      String id,
-      bool isDark,
-      ) {
+    BuildContext context,
+    EditorProvider provider,
+    String id,
+    bool isDark,
+  ) {
     showModalBottomSheet<void>(
       context: context,
       builder: (sheetContext) => SafeArea(
@@ -8810,7 +8842,7 @@ class _EditorViewState extends State<EditorView> {
           ),
         ),
         errorBuilder: (_, __, ___) =>
-        const Icon(Icons.broken_image_outlined, color: Colors.grey),
+            const Icon(Icons.broken_image_outlined, color: Colors.grey),
       );
     }
 
@@ -8819,7 +8851,7 @@ class _EditorViewState extends State<EditorView> {
       cacheWidth: 800,
       fit: BoxFit.contain,
       errorBuilder: (_, __, ___) =>
-      const Icon(Icons.broken_image_outlined, color: Colors.grey),
+          const Icon(Icons.broken_image_outlined, color: Colors.grey),
       loadingBuilder: (context, child, progress) {
         if (progress == null) return child;
         return const Center(
@@ -8835,10 +8867,10 @@ class _EditorViewState extends State<EditorView> {
 
   /// Opens the mask list as a docked bottom panel (canvas stays visible).
   void _showApiMaskSheet(
-      BuildContext context,
-      EditorProvider provider,
-      String itemId,
-      ) {
+    BuildContext context,
+    EditorProvider provider,
+    String itemId,
+  ) {
     setState(() => _maskPickerItemId = itemId);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) provider.fetchElementCategory('masks', page: 1, limit: 30);
@@ -8939,47 +8971,47 @@ class _EditorViewState extends State<EditorView> {
               Expanded(
                 child: masks.isEmpty
                     ? Center(
-                  child: loading
-                      ? const CircularProgressIndicator(strokeWidth: 2)
-                      : const AppText('No mask found'),
-                )
+                        child: loading
+                            ? const CircularProgressIndicator(strokeWidth: 2)
+                            : const AppText('No mask found'),
+                      )
                     : ListView.separated(
-                  scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 14),
-                  itemCount: masks.length,
-                  separatorBuilder: (_, __) => const SizedBox(width: 10),
-                  itemBuilder: (_, index) {
-                    final mask = masks[index];
-                    final url = provider.assetCdnUrl(mask.s3Key);
-                    return InkWell(
-                      borderRadius: BorderRadius.circular(14),
-                      onTap: url.isEmpty
-                          ? null
-                          : () {
-                        provider.setImageMask(
-                          itemId,
-                          name: mask.name,
-                          url: url,
-                        );
-                        close();
-                      },
-                      child: Container(
-                        width: 80,
-                        decoration: BoxDecoration(
-                          color: Colors.grey.shade100,
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(color: Colors.black12),
-                        ),
-                        clipBehavior: Clip.antiAlias,
-                        child: url.isEmpty
-                            ? const Icon(
-                          Icons.image_not_supported_outlined,
-                        )
-                            : _buildMaskPreview(url),
+                        scrollDirection: Axis.horizontal,
+                        padding: const EdgeInsets.fromLTRB(16, 4, 16, 14),
+                        itemCount: masks.length,
+                        separatorBuilder: (_, __) => const SizedBox(width: 10),
+                        itemBuilder: (_, index) {
+                          final mask = masks[index];
+                          final url = provider.assetCdnUrl(mask.s3Key);
+                          return InkWell(
+                            borderRadius: BorderRadius.circular(14),
+                            onTap: url.isEmpty
+                                ? null
+                                : () {
+                                    provider.setImageMask(
+                                      itemId,
+                                      name: mask.name,
+                                      url: url,
+                                    );
+                                    close();
+                                  },
+                            child: Container(
+                              width: 80,
+                              decoration: BoxDecoration(
+                                color: Colors.grey.shade100,
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(color: Colors.black12),
+                              ),
+                              clipBehavior: Clip.antiAlias,
+                              child: url.isEmpty
+                                  ? const Icon(
+                                      Icons.image_not_supported_outlined,
+                                    )
+                                  : _buildMaskPreview(url),
+                            ),
+                          );
+                        },
                       ),
-                    );
-                  },
-                ),
               ),
             ],
           ),
@@ -8989,15 +9021,15 @@ class _EditorViewState extends State<EditorView> {
   }
 
   Widget _buildShapeEditorToolbar(
-      BuildContext context,
-      EditorProvider provider,
-      bool isDark,
-      ) {
+    BuildContext context,
+    EditorProvider provider,
+    bool isDark,
+  ) {
     final id = provider.selectedItemId;
     if (id == null) return const SizedBox.shrink();
 
     final item = provider.items.firstWhere(
-          (e) => e.id == id,
+      (e) => e.id == id,
       orElse: () => provider.items.first,
     );
 
@@ -9028,7 +9060,7 @@ class _EditorViewState extends State<EditorView> {
       case 'join':
         panel = _shapeJoinPanel(
           outlineJoin,
-              (join) => provider.updateOutlineJoin(id, join),
+          (join) => provider.updateOutlineJoin(id, join),
         );
         break;
       case 'width':
@@ -9054,7 +9086,7 @@ class _EditorViewState extends State<EditorView> {
       case 'rotate':
         panel = _shapeStepSlider(
           valueText:
-          '${(item.rotation.clamp(0.0, math.pi * 2) * 180 / math.pi).round()}°',
+              '${(item.rotation.clamp(0.0, math.pi * 2) * 180 / math.pi).round()}°',
           value: item.rotation.clamp(0.0, math.pi * 2).toDouble(),
           min: 0,
           max: math.pi * 2,
@@ -9075,7 +9107,7 @@ class _EditorViewState extends State<EditorView> {
       default:
         panel = _shapeStylePanel(
           outlineStyle,
-              (style) => provider.updateOutlineStyle(id, style),
+          (style) => provider.updateOutlineStyle(id, style),
         );
     }
 
@@ -9099,7 +9131,7 @@ class _EditorViewState extends State<EditorView> {
                     _shapeSwatchTile(
                       'FILL',
                       fillColor,
-                          () => _showShapeColorPicker(
+                      () => _showShapeColorPicker(
                         context,
                         provider,
                         id,
@@ -9109,7 +9141,7 @@ class _EditorViewState extends State<EditorView> {
                     _shapeSwatchTile(
                       'OUTLINE',
                       outlineColor,
-                          () => _showShapeColorPicker(
+                      () => _showShapeColorPicker(
                         context,
                         provider,
                         id,
@@ -9119,27 +9151,27 @@ class _EditorViewState extends State<EditorView> {
                     _shapeTile(
                       Icons.animation,
                       'ANIMATE',
-                          () => _openAnimatePanel(provider, id),
+                      () => _openAnimatePanel(provider, id),
                     ),
                     _shapeTile(
                       Icons.flip_to_front_rounded,
                       'FRONT',
-                          () => provider.bringToFront(id),
+                      () => provider.bringToFront(id),
                     ),
                     _shapeTile(
                       Icons.flip_to_back_rounded,
                       'BACK',
-                          () => provider.sendToBack(id),
+                      () => provider.sendToBack(id),
                     ),
                     _shapeTile(
                       Icons.copy_rounded,
                       'COPY',
-                          () => provider.duplicateItem(id),
+                      () => provider.duplicateItem(id),
                     ),
                     _shapeTile(
                       Icons.delete_outline_rounded,
                       'DELETE',
-                          () => provider.removeItem(id),
+                      () => provider.removeItem(id),
                       danger: true,
                     ),
                     _shapeTile(
@@ -9207,11 +9239,11 @@ class _EditorViewState extends State<EditorView> {
 
   /// Uniform square tile (icon + label) for the top row.
   Widget _shapeTile(
-      IconData icon,
-      String label,
-      VoidCallback onTap, {
-        bool danger = false,
-      }) {
+    IconData icon,
+    String label,
+    VoidCallback onTap, {
+    bool danger = false,
+  }) {
     final c = danger ? const Color(0xFFFF5A5A) : Colors.white;
     return Padding(
       padding: const EdgeInsets.only(right: 8),
@@ -9506,13 +9538,13 @@ class _EditorViewState extends State<EditorView> {
   }
 
   Future<void> _showShapeColorPicker(
-      BuildContext context,
-      EditorProvider provider,
-      String id, {
-        required bool isOutline,
-      }) async {
+    BuildContext context,
+    EditorProvider provider,
+    String id, {
+    required bool isOutline,
+  }) async {
     final item = provider.items.firstWhere(
-          (e) => e.id == id,
+      (e) => e.id == id,
       orElse: () => provider.items.first,
     );
 
@@ -9547,11 +9579,11 @@ class _EditorViewState extends State<EditorView> {
   }
 
   Widget _shapeColorSlider(
-      String label,
-      double value,
-      double max,
-      ValueChanged<double> onChanged,
-      ) {
+    String label,
+    double value,
+    double max,
+    ValueChanged<double> onChanged,
+  ) {
     return Row(
       children: [
         SizedBox(
@@ -9574,10 +9606,10 @@ class _EditorViewState extends State<EditorView> {
   }
 
   Widget _buildImageEditorToolbar(
-      BuildContext context,
-      EditorProvider provider,
-      bool isDark,
-      ) {
+    BuildContext context,
+    EditorProvider provider,
+    bool isDark,
+  ) {
     final id = provider.selectedItemId;
     if (id == null || provider.items.isEmpty) {
       return const SizedBox.shrink();
@@ -9653,14 +9685,14 @@ class _EditorViewState extends State<EditorView> {
                 _bottomTool(
                   Icons.close,
                   'CLOSE',
-                      () => provider.clearSelection(),
+                  () => provider.clearSelection(),
                 ),
                 // Shapes from the Shapes panel: same first tools as a shape.
                 if (provider.isShapeImage(id)) ...[
                   _shapeColorTool(
                     'FILL',
                     provider.imageFill(id) ?? Colors.black,
-                        () => _showShapeColorPicker(
+                    () => _showShapeColorPicker(
                       context,
                       provider,
                       id,
@@ -9670,14 +9702,14 @@ class _EditorViewState extends State<EditorView> {
                   _bottomTool(
                     Icons.border_style_rounded,
                     'OUTLINE',
-                        () => _openImageOutline(provider, id),
+                    () => _openImageOutline(provider, id),
                   ),
                 ],
                 if (!_isCanvasBackground(item))
                   _bottomTool(
                     Icons.animation,
                     'ANIMATE',
-                        () => _openAnimatePanel(provider, id),
+                    () => _openAnimatePanel(provider, id),
                   ),
                 if (item.type == 'image' || item.type == 'video')
                   _bottomTool(Icons.swap_horiz_rounded, 'REPLACE', () {
@@ -9697,7 +9729,7 @@ class _EditorViewState extends State<EditorView> {
                 _bottomTool(
                   Image.asset("assets/images/edit_upload.png"),
                   'UPLOADS',
-                      () {
+                  () {
                     provider.cancelReplaceImage();
                     _showMediaBottomSheet(context, provider, isDark);
                   },
@@ -9714,12 +9746,12 @@ class _EditorViewState extends State<EditorView> {
                   _bottomTool(
                     Image.asset("assets/images/crop.png"),
                     'CROP',
-                        () => _cropSelectedImage(context, provider, id),
+                    () => _cropSelectedImage(context, provider, id),
                   ),
                 _bottomTool(
                   Image.asset("assets/images/set_us_bg.png"),
                   'SET US BG',
-                      () async {
+                  () async {
                     final url = item.contentUrl;
                     if (url != null && url.isNotEmpty) {
                       await _confirmReplaceBackground(
@@ -9739,18 +9771,18 @@ class _EditorViewState extends State<EditorView> {
                   _bottomTool(
                     Icons.open_with_rounded,
                     'EDIT MASK',
-                        () => provider.beginClipEdit(id),
+                    () => provider.beginClipEdit(id),
                   )
                 else
                   _bottomTool(
                     Image.asset("assets/images/mask.png"),
                     'MASK',
-                        () => _showApiMaskSheet(context, provider, id),
+                    () => _showApiMaskSheet(context, provider, id),
                   ),
                 _bottomTool(
                   Image.asset("assets/images/magic_pen.png"),
                   'REMOVE BG',
-                      () => _showRemoveBackgroundSheet(
+                  () => _showRemoveBackgroundSheet(
                     context,
                     isDark,
                     onSlideComplete: () {
@@ -9769,7 +9801,7 @@ class _EditorViewState extends State<EditorView> {
                 _bottomTool(
                   Image.asset("assets/images/scan_barcode.png"),
                   'ADJUST',
-                      () => _showAdjustSheet(context, provider, id, isDark),
+                  () => _showAdjustSheet(context, provider, id, isDark),
                 ),
                 if (!provider.isShapeImage(id) &&
                     !_isCanvasBackground(item) &&
@@ -9777,22 +9809,22 @@ class _EditorViewState extends State<EditorView> {
                   _bottomTool(
                     Icons.border_style_rounded,
                     'OUTLINE',
-                        () => _openImageOutline(provider, id),
+                    () => _openImageOutline(provider, id),
                   ),
                 _bottomTool(
                   Image.asset("assets/images/gallery_edit.png"),
                   'EDIT',
-                      () => _showEditSheet(context, provider, id, isDark),
+                  () => _showEditSheet(context, provider, id, isDark),
                 ),
                 _bottomTool(
                   Image.asset("assets/images/layer.png"),
                   'LAYER',
-                      () => _showLayerSheet(context, provider, id, isDark),
+                  () => _showLayerSheet(context, provider, id, isDark),
                 ),
                 _bottomTool(
                   Image.asset("assets/images/lock.png"),
                   provider.isItemLocked(id) ? 'UNLOCK' : 'LOCK',
-                      () {
+                  () {
                     provider.toggleItemLock(id);
                     Fluttertoast.showToast(
                       msg: provider.isItemLocked(id) ? 'Locked' : 'Unlocked',
@@ -9826,14 +9858,14 @@ class _EditorViewState extends State<EditorView> {
                         child: _flipOption(
                           Icons.flip_rounded,
                           'Flip Horizontal',
-                              () => provider.flipImageHorizontal(id),
+                          () => provider.flipImageHorizontal(id),
                         ),
                       ),
                       Expanded(
                         child: _flipOption(
                           Icons.flip_rounded,
                           'Flip Vertical',
-                              () => provider.flipImageVertical(id),
+                          () => provider.flipImageVertical(id),
                         ),
                       ),
                     ],
@@ -9856,10 +9888,10 @@ class _EditorViewState extends State<EditorView> {
   //   RELEASE removes the mask from the picture and puts it on the canvas as
   //           its own layer (move / rotate / resize it, drop an image on it)
   Widget _buildClipEditToolbar(
-      BuildContext context,
-      EditorProvider provider,
-      String id,
-      ) {
+    BuildContext context,
+    EditorProvider provider,
+    String id,
+  ) {
     // First call loads the mask list, later calls return immediately.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) provider.fetchElementCategory('masks', page: 1, limit: 30);
@@ -9874,11 +9906,11 @@ class _EditorViewState extends State<EditorView> {
     final currentMask = provider.imageMaskName(id);
 
     Widget pill(
-        IconData icon,
-        String label,
-        VoidCallback onTap, {
-          bool primary = false,
-        }) {
+      IconData icon,
+      String label,
+      VoidCallback onTap, {
+      bool primary = false,
+    }) {
       return Expanded(
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 3),
@@ -9930,18 +9962,18 @@ class _EditorViewState extends State<EditorView> {
                 pill(
                   Icons.check_rounded,
                   'Done',
-                      () => provider.commitClipEdit(),
+                  () => provider.commitClipEdit(),
                   primary: true,
                 ),
                 pill(
                   Icons.close_rounded,
                   'Cancel',
-                      () => provider.cancelClipEdit(),
+                  () => provider.cancelClipEdit(),
                 ),
                 pill(
                   Icons.layers_clear_rounded,
                   'Release',
-                      () => provider.releaseImageClip(id),
+                  () => provider.releaseImageClip(id),
                 ),
               ],
             ),
@@ -9952,8 +9984,8 @@ class _EditorViewState extends State<EditorView> {
                 padding: const EdgeInsets.symmetric(horizontal: 4),
                 child: AppText(
                   'Drag the picture to reposition it, or use its corner '
-                      'handles to scale it inside the mask. Tap a mask below to '
-                      'change the shape.',
+                  'handles to scale it inside the mask. Tap a mask below to '
+                  'change the shape.',
                   style: TextStyle(
                     color: Colors.white70,
                     fontSize: AppFontSize.fontSize12,
@@ -9968,65 +10000,65 @@ class _EditorViewState extends State<EditorView> {
               height: 64,
               child: masks.isEmpty
                   ? Center(
-                child: loadingMasks
-                    ? const SizedBox(
-                  width: 22,
-                  height: 22,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2,
-                    color: Colors.white,
-                  ),
-                )
-                    : AppText(
-                  'No mask found',
-                  style: TextStyle(
-                    color: Colors.white70,
-                    fontSize: AppFontSize.fontSize12,
-                  ),
-                ),
-              )
+                      child: loadingMasks
+                          ? const SizedBox(
+                              width: 22,
+                              height: 22,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
+                            )
+                          : AppText(
+                              'No mask found',
+                              style: TextStyle(
+                                color: Colors.white70,
+                                fontSize: AppFontSize.fontSize12,
+                              ),
+                            ),
+                    )
                   : ListView.separated(
-                scrollDirection: Axis.horizontal,
-                itemCount: masks.length,
-                separatorBuilder: (_, __) => const SizedBox(width: 8),
-                itemBuilder: (_, index) {
-                  final mask = masks[index];
-                  final url = provider.assetCdnUrl(mask.s3Key);
-                  final selected =
-                      currentMask != null && currentMask == mask.name;
-                  return GestureDetector(
-                    onTap: url.isEmpty
-                        ? null
-                        : () => provider.swapMaskInEdit(
-                      id,
-                      name: mask.name,
-                      url: url,
+                      scrollDirection: Axis.horizontal,
+                      itemCount: masks.length,
+                      separatorBuilder: (_, __) => const SizedBox(width: 8),
+                      itemBuilder: (_, index) {
+                        final mask = masks[index];
+                        final url = provider.assetCdnUrl(mask.s3Key);
+                        final selected =
+                            currentMask != null && currentMask == mask.name;
+                        return GestureDetector(
+                          onTap: url.isEmpty
+                              ? null
+                              : () => provider.swapMaskInEdit(
+                                  id,
+                                  name: mask.name,
+                                  url: url,
+                                ),
+                          child: Container(
+                            width: 64,
+                            height: 64,
+                            padding: const EdgeInsets.all(6),
+                            clipBehavior: Clip.antiAlias,
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(
+                                color: selected
+                                    ? AppColors.appRed
+                                    : Colors.transparent,
+                                width: 2,
+                              ),
+                            ),
+                            child: url.isEmpty
+                                ? const Icon(
+                                    Icons.image_not_supported_outlined,
+                                    size: 18,
+                                  )
+                                : _buildMaskPreview(url),
+                          ),
+                        );
+                      },
                     ),
-                    child: Container(
-                      width: 64,
-                      height: 64,
-                      padding: const EdgeInsets.all(6),
-                      clipBehavior: Clip.antiAlias,
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(
-                          color: selected
-                              ? AppColors.appRed
-                              : Colors.transparent,
-                          width: 2,
-                        ),
-                      ),
-                      child: url.isEmpty
-                          ? const Icon(
-                        Icons.image_not_supported_outlined,
-                        size: 18,
-                      )
-                          : _buildMaskPreview(url),
-                    ),
-                  );
-                },
-              ),
             ),
           ],
         ),
@@ -10039,11 +10071,11 @@ class _EditorViewState extends State<EditorView> {
   // (or ADD IMAGE) to fill it; a filled mask is a normal masked picture again
   // (EDIT MASK / double tap).
   Widget _buildMaskPlaceholderToolbar(
-      BuildContext context,
-      EditorProvider provider,
-      bool isDark,
-      String id,
-      ) {
+    BuildContext context,
+    EditorProvider provider,
+    bool isDark,
+    String id,
+  ) {
     return Container(
       height: 124,
       padding: const EdgeInsets.only(bottom: 6),
@@ -10108,12 +10140,12 @@ class _EditorViewState extends State<EditorView> {
                 _bottomTool(
                   Icons.close,
                   'CLOSE',
-                      () => provider.clearSelection(),
+                  () => provider.clearSelection(),
                 ),
                 _bottomTool(
                   Icons.add_photo_alternate_outlined,
                   'ADD MEDIA',
-                      () {
+                  () {
                     // The next picked image fills THIS mask.
                     provider.beginReplaceImage(id);
                     _showMediaBottomSheet(context, provider, isDark);
@@ -10122,17 +10154,17 @@ class _EditorViewState extends State<EditorView> {
                 _bottomTool(
                   Image.asset("assets/images/mask.png"),
                   'CHANGE MASK',
-                      () => _showApiMaskSheet(context, provider, id),
+                  () => _showApiMaskSheet(context, provider, id),
                 ),
                 _bottomTool(
                   Image.asset("assets/images/layer.png"),
                   'LAYER',
-                      () => _showLayerSheet(context, provider, id, isDark),
+                  () => _showLayerSheet(context, provider, id, isDark),
                 ),
                 _bottomTool(
                   Image.asset("assets/images/lock.png"),
                   provider.isItemLocked(id) ? 'UNLOCK' : 'LOCK',
-                      () {
+                  () {
                     provider.toggleItemLock(id);
                     Fluttertoast.showToast(
                       msg: provider.isItemLocked(id) ? 'Locked' : 'Unlocked',
@@ -10187,10 +10219,10 @@ class _EditorViewState extends State<EditorView> {
   }
 
   Widget _buildImageOutlineToolbar(
-      BuildContext context,
-      EditorProvider provider,
-      bool isDark,
-      ) {
+    BuildContext context,
+    EditorProvider provider,
+    bool isDark,
+  ) {
     final id = provider.selectedItemId;
     if (id == null) return const SizedBox.shrink();
     final matches = provider.items.where((e) => e.id == id);
@@ -10333,10 +10365,10 @@ class _EditorViewState extends State<EditorView> {
 
   /// Same red round close button for every bottom sheet.
   Widget _sheetCloseButton(
-      BuildContext ctx, {
-        bool isDark = false,
-        VoidCallback? onTap,
-      }) {
+    BuildContext ctx, {
+    bool isDark = false,
+    VoidCallback? onTap,
+  }) {
     return InkWell(
       onTap: onTap ?? () => Navigator.pop(ctx),
       borderRadius: BorderRadius.circular(20),
@@ -10402,11 +10434,11 @@ class _EditorViewState extends State<EditorView> {
 
   /// Outline colour / thickness / style for an image (or any item).
   void _showOutlineSheet(
-      BuildContext context,
-      EditorProvider provider,
-      String id,
-      bool isDark,
-      ) {
+    BuildContext context,
+    EditorProvider provider,
+    String id,
+    bool isDark,
+  ) {
     const swatches = <Color>[
       Colors.white,
       Colors.black,
@@ -10476,7 +10508,7 @@ class _EditorViewState extends State<EditorView> {
                                 onTap: () {
                                   ensureOn();
                                   final cur = provider.items.firstWhere(
-                                        (e) => e.id == id,
+                                    (e) => e.id == id,
                                   );
                                   provider.updateOutline(
                                     id,
@@ -10594,11 +10626,11 @@ class _EditorViewState extends State<EditorView> {
   }
 
   void _showAdjustSheet(
-      BuildContext context,
-      EditorProvider provider,
-      String id,
-      bool isDark,
-      ) {
+    BuildContext context,
+    EditorProvider provider,
+    String id,
+    bool isDark,
+  ) {
     showModalBottomSheet<void>(
       context: context,
       backgroundColor: Colors.transparent,
@@ -10623,7 +10655,7 @@ class _EditorViewState extends State<EditorView> {
                       item.rotation,
                       0,
                       math.pi * 2,
-                          (v) {
+                      (v) {
                         provider.updateRotation(id, v);
                         setSheetState(() {});
                       },
@@ -10667,12 +10699,12 @@ class _EditorViewState extends State<EditorView> {
   }
 
   Widget _compactAdjustSlider(
-      String label,
-      double value,
-      double min,
-      double max,
-      ValueChanged<double> onChanged,
-      ) {
+    String label,
+    double value,
+    double min,
+    double max,
+    ValueChanged<double> onChanged,
+  ) {
     final shown = value.clamp(min, max).toDouble();
     return Row(
       children: [
@@ -10969,11 +11001,11 @@ class _EditorViewState extends State<EditorView> {
   }
 
   void _showEditSheet(
-      BuildContext context,
-      EditorProvider provider,
-      String id,
-      bool isDark,
-      ) {
+    BuildContext context,
+    EditorProvider provider,
+    String id,
+    bool isDark,
+  ) {
     const filters = [
       'normal',
       'festive',
@@ -11041,48 +11073,48 @@ class _EditorViewState extends State<EditorView> {
                                   clipBehavior: Clip.antiAlias,
                                   child: source.isEmpty
                                       ? Container(
-                                    color: Colors.grey.shade300,
-                                    child: const Icon(
-                                      Icons.image_outlined,
-                                      size: 32,
-                                    ),
-                                  )
+                                          color: Colors.grey.shade300,
+                                          child: const Icon(
+                                            Icons.image_outlined,
+                                            size: 32,
+                                          ),
+                                        )
                                       : ColorFiltered(
-                                    colorFilter: ColorFilter.matrix(
-                                      _filterPreviewMatrix(filter),
-                                    ),
-                                    child:
-                                    source.startsWith('http://') ||
-                                        source.startsWith('https://')
-                                        ? Image.network(
-                                      source,
-                                      fit: BoxFit.cover,
-                                      errorBuilder: (_, __, ___) =>
-                                          Container(
-                                            color: Colors
-                                                .grey
-                                                .shade300,
-                                            child: const Icon(
-                                              Icons
-                                                  .broken_image_outlined,
-                                            ),
+                                          colorFilter: ColorFilter.matrix(
+                                            _filterPreviewMatrix(filter),
                                           ),
-                                    )
-                                        : Image.file(
-                                      File(source),
-                                      fit: BoxFit.cover,
-                                      errorBuilder: (_, __, ___) =>
-                                          Container(
-                                            color: Colors
-                                                .grey
-                                                .shade300,
-                                            child: const Icon(
-                                              Icons
-                                                  .broken_image_outlined,
-                                            ),
-                                          ),
-                                    ),
-                                  ),
+                                          child:
+                                              source.startsWith('http://') ||
+                                                  source.startsWith('https://')
+                                              ? Image.network(
+                                                  source,
+                                                  fit: BoxFit.cover,
+                                                  errorBuilder: (_, __, ___) =>
+                                                      Container(
+                                                        color: Colors
+                                                            .grey
+                                                            .shade300,
+                                                        child: const Icon(
+                                                          Icons
+                                                              .broken_image_outlined,
+                                                        ),
+                                                      ),
+                                                )
+                                              : Image.file(
+                                                  File(source),
+                                                  fit: BoxFit.cover,
+                                                  errorBuilder: (_, __, ___) =>
+                                                      Container(
+                                                        color: Colors
+                                                            .grey
+                                                            .shade300,
+                                                        child: const Icon(
+                                                          Icons
+                                                              .broken_image_outlined,
+                                                        ),
+                                                      ),
+                                                ),
+                                        ),
                                 ),
                                 const SizedBox(height: 5),
                                 AppText(
@@ -11112,7 +11144,7 @@ class _EditorViewState extends State<EditorView> {
                           provider.imageFilterIntensity(id),
                           0,
                           1,
-                              (v) {
+                          (v) {
                             provider.updateImageFilterIntensity(id, v);
                             setSheetState(() {});
                           },
@@ -11122,7 +11154,7 @@ class _EditorViewState extends State<EditorView> {
                           item.brightness,
                           -1,
                           1,
-                              (v) {
+                          (v) {
                             provider.updateImageColorAdjustments(
                               id,
                               brightness: v,
@@ -11131,8 +11163,8 @@ class _EditorViewState extends State<EditorView> {
                           },
                         ),
                         _compactAdjustSlider('Contrast', item.contrast, .5, 2, (
-                            v,
-                            ) {
+                          v,
+                        ) {
                           provider.updateImageColorAdjustments(id, contrast: v);
                           setSheetState(() {});
                         }),
@@ -11141,7 +11173,7 @@ class _EditorViewState extends State<EditorView> {
                           item.saturation,
                           0,
                           2,
-                              (v) {
+                          (v) {
                             provider.updateImageColorAdjustments(
                               id,
                               saturation: v,
@@ -11154,7 +11186,7 @@ class _EditorViewState extends State<EditorView> {
                           provider.imageTint(id),
                           -100,
                           100,
-                              (v) {
+                          (v) {
                             provider.updateImageTint(id, v);
                             setSheetState(() {});
                           },
@@ -11164,7 +11196,7 @@ class _EditorViewState extends State<EditorView> {
                           provider.imageBlur(id),
                           0,
                           20,
-                              (v) {
+                          (v) {
                             provider.updateImageBlur(id, v);
                             setSheetState(() {});
                           },
@@ -11201,11 +11233,11 @@ class _EditorViewState extends State<EditorView> {
   }
 
   void _showLayerSheet(
-      BuildContext context,
-      EditorProvider provider,
-      String id,
-      bool isDark,
-      ) {
+    BuildContext context,
+    EditorProvider provider,
+    String id,
+    bool isDark,
+  ) {
     showModalBottomSheet<void>(
       context: context,
       backgroundColor: Colors.transparent,
@@ -11281,10 +11313,10 @@ class _EditorViewState extends State<EditorView> {
   }
 
   void _showRemoveBackgroundSheet(
-      BuildContext context,
-      bool isDark, {
-        required VoidCallback onSlideComplete,
-      }) {
+    BuildContext context,
+    bool isDark, {
+    required VoidCallback onSlideComplete,
+  }) {
     showModalBottomSheet<void>(
       context: context,
       backgroundColor: Colors.transparent,
@@ -11325,12 +11357,12 @@ class _EditorViewState extends State<EditorView> {
   }
 
   Widget _bottomTool(
-      dynamic icon,
-      String label,
-      VoidCallback onTap, {
-        bool selected = false,
-        bool danger = false,
-      }) {
+    dynamic icon,
+    String label,
+    VoidCallback onTap, {
+    bool selected = false,
+    bool danger = false,
+  }) {
     return Padding(
       padding: const EdgeInsets.only(right: 5),
       child: InkWell(
@@ -11390,8 +11422,8 @@ class _EditorViewState extends State<EditorView> {
           await _musicPlayer.resume();
           break;
         default:
-        // stopped / completed / disposed: the source is released, so
-        // resume() does nothing. Start again from the source.
+          // stopped / completed / disposed: the source is released, so
+          // resume() does nothing. Start again from the source.
           await _musicPlayer.stop();
           await _musicPlayer.play(_musicSource(path));
       }
@@ -11402,9 +11434,9 @@ class _EditorViewState extends State<EditorView> {
 
   /// Selects a track in the sheet: same track -> play/pause, new track -> play.
   Future<void> _onMusicTrackTap(
-      EditorProvider provider,
-      Map<String, String> track,
-      ) async {
+    EditorProvider provider,
+    Map<String, String> track,
+  ) async {
     final path = track['path'];
     if (path == null || path.isEmpty) {
       Fluttertoast.showToast(msg: 'This track is not available yet');
@@ -11443,10 +11475,10 @@ class _EditorViewState extends State<EditorView> {
   }
 
   Future<void> _playMusicPath(
-      EditorProvider provider,
-      String path,
-      String title,
-      ) async {
+    EditorProvider provider,
+    String path,
+    String title,
+  ) async {
     try {
       provider.setSelectedMusic(path: path, title: title);
       await _musicPlayer.stop();
@@ -11457,10 +11489,10 @@ class _EditorViewState extends State<EditorView> {
   }
 
   void _showMusicBottomSheet(
-      BuildContext context,
-      EditorProvider provider,
-      bool isDark,
-      ) {
+    BuildContext context,
+    EditorProvider provider,
+    bool isDark,
+  ) {
     final searchController = TextEditingController();
     final tracks = <Map<String, String>>[
       {'title': 'Corporate 12', 'duration': '00.30'},
@@ -11566,7 +11598,7 @@ class _EditorViewState extends State<EditorView> {
                             // Compare by path (titles repeat in the demo list).
                             final selected =
                                 provider.selectedMusicPath != null &&
-                                    provider.selectedMusicPath == track['path'];
+                                provider.selectedMusicPath == track['path'];
                             return GestureDetector(
                               behavior: HitTestBehavior.opaque,
                               onTap: () => _onMusicTrackTap(provider, track),
@@ -11596,7 +11628,7 @@ class _EditorViewState extends State<EditorView> {
                                       ),
                                       child: Icon(
                                         provider.isEditorMusicPlaying &&
-                                            selected
+                                                selected
                                             ? Icons.pause_rounded
                                             : Icons.play_arrow_rounded,
                                         color: Colors.red,
@@ -11606,9 +11638,9 @@ class _EditorViewState extends State<EditorView> {
                                     Expanded(
                                       child: Column(
                                         mainAxisAlignment:
-                                        MainAxisAlignment.center,
+                                            MainAxisAlignment.center,
                                         crossAxisAlignment:
-                                        CrossAxisAlignment.start,
+                                            CrossAxisAlignment.start,
                                         children: [
                                           AppText(
                                             track['title']!,
@@ -11631,7 +11663,7 @@ class _EditorViewState extends State<EditorView> {
                                       selected
                                           ? Icons.check_box_rounded
                                           : Icons
-                                          .check_box_outline_blank_rounded,
+                                                .check_box_outline_blank_rounded,
                                       color: selected
                                           ? const Color(0xFFFF8F8F)
                                           : Colors.grey.shade300,
@@ -11780,10 +11812,10 @@ class _EditorViewState extends State<EditorView> {
   }
 
   void _showTextToAudioBottomSheet(
-      BuildContext context,
-      EditorProvider provider,
-      bool isDark,
-      ) {
+    BuildContext context,
+    EditorProvider provider,
+    bool isDark,
+  ) {
     final textController = TextEditingController();
     String selectedVoice = 'Female';
     bool isConverting = false;
@@ -11959,76 +11991,76 @@ class _EditorViewState extends State<EditorView> {
                               onPressed: isConverting
                                   ? null
                                   : () async {
-                                final text = textController.text.trim();
+                                      final text = textController.text.trim();
 
-                                if (text.isEmpty) {
-                                  ScaffoldMessenger.of(
-                                    context,
-                                  ).showSnackBar(
-                                    const SnackBar(
-                                      content: Text(
-                                        'Please enter text to convert',
-                                      ),
-                                    ),
-                                  );
-                                  return;
-                                }
+                                      if (text.isEmpty) {
+                                        ScaffoldMessenger.of(
+                                          context,
+                                        ).showSnackBar(
+                                          const SnackBar(
+                                            content: Text(
+                                              'Please enter text to convert',
+                                            ),
+                                          ),
+                                        );
+                                        return;
+                                      }
 
-                                setSheetState(() {
-                                  isConverting = true;
-                                });
+                                      setSheetState(() {
+                                        isConverting = true;
+                                      });
 
-                                try {
-                                  // Connect your TTS API here.
-                                  // It should return an audio file or URL.
+                                      try {
+                                        // Connect your TTS API here.
+                                        // It should return an audio file or URL.
 
-                                  if (!sheetContext.mounted) return;
+                                        if (!sheetContext.mounted) return;
 
-                                  Navigator.pop(sheetContext);
+                                        Navigator.pop(sheetContext);
 
-                                  ScaffoldMessenger.of(
-                                    context,
-                                  ).showSnackBar(
-                                    const SnackBar(
-                                      content: Text(
-                                        'Audio generated successfully',
-                                      ),
-                                    ),
-                                  );
-                                } catch (e) {
-                                  if (!sheetContext.mounted) return;
+                                        ScaffoldMessenger.of(
+                                          context,
+                                        ).showSnackBar(
+                                          const SnackBar(
+                                            content: Text(
+                                              'Audio generated successfully',
+                                            ),
+                                          ),
+                                        );
+                                      } catch (e) {
+                                        if (!sheetContext.mounted) return;
 
-                                  setSheetState(() {
-                                    isConverting = false;
-                                  });
+                                        setSheetState(() {
+                                          isConverting = false;
+                                        });
 
-                                  ScaffoldMessenger.of(
-                                    context,
-                                  ).showSnackBar(
-                                    const SnackBar(
-                                      content: Text(
-                                        'Audio generation failed. Please try again.',
-                                      ),
-                                    ),
-                                  );
-                                }
-                              },
+                                        ScaffoldMessenger.of(
+                                          context,
+                                        ).showSnackBar(
+                                          const SnackBar(
+                                            content: Text(
+                                              'Audio generation failed. Please try again.',
+                                            ),
+                                          ),
+                                        );
+                                      }
+                                    },
                               child: isConverting
                                   ? const SizedBox(
-                                width: 15,
-                                height: 15,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  color: Colors.white,
-                                ),
-                              )
+                                      width: 15,
+                                      height: 15,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                        color: Colors.white,
+                                      ),
+                                    )
                                   : AppText(
-                                'CONVERT',
-                                style: TextStyle(
-                                  fontSize: AppFontSize.fontSize11,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
+                                      'CONVERT',
+                                      style: TextStyle(
+                                        fontSize: AppFontSize.fontSize11,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
                             ),
                           ),
                         ],
@@ -12162,7 +12194,7 @@ class _EditorViewState extends State<EditorView> {
         if (await musicFile.exists()) {
           final musicBytes = await musicFile.readAsBytes();
           final musicName =
-          provider.selectedMusicTitle?.trim().isNotEmpty == true
+              provider.selectedMusicTitle?.trim().isNotEmpty == true
               ? provider.selectedMusicTitle!.trim()
               : 'selected_music.mp3';
           archive.addFile(
@@ -12274,36 +12306,36 @@ class _EditorViewState extends State<EditorView> {
                 row(
                   Icons.north_east_rounded,
                   'PNG 1x',
-                      () => run(() => _downloadProjectExport(context, scale: 1.0)),
+                  () => run(() => _downloadProjectExport(context, scale: 1.0)),
                 ),
                 row(
                   Icons.north_east_rounded,
                   'PNG 2x',
-                      () => run(() => _downloadProjectExport(context, scale: 2.0)),
+                  () => run(() => _downloadProjectExport(context, scale: 2.0)),
                 ),
                 divider(),
                 row(
                   Icons.movie_creation_outlined,
                   'MP4 · 6s',
-                      () => run(() => _exportAnimated(context, gif: false)),
+                  () => run(() => _exportAnimated(context, gif: false)),
                 ),
                 row(
                   Icons.gif_box_outlined,
                   'GIF · 6s',
-                      () => run(() => _exportAnimated(context, gif: true)),
+                  () => run(() => _exportAnimated(context, gif: true)),
                 ),
                 divider(),
                 row(
                   Icons.data_object_rounded,
                   'JSON · page data',
-                      () => run(() => _exportCurrentPageJson(context)),
+                  () => run(() => _exportCurrentPageJson(context)),
                 ),
                 row(
                   Icons.folder_zip_rounded,
                   provider.selectedMusicPath != null
                       ? 'ZIP · JSON + PNG + Music'
                       : 'ZIP · JSON + PNG',
-                      () => run(() => _exportCurrentPageZip(context)),
+                  () => run(() => _exportCurrentPageZip(context)),
                 ),
                 const SizedBox(height: 8),
               ],
@@ -12329,9 +12361,9 @@ class _EditorViewState extends State<EditorView> {
   /// MP4 / GIF: renders the 6 s timeline frame by frame (item animations and
   /// text effects included), then encodes the frames.
   Future<void> _exportAnimated(
-      BuildContext context, {
-        required bool gif,
-      }) async {
+    BuildContext context, {
+    required bool gif,
+  }) async {
     final provider = context.read<EditorProvider>();
     final messenger = ScaffoldMessenger.of(context);
     final rootNavigator = Navigator.of(context, rootNavigator: true);
@@ -12422,8 +12454,8 @@ class _EditorViewState extends State<EditorView> {
         await WidgetsBinding.instance.endOfFrame;
 
         final boundary =
-        _canvasKey.currentContext?.findRenderObject()
-        as RenderRepaintBoundary?;
+            _canvasKey.currentContext?.findRenderObject()
+                as RenderRepaintBoundary?;
         if (boundary == null) throw Exception('Canvas disappeared');
 
         final image = await boundary.toImage(pixelRatio: pixelRatio);
@@ -12506,9 +12538,9 @@ class _EditorViewState extends State<EditorView> {
   }
 
   Future<void> _downloadProjectExport(
-      BuildContext context, {
-        double scale = 1.0,
-      }) async {
+    BuildContext context, {
+    double scale = 1.0,
+  }) async {
     final projectProvider = context.read<ProjectProvider>();
 
     final projectUid = projectProvider.projectUid?.trim() ?? '';
@@ -12624,10 +12656,10 @@ class _EditorViewState extends State<EditorView> {
   /// "Delete page?" confirmation. Returns true only when the user taps
   /// "Delete page".
   Future<bool> _confirmDeletePage(
-      BuildContext ctx,
-      String pageName,
-      bool isDark,
-      ) async {
+    BuildContext ctx,
+    String pageName,
+    bool isDark,
+  ) async {
     final bg = isDark ? const Color(0xFF1E2026) : Colors.white;
     final footerBg = isDark ? const Color(0xFF17191E) : const Color(0xFFF8F8F8);
     final fg = isDark ? Colors.white : Colors.black;
@@ -12664,7 +12696,7 @@ class _EditorViewState extends State<EditorView> {
                         const SizedBox(height: 8),
                         AppText(
                           '\u201C$pageName\u201D and everything on it will be '
-                              'removed. This can\u2019t be undone.',
+                          'removed. This can\u2019t be undone.',
                           style: TextStyle(
                             fontSize: 13,
                             height: 1.35,
@@ -12756,10 +12788,10 @@ class _EditorViewState extends State<EditorView> {
   }
 
   void _showPagesSheet(
-      BuildContext context,
-      EditorProvider provider,
-      bool isDark,
-      ) {
+    BuildContext context,
+    EditorProvider provider,
+    bool isDark,
+  ) {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -12780,8 +12812,8 @@ class _EditorViewState extends State<EditorView> {
                   decoration: BoxDecoration(
                     color: selected
                         ? (isDark
-                        ? const Color(0xFF3A2528)
-                        : const Color(0xFFFFE6E4))
+                              ? const Color(0xFF3A2528)
+                              : const Color(0xFFFFE6E4))
                         : Colors.transparent,
                     borderRadius: BorderRadius.circular(12),
                   ),
@@ -12830,10 +12862,10 @@ class _EditorViewState extends State<EditorView> {
                             child: thumb == null
                                 ? null
                                 : Image.memory(
-                              thumb,
-                              fit: BoxFit.cover,
-                              gaplessPlayback: true,
-                            ),
+                                    thumb,
+                                    fit: BoxFit.cover,
+                                    gaplessPlayback: true,
+                                  ),
                           ),
                           const SizedBox(width: 12),
                           Expanded(
@@ -12865,8 +12897,8 @@ class _EditorViewState extends State<EditorView> {
                               final t = _pageThumbs[srcId];
                               if (t != null) {
                                 _pageThumbs[provider.pageIdAt(
-                                  provider.currentPageIndex,
-                                )] =
+                                      provider.currentPageIndex,
+                                    )] =
                                     t;
                               }
                               _lastPageCount = provider.pageCount;
@@ -12891,25 +12923,25 @@ class _EditorViewState extends State<EditorView> {
                             onPressed: provider.pageCount <= 1
                                 ? null
                                 : () async {
-                              final removedId = provider.pageIdAt(index);
-                              final ok = await _confirmDeletePage(
-                                sheetContext,
-                                provider.pageNameAt(index),
-                                isDark,
-                              );
-                              if (!ok || !mounted) return;
-                              // Page list can't change under a modal
-                              // dialog, but stay safe.
-                              if (index >= provider.pageCount ||
-                                  provider.pageIdAt(index) != removedId) {
-                                return;
-                              }
-                              provider.deletePageAt(index);
-                              _pageThumbs.remove(removedId);
-                              _lastPageCount = provider.pageCount;
-                              setModalState(() {});
-                              _saveProjectNow(force: true);
-                            },
+                                    final removedId = provider.pageIdAt(index);
+                                    final ok = await _confirmDeletePage(
+                                      sheetContext,
+                                      provider.pageNameAt(index),
+                                      isDark,
+                                    );
+                                    if (!ok || !mounted) return;
+                                    // Page list can't change under a modal
+                                    // dialog, but stay safe.
+                                    if (index >= provider.pageCount ||
+                                        provider.pageIdAt(index) != removedId) {
+                                      return;
+                                    }
+                                    provider.deletePageAt(index);
+                                    _pageThumbs.remove(removedId);
+                                    _lastPageCount = provider.pageCount;
+                                    setModalState(() {});
+                                    _saveProjectNow(force: true);
+                                  },
                             icon: Icon(
                               Icons.delete_outline_rounded,
                               color: provider.pageCount <= 1
@@ -13194,11 +13226,11 @@ class _TransformSelectionOverlayState
   /// Item position that puts the visible rect's centre at [worldC] for the
   /// given scale / rotation.
   Offset _itemPosForSelCentre(
-      Offset worldC,
-      Rect vis,
-      double scale,
-      double rot,
-      ) {
+    Offset worldC,
+    Rect vis,
+    double scale,
+    double rot,
+  ) {
     final bw = _baseVisualWidth, bh = _baseVisualHeight;
     final itemCentre =
         worldC - _rot((vis.center - Offset(bw / 2, bh / 2)) * scale, rot);
@@ -13317,11 +13349,11 @@ class _TransformSelectionOverlayState
     const barH = 44.0;
 
     Widget barBtn(
-        IconData icon,
-        VoidCallback onTap, {
-          Color? color,
-          String? image,
-        }) {
+      IconData icon,
+      VoidCallback onTap, {
+      Color? color,
+      String? image,
+    }) {
       return InkWell(
         customBorder: const CircleBorder(),
         onTap: onTap,
@@ -13349,7 +13381,7 @@ class _TransformSelectionOverlayState
             if (_isText)
               barBtn(
                 Icons.edit_rounded,
-                    () => EditableItemWidget.showTextEditor(
+                () => EditableItemWidget.showTextEditor(
                   context,
                   _provider,
                   itemId,
@@ -13360,7 +13392,7 @@ class _TransformSelectionOverlayState
             barBtn(Icons.layers_rounded, () => _provider.duplicateItem(itemId)),
             barBtn(
               Icons.delete_outline_rounded,
-                  () => _provider.removeItem(itemId),
+              () => _provider.removeItem(itemId),
               color: const Color(0xFFE5533D),
               image: 'assets/images/delete.png',
             ),
@@ -13394,33 +13426,33 @@ class _TransformSelectionOverlayState
                 behavior: HitTestBehavior.translucent,
                 gestures: <Type, GestureRecognizerFactory>{
                   EagerPanRecognizer:
-                  GestureRecognizerFactoryWithHandlers<EagerPanRecognizer>(
+                      GestureRecognizerFactoryWithHandlers<EagerPanRecognizer>(
                         () => EagerPanRecognizer(),
                         (r) {
-                      r
-                        ..onStart = (down) {
-                          _startPosition = widget.item.position;
-                          _startFocalPoint = down;
-                        }
-                        ..onUpdate = (position) {
-                          final mx =
-                              (position.dx - _startFocalPoint.dx) /
+                          r
+                            ..onStart = (down) {
+                              _startPosition = widget.item.position;
+                              _startFocalPoint = down;
+                            }
+                            ..onUpdate = (position) {
+                              final mx =
+                                  (position.dx - _startFocalPoint.dx) /
                                   widget.scaleX;
-                          final my =
-                              (position.dy - _startFocalPoint.dy) /
+                              final my =
+                                  (position.dy - _startFocalPoint.dy) /
                                   widget.scaleY;
-                          _provider.updateItemTransform(
-                            widget.item.id ?? '',
-                            position: Offset(
-                              _startPosition.dx + mx,
-                              _startPosition.dy + my,
-                            ),
-                            clampToFrame: false,
-                          );
-                        }
-                        ..onEnd = () => _provider.commitTransform();
-                    },
-                  ),
+                              _provider.updateItemTransform(
+                                widget.item.id ?? '',
+                                position: Offset(
+                                  _startPosition.dx + mx,
+                                  _startPosition.dy + my,
+                                ),
+                                clampToFrame: false,
+                              );
+                            }
+                            ..onEnd = () => _provider.commitTransform();
+                        },
+                      ),
                 },
               ),
             ),
@@ -13437,7 +13469,7 @@ class _TransformSelectionOverlayState
                     style: _provider.outlineStyle(widget.item.id ?? ''),
                     outlineWidth: widget.item.outlineWidth,
                     outlineColor:
-                    widget.item.outlineColor ?? const Color(0xFFD9D9D9),
+                        widget.item.outlineColor ?? const Color(0xFFD9D9D9),
                     borderRadius: _selectionBorderRadius(Size(width, height)),
                   ),
                 ),
@@ -13535,18 +13567,18 @@ class _TransformSelectionOverlayState
                 );
                 final newRot =
                     _startRotation +
-                        _normalizeAngle(currentAngle - _rotationStartAngle);
+                    _normalizeAngle(currentAngle - _rotationStartAngle);
                 _provider.updateItemTransform(
                   itemId,
                   rotation: newRot,
                   // Masked image: rotate around the visible part's centre.
                   position: _gMasked
                       ? _itemPosForSelCentre(
-                    _rotWorldCentre,
-                    _gVisLocal,
-                    _itemScale,
-                    newRot,
-                  )
+                          _rotWorldCentre,
+                          _gVisLocal,
+                          _itemScale,
+                          newRot,
+                        )
                       : null,
                 );
               },
@@ -13566,10 +13598,10 @@ class _TransformSelectionOverlayState
                 onPanUpdate: (details) {
                   final mx =
                       (details.globalPosition.dx - _startFocalPoint.dx) /
-                          widget.scaleX;
+                      widget.scaleX;
                   final my =
                       (details.globalPosition.dy - _startFocalPoint.dy) /
-                          widget.scaleY;
+                      widget.scaleY;
                   _provider.updateItemTransform(
                     itemId,
                     position: Offset(
@@ -13848,11 +13880,11 @@ class _TransformSelectionOverlayState
       // the item's own position.
       position: _gMasked
           ? _itemPosForSelCentre(
-        newTopLeft + Offset(w0 * k / 2, h0 * k / 2),
-        _gVisLocal,
-        newScale,
-        _gStartRot,
-      )
+              newTopLeft + Offset(w0 * k / 2, h0 * k / 2),
+              _gVisLocal,
+              newScale,
+              _gStartRot,
+            )
           : newTopLeft,
       clampToFrame: false,
     );
@@ -13879,67 +13911,63 @@ class _MaskBoundsCache extends ChangeNotifier {
     return null;
   }
 
-  ImageProvider _providerFor(String url) {
-    if (url.startsWith('http')) return NetworkImage(url);
-    if (url.startsWith('assets/')) return AssetImage(url);
-    return FileImage(
-      File(url.startsWith('file://') ? Uri.parse(url).toFilePath() : url),
-    );
-  }
-
   Future<void> _load(String url) async {
-    Rect? result;
     try {
-      final stream = ResizeImage(
-        _providerFor(url),
-        width: 128,
-      ).resolve(ImageConfiguration.empty);
-      final c = Completer<ui.Image>();
-      late ImageStreamListener l;
-      l = ImageStreamListener(
-            (info, _) {
-          if (!c.isCompleted) c.complete(info.image);
-          stream.removeListener(l);
-        },
-        onError: (e, _) {
-          if (!c.isCompleted) c.completeError(e);
-          stream.removeListener(l);
-        },
+      // SAME loader as the renderer (ItemMaskCache): it understands SVG masks
+      // too. NetworkImage cannot decode SVG, so the box stayed full size.
+      final img = await ItemMaskCache.load(url);
+      final w = img.width, h = img.height;
+      if (w <= 0 || h <= 0) throw Exception('Empty mask');
+
+      // Scan a small copy (fast). [img] is shared, so it is never disposed.
+      final k = math.min(1.0, 256 / math.max(w, h));
+      final sw = math.max(1, (w * k).round());
+      final sh = math.max(1, (h * k).round());
+      final recorder = ui.PictureRecorder();
+      Canvas(recorder).drawImageRect(
+        img,
+        Rect.fromLTWH(0, 0, w.toDouble(), h.toDouble()),
+        Rect.fromLTWH(0, 0, sw.toDouble(), sh.toDouble()),
+        Paint()..filterQuality = FilterQuality.medium,
       );
-      stream.addListener(l);
-      final img = await c.future.timeout(const Duration(seconds: 15));
-      final bd = await img.toByteData(format: ui.ImageByteFormat.rawRgba);
-      if (bd != null) {
-        final w = img.width, h = img.height;
-        if (w > 0 && h > 0) _aspects[url] = w / h;
-        int minX = w, minY = h, maxX = -1, maxY = -1;
-        for (int y = 0; y < h; y++) {
-          for (int x = 0; x < w; x++) {
-            if (bd.getUint8((y * w + x) * 4 + 3) > 20) {
-              if (x < minX) minX = x;
-              if (x > maxX) maxX = x;
-              if (y < minY) minY = y;
-              if (y > maxY) maxY = y;
-            }
+      final picture = recorder.endRecording();
+      final small = await picture.toImage(sw, sh);
+      picture.dispose();
+      final bd = await small.toByteData(format: ui.ImageByteFormat.rawRgba);
+      small.dispose();
+      if (bd == null) throw Exception('Mask pixels not readable');
+
+      int minX = sw, minY = sh, maxX = -1, maxY = -1;
+      for (int y = 0; y < sh; y++) {
+        for (int x = 0; x < sw; x++) {
+          if (bd.getUint8((y * sw + x) * 4 + 3) > 20) {
+            if (x < minX) minX = x;
+            if (x > maxX) maxX = x;
+            if (y < minY) minY = y;
+            if (y > maxY) maxY = y;
           }
         }
-        if (maxX >= 0) {
-          final r = Rect.fromLTRB(
-            minX / w,
-            minY / h,
-            (maxX + 1) / w,
-            (maxY + 1) / h,
-          );
-          // Opaque (full) mask picture -> no tighter box.
-          result = (r.width > 0.98 && r.height > 0.98) ? null : r;
-        }
       }
-    } catch (_) {
-      result = null;
+      Rect? result;
+      if (maxX >= 0) {
+        final r = Rect.fromLTRB(
+          minX / sw,
+          minY / sh,
+          (maxX + 1) / sw,
+          (maxY + 1) / sh,
+        );
+        // Opaque (full) mask picture -> no tighter box.
+        result = (r.width > 0.98 && r.height > 0.98) ? null : r;
+      }
+      _aspects[url] = w / h;
+      _done[url] = result;
+      _loading.remove(url);
+      notifyListeners();
+    } catch (e) {
+      // Not cached and no notify: it is tried again on the next rebuild.
+      debugPrint('Mask bounds failed for $url: $e');
+      _loading.remove(url);
     }
-    _done[url] = result;
-    _loading.remove(url);
-    notifyListeners();
   }
 }
 
@@ -14175,49 +14203,49 @@ class _InteractiveBackgroundLayerState
         onScaleStart: !widget.gesturesEnabled || !widget.isSelected
             ? null
             : (details) {
-          _startPosition = item.position;
-          _startFocalPoint = details.focalPoint;
+                _startPosition = item.position;
+                _startFocalPoint = details.focalPoint;
 
-          _startScale = item.scale;
-          _startRotation = item.rotation;
-        },
+                _startScale = item.scale;
+                _startRotation = item.rotation;
+              },
 
         onScaleUpdate: !widget.gesturesEnabled || !widget.isSelected
             ? null
             : (details) {
-          final provider = context.read<EditorProvider>();
+                final provider = context.read<EditorProvider>();
 
-          // Move
-          final dx =
-              (details.focalPoint.dx - _startFocalPoint.dx) /
-                  widget.scaleX;
+                // Move
+                final dx =
+                    (details.focalPoint.dx - _startFocalPoint.dx) /
+                    widget.scaleX;
 
-          final dy =
-              (details.focalPoint.dy - _startFocalPoint.dy) /
-                  widget.scaleY;
+                final dy =
+                    (details.focalPoint.dy - _startFocalPoint.dy) /
+                    widget.scaleY;
 
-          // Scale (never smaller than the page) and keep the image covering
-          // the whole page, so no empty gap can show.
-          final newScale = (_startScale * details.scale)
-              .clamp(1.0, 10.0)
-              .toDouble();
-          final newPosition = Offset(
-            (_startPosition.dx + dx).clamp(
-              widget.canvasWidth * (1 - newScale),
-              0.0,
-            ),
-            (_startPosition.dy + dy).clamp(
-              widget.canvasHeight * (1 - newScale),
-              0.0,
-            ),
-          );
+                // Scale (never smaller than the page) and keep the image covering
+                // the whole page, so no empty gap can show.
+                final newScale = (_startScale * details.scale)
+                    .clamp(1.0, 10.0)
+                    .toDouble();
+                final newPosition = Offset(
+                  (_startPosition.dx + dx).clamp(
+                    widget.canvasWidth * (1 - newScale),
+                    0.0,
+                  ),
+                  (_startPosition.dy + dy).clamp(
+                    widget.canvasHeight * (1 - newScale),
+                    0.0,
+                  ),
+                );
 
-          provider.updateItemTransform(
-            item.id ?? '',
-            position: newPosition,
-            scale: newScale,
-          );
-        },
+                provider.updateItemTransform(
+                  item.id ?? '',
+                  position: newPosition,
+                  scale: newScale,
+                );
+              },
 
         child: Stack(
           clipBehavior: Clip.none,
@@ -14612,12 +14640,12 @@ class _FontPickerSheetState extends State<_FontPickerSheet> {
                   suffixIcon: query.isEmpty
                       ? null
                       : IconButton(
-                    icon: Icon(Icons.close_rounded, color: sub),
-                    onPressed: () {
-                      _search.clear();
-                      setState(() {});
-                    },
-                  ),
+                          icon: Icon(Icons.close_rounded, color: sub),
+                          onPressed: () {
+                            _search.clear();
+                            setState(() {});
+                          },
+                        ),
                   filled: true,
                   fillColor: isDark
                       ? const Color(0xFF2A2A2A)
@@ -14633,61 +14661,61 @@ class _FontPickerSheetState extends State<_FontPickerSheet> {
               Expanded(
                 child: fonts.isEmpty
                     ? Center(
-                  child: AppText(
-                    'No fonts found',
-                    style: TextStyle(color: sub, fontSize: 14),
-                  ),
-                )
+                        child: AppText(
+                          'No fonts found',
+                          style: TextStyle(color: sub, fontSize: 14),
+                        ),
+                      )
                     : ListView.builder(
-                  keyboardDismissBehavior:
-                  ScrollViewKeyboardDismissBehavior.onDrag,
-                  itemCount: fonts.length,
-                  itemExtent: 58,
-                  itemBuilder: (_, index) {
-                    final name = fonts[index];
-                    final selected = name == widget.current;
-                    return InkWell(
-                      borderRadius: BorderRadius.circular(12),
-                      onTap: () => widget.onSelected(name),
-                      child: Container(
-                        margin: const EdgeInsets.symmetric(vertical: 2),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                        ),
-                        decoration: BoxDecoration(
-                          color: selected
-                              ? const Color(0xFFFFECEE)
-                              : Colors.transparent,
-                          borderRadius: BorderRadius.circular(12),
-                          border: selected
-                              ? Border.all(color: Colors.red)
-                              : null,
-                        ),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                name,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: _preview(
-                                  name,
-                                  selected ? const Color(0xFFE53935) : fg,
-                                ),
+                        keyboardDismissBehavior:
+                            ScrollViewKeyboardDismissBehavior.onDrag,
+                        itemCount: fonts.length,
+                        itemExtent: 58,
+                        itemBuilder: (_, index) {
+                          final name = fonts[index];
+                          final selected = name == widget.current;
+                          return InkWell(
+                            borderRadius: BorderRadius.circular(12),
+                            onTap: () => widget.onSelected(name),
+                            child: Container(
+                              margin: const EdgeInsets.symmetric(vertical: 2),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                              ),
+                              decoration: BoxDecoration(
+                                color: selected
+                                    ? const Color(0xFFFFECEE)
+                                    : Colors.transparent,
+                                borderRadius: BorderRadius.circular(12),
+                                border: selected
+                                    ? Border.all(color: Colors.red)
+                                    : null,
+                              ),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      name,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: _preview(
+                                        name,
+                                        selected ? const Color(0xFFE53935) : fg,
+                                      ),
+                                    ),
+                                  ),
+                                  if (selected)
+                                    const Icon(
+                                      Icons.check_circle_rounded,
+                                      color: Colors.red,
+                                      size: 20,
+                                    ),
+                                ],
                               ),
                             ),
-                            if (selected)
-                              const Icon(
-                                Icons.check_circle_rounded,
-                                color: Colors.red,
-                                size: 20,
-                              ),
-                          ],
-                        ),
+                          );
+                        },
                       ),
-                    );
-                  },
-                ),
               ),
             ],
           ),

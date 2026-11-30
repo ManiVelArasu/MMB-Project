@@ -1780,10 +1780,9 @@ class ItemMaskCache {
     }
 
     final trimmedText = utf8.decode(bytes, allowMalformed: true).trimLeft();
+    // Also covers files that begin with a comment / XML header.
     final isSvg =
-        trimmedText.startsWith('<svg') ||
-            (trimmedText.startsWith('<?xml') && trimmedText.contains('<svg')) ||
-            trimmedText.startsWith('<!DOCTYPE svg');
+        trimmedText.startsWith('<') && trimmedText.contains('<svg');
 
     if (isSvg) {
       final svgText = utf8.decode(bytes, allowMalformed: false);
@@ -1792,9 +1791,23 @@ class ItemMaskCache {
         null,
       );
       try {
-        final width = pictureInfo.size.width.ceil().clamp(1, 4096).toInt();
-        final height = pictureInfo.size.height.ceil().clamp(1, 4096).toInt();
-        return await pictureInfo.picture.toImage(width, height);
+        // Small SVGs (e.g. 24 x 24) are drawn bigger, so the mask edge is
+        // sharp and its bounds are accurate.
+        final size = pictureInfo.size;
+        final longest = math.max(size.width, size.height);
+        final k = longest > 0 ? 1024 / longest : 1.0;
+        final width = (size.width * k).ceil().clamp(1, 1024).toInt();
+        final height = (size.height * k).ceil().clamp(1, 1024).toInt();
+        final recorder = ui.PictureRecorder();
+        Canvas(recorder)
+          ..scale(k)
+          ..drawPicture(pictureInfo.picture);
+        final scaled = recorder.endRecording();
+        try {
+          return await scaled.toImage(width, height);
+        } finally {
+          scaled.dispose();
+        }
       } finally {
         pictureInfo.picture.dispose();
       }
