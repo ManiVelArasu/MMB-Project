@@ -1668,6 +1668,11 @@ class EditorProvider extends ChangeNotifier with MyNotifier {
   // Snapshot taken before the first frame of a drag / pinch / rotate; it is
   // committed as ONE undo step when the gesture ends (commitTransform).
   _EditorSnapshot? _transformBaseline;
+
+  /// True while a move / resize / rotate gesture is running (between the
+  /// first updateItemTransform and commitTransform). The editor's auto save
+  /// skips its heavy work during this time, so dragging stays smooth.
+  bool get isTransforming => _transformBaseline != null;
   DateTime? _lastSnapshotAt;
 
   bool get canUndo => _undoStack.isNotEmpty || _transformBaseline != null;
@@ -6171,6 +6176,22 @@ class EditorProvider extends ChangeNotifier with MyNotifier {
     if (_lockedItems.contains(id)) return;
     final index = _items.indexWhere((item) => item.id == id);
     if (index == -1) return;
+
+    // DEBUG ONLY (remove after the blink is fixed): who is writing?
+    assert(() {
+      final from = StackTrace.current
+          .toString()
+          .split('\n')
+          .skip(1)
+          .take(3)
+          .map((l) => RegExp(r'#\d+\s+(\S+)').firstMatch(l)?.group(1) ?? l)
+          .join(' < ');
+      debugPrint(
+        'XFORM id=$id scale=$scale w=$width h=$height pos=$position '
+            'rot=$rotation from: $from',
+      );
+      return true;
+    }());
 
     // State BEFORE the first frame of this drag / pinch / rotate.
     _transformBaseline ??= _takeSnapshot();

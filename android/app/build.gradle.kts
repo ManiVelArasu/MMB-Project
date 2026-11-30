@@ -1,21 +1,16 @@
-
 import java.util.Properties
 
 plugins {
     id("com.android.application")
-    id("kotlin-android")
     id("dev.flutter.flutter-gradle-plugin")
 }
 
-// --------------------------------------------------
 // Keystore Configuration
-// --------------------------------------------------
-
 val keystoreProperties = Properties()
 val keystorePropertiesFile = rootProject.file("key.properties")
 
 if (keystorePropertiesFile.exists()) {
-    keystoreProperties.load(keystorePropertiesFile.inputStream())
+    keystorePropertiesFile.inputStream().use { keystoreProperties.load(it) }
 }
 
 val hasReleaseKey = listOf(
@@ -26,10 +21,6 @@ val hasReleaseKey = listOf(
 ).all {
     !keystoreProperties.getProperty(it).isNullOrBlank()
 }
-
-// --------------------------------------------------
-// Android Configuration
-// --------------------------------------------------
 
 android {
     namespace = "com.makemybrand.app"
@@ -57,26 +48,16 @@ android {
         versionName = flutter.versionName
 
         ndk {
-            abiFilters += listOf(
-                "armeabi-v7a",
-                "arm64-v8a"
-            )
+            abiFilters += listOf("armeabi-v7a", "arm64-v8a")
         }
     }
 
     // Native Library Optimization
     packaging {
         jniLibs {
-            excludes += setOf(
-                "lib/x86/**",
-                "lib/x86_64/**"
-            )
+            excludes += setOf("lib/x86/**", "lib/x86_64/**")
         }
     }
-
-    // --------------------------------------------------
-    // Signing Configuration
-    // --------------------------------------------------
 
     signingConfigs {
         create("release") {
@@ -84,17 +65,10 @@ android {
                 keyAlias = keystoreProperties.getProperty("keyAlias")
                 keyPassword = keystoreProperties.getProperty("keyPassword")
                 storePassword = keystoreProperties.getProperty("storePassword")
-
-                storeFile = file(
-                    keystoreProperties.getProperty("storeFile")
-                )
+                storeFile = file(keystoreProperties.getProperty("storeFile"))
             }
         }
     }
-
-    // --------------------------------------------------
-    // Build Types
-    // --------------------------------------------------
 
     buildTypes {
         debug {
@@ -108,60 +82,39 @@ android {
                 signingConfigs.getByName("debug")
             }
 
-            // Android code optimization
             isMinifyEnabled = true
-
-            // Remove unused Android resources
             isShrinkResources = true
 
             proguardFiles(
-                getDefaultProguardFile(
-                    "proguard-android-optimize.txt"
-                ),
+                getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
-            )
-        }
-    }
-
-    // --------------------------------------------------
-    // Kotlin Configuration
-    // --------------------------------------------------
-
-    kotlin {
-        compilerOptions {
-            jvmTarget.set(
-                org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
             )
         }
     }
 }
 
-// --------------------------------------------------
-// Flutter Configuration
-// --------------------------------------------------
+kotlin {
+    compilerOptions {
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+    }
+}
 
 flutter {
     source = "../.."
 }
 
-// --------------------------------------------------
-// Dependencies
-// --------------------------------------------------
-
 dependencies {
-
     // Google ML Kit Selfie Segmentation
-    implementation(
-        "com.google.mlkit:segmentation-selfie:16.0.0-beta6"
-    )
+    implementation("com.google.mlkit:segmentation-selfie:16.0.0-beta6")
 
     // Kotlin Coroutines
-    implementation(
-        "org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3"
-    )
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3")
 
     // Google Play Services Authentication
-    implementation(
-        "com.google.android.gms:play-services-auth:20.5.0"
-    )
+    implementation("com.google.android.gms:play-services-auth:20.5.0")
+
+    // Native image picker
+    implementation("androidx.activity:activity-ktx:1.9.3")
+    implementation("androidx.core:core-ktx:1.13.1")
+    implementation("androidx.exifinterface:exifinterface:1.3.7")
 }

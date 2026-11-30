@@ -2,7 +2,7 @@ name: mmb_app
 description: "MMB App"
 publish_to: 'none'
 
-version: 1.0.0+1
+version: 1.0.1+4
 
 environment:
   sdk: ^3.10.0
@@ -24,16 +24,12 @@ dependencies:
   cached_network_image: ^3.4.1
   dio: ^5.8.0+1
   url_launcher: ^6.3.2
-  flutter_otp_text_field: ^1.5.1+1
-  image_picker: ^1.2.1
   extended_image: ^9.0.0
   extended_image_library: ^4.0.0
   path_provider: ^2.1.5
   image_background_remover: ^1.0.0
   video_player: ^2.9.2
   lottie: ^3.5.1
-  pro_image_editor: ^13.2.3
-  emoji_picker_flutter: ^3.0.0
   flutter_colorpicker: ^1.1.0
   dotted_border: ^2.1.0
   pinput: ^6.0.0
@@ -45,7 +41,6 @@ dependencies:
   cupertino_icons: ^1.0.8
   google_fonts: ^8.2.1
   audioplayers: ^6.8.1
-  file_picker: ^11.0.3
   path: ^1.9.0
   webview_flutter: ^4.13.0
   webview_flutter_android: ^4.14.1
@@ -58,6 +53,7 @@ dependencies:
   ffmpeg_kit_flutter_new: ^3.1.0
   flutter_image_compress: ^2.5.1
   package_info_plus: ^9.0.1
+  file_picker: 10.3.10
 
 dev_dependencies:
   flutter_test:

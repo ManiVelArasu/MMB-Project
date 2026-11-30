@@ -14,15 +14,14 @@ import 'package:flutter_svg/flutter_svg.dart' as svg;
 import 'package:flutter_svg/svg.dart';
 import 'package:fluttertoast/fluttertoast.dart';
 import 'package:gal/gal.dart';
-import 'package:image_picker/image_picker.dart';
-import 'package:image_cropper/image_cropper.dart';
+import 'package:mmb_app/global/native_picker.dart';
 import 'package:mmb_app/ui/screens/widget/canva_color_picker.dart';
 import 'package:mmb_app/ui/screens/widget/dwonload_widget.dart';
 import 'package:mmb_app/ui/screens/widget/empty_state.dart';
 import 'package:mmb_app/utils/theme/app.colors.dart';
 import 'package:mmb_app/utils/theme/app.fonts.dart';
 import 'package:path_provider/path_provider.dart';
-import 'package:share_plus/share_plus.dart';
+import 'package:share_plus/share_plus.dart' hide XFile;
 import 'package:provider/provider.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:video_player/video_player.dart';
@@ -668,6 +667,12 @@ class _EditorViewState extends State<EditorView> {
 
   void _onEditorChangedForProjectSave() {
     if (!_projectAutoSaveReady || !mounted) return;
+
+    // Drag / resize / rotate running: do NOT jsonEncode the whole page and
+    // setState the whole screen on every tick (this made the masked image
+    // blink). commitTransform() notifies once at the end, and that call
+    // schedules the save.
+    if (context.read<EditorProvider>().isTransforming) return;
 
     // EditorProvider notifies for UI-only changes too (upload progress,
     // media gallery refresh, selection panels, etc.). Only schedule a save
@@ -11451,7 +11456,7 @@ class _EditorViewState extends State<EditorView> {
 
   Future<void> _pickMusicFile(EditorProvider provider) async {
     try {
-      final result = await FilePicker.pickFiles(
+      final result = await FilePicker.platform.pickFiles(
         type: FileType.audio,
         allowMultiple: false,
         withData: false,
@@ -11468,6 +11473,7 @@ class _EditorViewState extends State<EditorView> {
       await _musicPlayer.stop();
       await _musicPlayer.play(_musicSource(path));
     } catch (e, stackTrace) {
+      debugPrint('Music pick error: $e');
       debugPrintStack(stackTrace: stackTrace);
       provider.setMusicPlaying(false);
       Fluttertoast.showToast(msg: 'Unable to upload music');
@@ -13168,6 +13174,17 @@ class _TransformSelectionOverlayState
   Rect _gVisLocal = Rect.zero;
   Offset _rotWorldCentre = Offset.zero;
 
+  // Resize lock: the overlay / handle that owns the running drag.
+  static _TransformSelectionOverlayState? _resizeOwner;
+  static Alignment? _resizeHandle;
+
+  void _endResize(Alignment alignment) {
+    if (!identical(_resizeOwner, this) || _resizeHandle != alignment) return;
+    _resizeOwner = null;
+    _resizeHandle = null;
+    _provider.commitTransform();
+  }
+
   @override
   void initState() {
     super.initState();
@@ -13176,6 +13193,11 @@ class _TransformSelectionOverlayState
 
   @override
   void dispose() {
+    // Never leave the lock stuck if this overlay disappears mid-drag.
+    if (identical(_resizeOwner, this)) {
+      _resizeOwner = null;
+      _resizeHandle = null;
+    }
     _MaskBoundsCache.instance.removeListener(_onMaskBounds);
     super.dispose();
   }
@@ -13733,10 +13755,35 @@ class _TransformSelectionOverlayState
       height: hit.height,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onPanStart: _onResizeStart,
-        onPanUpdate: (d) => _onResizeUpdate(alignment, d),
-        onPanEnd: (_) => _provider.commitTransform(),
-        onPanCancel: () => _provider.commitTransform(),
+        // Only the handle that STARTED the drag may resize. Without this
+        // lock several handles / overlays answered the same finger, each
+        // with its own start snapshot, so the scale jumped between
+        // different values on every move (the blink).
+        onPanStart: (d) {
+          assert(() {
+            debugPrint(
+              'RESIZE start handle=$alignment '
+              '${_resizeOwner != null ? "REJECTED (lock held)" : "ok"}',
+            );
+            return true;
+          }());
+          if (_resizeOwner != null) return;
+          _resizeOwner = this;
+          _resizeHandle = alignment;
+          _onResizeStart(d);
+        },
+        onPanUpdate: (d) {
+          if (!identical(_resizeOwner, this) || _resizeHandle != alignment) {
+            assert(() {
+              debugPrint('RESIZE update ignored handle=$alignment');
+              return true;
+            }());
+            return;
+          }
+          _onResizeUpdate(alignment, d);
+        },
+        onPanEnd: (_) => _endResize(alignment),
+        onPanCancel: () => _endResize(alignment),
         child: MouseRegion(
           cursor: _cursorFor(alignment),
           child: Stack(

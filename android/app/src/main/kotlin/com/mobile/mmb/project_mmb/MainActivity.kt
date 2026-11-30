@@ -1,5 +1,6 @@
 package com.makemybrand.app
 
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
@@ -24,9 +25,11 @@ class MainActivity : FlutterActivity() {
     private val CHANNEL = "com.mobile.mmb.project_mmb/background_removal"
     private val scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
     private val TAG = "BgRemoval"
+    private var picker: NativeImagePicker? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        picker = NativeImagePicker(this, flutterEngine.dartExecutor.binaryMessenger)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL).setMethodCallHandler { call, result ->
             when (call.method) {
                 "removeBackground" -> {
@@ -239,5 +242,10 @@ class MainActivity : FlutterActivity() {
     override fun onDestroy() {
         super.onDestroy()
         scope.cancel()
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (picker?.onActivityResult(requestCode, resultCode, data) == true) return
+        super.onActivityResult(requestCode, resultCode, data)
     }
 }

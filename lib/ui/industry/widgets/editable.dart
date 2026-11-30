@@ -5,14 +5,12 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'dart:typed_data';
-import 'package:extended_image/extended_image.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/foundation.dart'
     show consolidateHttpClientResponseBytes, mapEquals;
 import 'package:google_fonts/google_fonts.dart';
-import 'package:image_picker/image_picker.dart';
 import 'package:mmb_app/ui/industry/widgets/text_effect.dart';
 import 'package:mmb_app/utils/theme/app.colors.dart';
 import 'package:provider/provider.dart';

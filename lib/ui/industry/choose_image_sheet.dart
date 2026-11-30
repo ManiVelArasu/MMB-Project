@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter_svg/flutter_svg.dart';
-import 'package:image_picker/image_picker.dart'; // Make sure ImagePicker is installed
+import 'package:mmb_app/global/native_picker.dart';
 import 'package:provider/provider.dart';
 
 import '../../component/custom_widget.dart';

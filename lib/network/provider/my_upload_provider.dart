@@ -1,6 +1,6 @@
 import 'dart:io';
 import 'package:flutter/foundation.dart';
-import 'package:image_picker/image_picker.dart';
+import 'package:mmb_app/global/native_picker.dart';
 
 class UploadItem {
   final String id;

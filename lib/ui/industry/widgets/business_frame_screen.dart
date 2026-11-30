@@ -2,9 +2,9 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
-import 'package:image_picker/image_picker.dart';
 import 'package:mmb_app/component/appbar_widget.dart';
 import 'package:mmb_app/component/custom_widget.dart';
+import 'package:mmb_app/global/native_picker.dart';
 import 'package:mmb_app/network/provider/business_provider.dart';
 import 'package:mmb_app/network/provider/businessprofile_provider.dart';
 import 'package:mmb_app/network/provider/custom_theme_provider.dart';
