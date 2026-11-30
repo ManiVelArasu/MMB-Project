@@ -372,7 +372,7 @@ class _SocialCalendarFormBodyState extends State<_SocialCalendarFormBody> {
                         if (selectedGoals.isEmpty) {
                           ScaffoldMessenger.of(context).showSnackBar(
                             const SnackBar(
-                              content: Text(
+                              content: AppText(
                                 'Please select at least one content goal',
                               ),
                             ),
@@ -507,7 +507,10 @@ class _SocialCalendarFormBodyState extends State<_SocialCalendarFormBody> {
                 ),
                 AppText(
                   platforms.join(' + '),
-                  style: TextStyle( fontSize: AppFontSize.fontSize12, color: Colors.black54),
+                  style: TextStyle(
+                    fontSize: AppFontSize.fontSize12,
+                    color: Colors.black54,
+                  ),
                 ),
               ],
             ),
@@ -522,7 +525,7 @@ class _SocialCalendarFormBodyState extends State<_SocialCalendarFormBody> {
 
             SizedBox(height: 14.h),
 
-             AppText(
+            AppText(
               'Estimated Usage',
               style: TextStyle(
                 fontSize: AppFontSize.fontSize12,
@@ -539,11 +542,17 @@ class _SocialCalendarFormBodyState extends State<_SocialCalendarFormBody> {
               children: [
                 AppText(
                   '$credits AI Credits',
-                  style: TextStyle( fontSize: AppFontSize.fontSize12, color: Colors.black54),
+                  style: TextStyle(
+                    fontSize: AppFontSize.fontSize12,
+                    color: Colors.black54,
+                  ),
                 ),
                 AppText(
                   '($remainingCredits credits remaining)',
-                  style: TextStyle( fontSize: AppFontSize.fontSize11,color: Colors.red),
+                  style: TextStyle(
+                    fontSize: AppFontSize.fontSize11,
+                    color: Colors.red,
+                  ),
                 ),
               ],
             ),
@@ -611,7 +620,11 @@ class _SocialCalendarFormBodyState extends State<_SocialCalendarFormBody> {
         SizedBox(height: 3.h),
         AppText(
           value.isEmpty ? '-' : value,
-          style: TextStyle( fontSize: AppFontSize.fontSize12, height: 1.4, color: Colors.black54),
+          style: TextStyle(
+            fontSize: AppFontSize.fontSize12,
+            height: 1.4,
+            color: Colors.black54,
+          ),
         ),
       ],
     );
@@ -662,7 +675,10 @@ class _SocialCalendarFormBodyState extends State<_SocialCalendarFormBody> {
           const SizedBox(width: 3),
           AppText(
             subtitle,
-            style:  TextStyle( fontSize: AppFontSize.fontSize10, color: Color(0xFF555555)),
+            style: TextStyle(
+              fontSize: AppFontSize.fontSize10,
+              color: Color(0xFF555555),
+            ),
           ),
         ],
         if (showInfo) ...[
