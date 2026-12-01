@@ -20,21 +20,35 @@ class AiRepository {
   );
 
   /// POST ai/operations/ai_bg_remover  -> 202 + job id
+  Future<ApiResult<dynamic>> removeBackground(String uploadUid) => _operation(
+    'ai_bg_remover',
+    {"image": uploadUid}, // GUID of the upload
+  );
+
+  /// POST ai/operations/image.standard  -> job id
+  Future<ApiResult<dynamic>> generateImage(String prompt) => _operation(
+    'image.standard',
+    {"prompt": prompt},
+  );
+
+  /// GET ai/jobs/{jobId}
+  Future<ApiResult<dynamic>> job(String jobId) => _get('/ai/jobs/$jobId');
+
   /// The API requires an `Idempotency-Key` header (unique per request).
-  Future<ApiResult<dynamic>> removeBackground(String uploadUid) {
+  Future<ApiResult<dynamic>> _operation(
+      String name,
+      Map<String, dynamic> body,
+      ) {
     return ApiRepository.instance.request<dynamic>(
       config: ApiRequestConfig(
-        endpoint: '/ai/operations/ai_bg_remover',
+        endpoint: '/ai/operations/$name',
         method: ApiMethod.post,
         extraHeaders: {"Idempotency-Key": _uuidV4()},
-        body: {"image": uploadUid}, // GUID of the upload
+        body: body,
       ),
       fromJson: (json) => json,
     );
   }
-
-  /// GET ai/jobs/{jobId}
-  Future<ApiResult<dynamic>> job(String jobId) => _get('/ai/jobs/$jobId');
 
   /// Random UUID v4, eg. "3f2b8c1e-9a4d-4e7b-b1c2-5d6e7f8a9b0c".
   String _uuidV4() {

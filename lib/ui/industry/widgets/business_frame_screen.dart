@@ -24,20 +24,26 @@ import 'package:razorpay_flutter/razorpay_flutter.dart';
 import 'brand_slot.dart';
 
 class BusinessFramesScreen extends StatelessWidget {
-  const BusinessFramesScreen({super.key});
+  /// uid of the frame to open directly (comes from the template editor's
+  /// "Edit" button). Empty = normal behaviour (Static tab, first frame).
+  final String initialFrameUid;
+
+  const BusinessFramesScreen({super.key, this.initialFrameUid = ''});
 
   @override
   Widget build(BuildContext context) {
     // Loads static frames on create; animated frames load on first tab tap.
     return ChangeNotifierProvider(
       create: (_) => BusinessProfileProvider(),
-      child: const BusinessFramesView(),
+      child: BusinessFramesView(initialFrameUid: initialFrameUid),
     );
   }
 }
 
 class BusinessFramesView extends StatefulWidget {
-  const BusinessFramesView({super.key});
+  final String initialFrameUid;
+
+  const BusinessFramesView({super.key, this.initialFrameUid = ''});
 
   @override
   State<BusinessFramesView> createState() => _BusinessFramesViewState();
@@ -63,6 +69,12 @@ class _BusinessFramesViewState extends State<BusinessFramesView> {
   /// Last frame id for which frames/{id} was requested automatically.
   String _requestedUid = '';
 
+  /// Frame to select once "My Brand Frames" has loaded (from the editor).
+  String _pendingFrameUid = '';
+
+  /// true after updateFrameTab(_myFramesTab) was called for [_pendingFrameUid].
+  bool _pendingTabReady = false;
+
   // ------------------------------------------------------------------
   // LIFECYCLE
   // ------------------------------------------------------------------
@@ -74,6 +86,18 @@ class _BusinessFramesViewState extends State<BusinessFramesView> {
     // no frame applied yet -> slots (logo / phone / web) must be visible
     final applied = ActiveBrandFrame.instance;
     _form.enabled = applied.contentJson == null ? true : applied.enabled;
+
+    // Opened from the editor's "Edit" -> go straight to that frame
+    // (it is an owned frame, so it lives in the My Brand Frames tab).
+    _pendingFrameUid = widget.initialFrameUid.trim();
+    if (_pendingFrameUid.isNotEmpty) {
+      _selectedTab = _myFramesTab;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        context.read<BusinessProfileProvider>().updateFrameTab(_myFramesTab);
+        setState(() => _pendingTabReady = true);
+      });
+    }
 
     _razorpay = Razorpay()
       ..on(Razorpay.EVENT_PAYMENT_SUCCESS, _onPaymentSuccess)
@@ -461,6 +485,20 @@ class _BusinessFramesViewState extends State<BusinessFramesView> {
 
         // ---- selected frame + its frames/{id} response ----
         final frames = profile.displayFrames;
+
+        // select the frame that was passed in (once, after the list loads)
+        if (_pendingFrameUid.isNotEmpty &&
+            _pendingTabReady &&
+            _selectedTab == _myFramesTab &&
+            !profile.isDisplayLoading &&
+            frames.isNotEmpty) {
+          final index = frames.indexWhere(
+                (f) => frameUid(f) == _pendingFrameUid,
+          );
+          if (index >= 0) _selectedFrame = index;
+          _pendingFrameUid = ''; // done (also when it is not in the list)
+        }
+
         final activeFrame = frames.isEmpty
             ? null
             : frames[_selectedFrame.clamp(0, frames.length - 1)];
@@ -663,7 +701,6 @@ class _BusinessFramesViewState extends State<BusinessFramesView> {
       width: double.infinity,
       height: 46.h,
       child: ElevatedButton(
-        // stays enabled while loading so the button keeps its colour
         onPressed: () {
           if (!profile.isPurchasing) _onGetFrame(activeFrame, isFree: isFree);
         },

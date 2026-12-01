@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -195,19 +196,33 @@ class AiHubProvider extends ChangeNotifier {
     notifyListeners();
 
     try {
-      // TODO: Replace this demo with your actual image API.
-      // Send promptImageController.text, selectedStyle,
-      // selectedRatio, selectedImageLanguage and selectedCategory.
-      await Future<void>.delayed(const Duration(seconds: 2));
+      // 1. POST ai/operations/image.standard
+      final start = await AiRepository.instance.generateImage(_imagePrompt());
+      if (!start.isSuccess) {
+        throw _BgError(start.error?.message ?? 'Unable to start AI job.');
+      }
+      debugPrint('Image start: ${start.data}');
 
-      // Demo image only; this is NOT AI-generated.
-      generatedImageUrl =
-      'https://images.unsplash.com/photo-1554118811-1e0d58224f24'
-          '?auto=format&fit=crop&w=1000&q=85';
+      final jobId = _jobId(start.data);
+      if (jobId.isEmpty) throw const _BgError('Job id not found.');
 
+      // 2. GET ai/jobs/{id} until finished
+      final output = await _waitForJob(
+        jobId,
+        isCancelled: () => _disposed,
+        failureMessage: 'Image generation failed.',
+      );
+      if (output == null) return false;
+
+      generatedImageUrl = _fullUrl(output);
       availableCredits -= creditsPerImage;
       return true;
-    } catch (e) {
+    } on _BgError catch (e) {
+      errorMessage = e.message;
+      return false;
+    } catch (e, stackTrace) {
+      debugPrint('Image generation error: $e');
+      debugPrintStack(stackTrace: stackTrace);
       errorMessage = 'Image generation failed. Please try again.';
       return false;
     } finally {
@@ -215,6 +230,13 @@ class AiHubProvider extends ChangeNotifier {
       notifyListeners();
     }
   }
+
+  /// Prompt + the selected style, ratio, language and category.
+  String _imagePrompt() =>
+      '${promptImageController.text.trim()}. '
+          'Style: $selectedStyle. Aspect ratio: $selectedRatio. '
+          'Language of any text: $selectedImageLanguage. '
+          'Category: $selectedCategory.';
 
   Future<bool> regenerateImage() async {
     return generateImage();
@@ -337,7 +359,11 @@ class AiHubProvider extends ChangeNotifier {
       if (jobId.isEmpty) throw const _BgError('Job id not found.');
 
       // 4. jobs/{id} until finished
-      final output = await _waitForJob(jobId, image);
+      final output = await _waitForJob(
+        jobId,
+        isCancelled: () => _isStale(image),
+        failureMessage: 'Background removal failed.',
+      );
       if (output == null) return false;
 
       // 5. download the transparent PNG
@@ -437,23 +463,27 @@ class AiHubProvider extends ChangeNotifier {
 
   /// Polls every 2 seconds (max 2 minutes). Returns the output url / key,
   /// or null when the request is no longer needed.
-  Future<String?> _waitForJob(String jobId, File image) async {
+  Future<String?> _waitForJob(
+      String jobId, {
+        required bool Function() isCancelled,
+        required String failureMessage,
+      }) async {
     for (var i = 0; i < 60; i++) {
       await Future<void>.delayed(const Duration(seconds: 2));
-      if (_isStale(image)) return null;
+      if (isCancelled()) return null;
 
       final result = await AiRepository.instance.job(jobId);
       if (!result.isSuccess) {
         throw _BgError(result.error?.message ?? 'Unable to check the job.');
       }
-      debugPrint('BG job: ${result.data}');
+      debugPrint('AI job: ${result.data}');
 
       final job = _findMap(result.data, (m) => m['status'] is String);
       final status = '${job?['status'] ?? ''}'.toLowerCase();
 
       if (const ['failed', 'error', 'cancelled'].contains(status)) {
         throw _BgError(
-          '${job?['error_message'] ?? 'Background removal failed.'}',
+          '${job?['error_message'] ?? failureMessage}',
         );
       }
       if (const [
@@ -519,10 +549,16 @@ class AiHubProvider extends ChangeNotifier {
     return null;
   }
 
-  Future<File> _downloadResult(String output) async {
-    final url = output.startsWith('http')
-        ? output
-        : '${ApiEndpoints.cdnImageUrl}/$output';
+  /// API may return a full url or only the S3 key.
+  String _fullUrl(String output) => output.startsWith('http')
+      ? output
+      : '${ApiEndpoints.cdnImageUrl}/$output';
+
+  Future<File> _downloadResult(
+      String output, {
+        String prefix = 'bg_removed',
+      }) async {
+    final url = _fullUrl(output);
 
     final client = HttpClient();
     try {
@@ -534,7 +570,8 @@ class AiHubProvider extends ChangeNotifier {
       final bytes = await consolidateHttpClientResponseBytes(response);
       final dir = await getTemporaryDirectory();
       final file = File(
-        '${dir.path}/bg_removed_${DateTime.now().millisecondsSinceEpoch}.png',
+        '${dir.path}/${prefix}_${DateTime.now().millisecondsSinceEpoch}'
+            '.${_imageExtension(bytes)}',
       );
       return file.writeAsBytes(bytes, flush: true);
     } finally {
@@ -542,7 +579,11 @@ class AiHubProvider extends ChangeNotifier {
     }
   }
 
-  /// Saves the result to the gallery. Returns true on success.
+  // ---------------- DOWNLOAD (save to gallery) ----------------
+
+  bool isDownloading = false;
+
+  /// Saves the background removed image. Returns true on success.
   Future<bool> downloadRemovedBackground() async {
     final image = removedBgImage;
     if (image == null) {
@@ -550,16 +591,74 @@ class AiHubProvider extends ChangeNotifier {
       notifyListeners();
       return false;
     }
+    if (isDownloading) return false;
+
+    isDownloading = true;
+    bgErrorMessage = null;
+    notifyListeners();
 
     try {
-      await Gal.putImage(image.path);
+      await _saveToGallery(image);
       return true;
     } catch (e) {
       debugPrint('Save to gallery error: $e');
       bgErrorMessage = 'Unable to save the image.';
+      return false;
+    } finally {
+      isDownloading = false;
+      notifyListeners();
+    }
+  }
+
+  /// Downloads the generated image and saves it. Returns true on success.
+  Future<bool> downloadGeneratedImage() async {
+    final url = generatedImageUrl;
+    if (url == null || url.isEmpty) {
+      errorMessage = 'No generated image available.';
       notifyListeners();
       return false;
     }
+    if (isDownloading) return false;
+
+    isDownloading = true;
+    errorMessage = null;
+    notifyListeners();
+
+    try {
+      final file = await _downloadResult(url, prefix: 'ai_image');
+      await _saveToGallery(file);
+      return true;
+    } on _BgError catch (e) {
+      errorMessage = e.message;
+      return false;
+    } catch (e) {
+      debugPrint('Save to gallery error: $e');
+      errorMessage = 'Unable to save the image.';
+      return false;
+    } finally {
+      isDownloading = false;
+      notifyListeners();
+    }
+  }
+
+  /// Permission is asked only on Android 10 and below.
+  Future<void> _saveToGallery(File image) async {
+    if (!await Gal.hasAccess()) {
+      if (!await Gal.requestAccess()) {
+        throw Exception('Gallery access denied');
+      }
+    }
+    await Gal.putImage(image.path);
+  }
+
+  /// File type from the first bytes, so the saved file has the right name.
+  String _imageExtension(Uint8List bytes) {
+    if (bytes.length > 2 && bytes[0] == 0xFF && bytes[1] == 0xD8) return 'jpg';
+    if (bytes.length > 12 &&
+        String.fromCharCodes(bytes.sublist(8, 12)) == 'WEBP') {
+      return 'webp';
+    }
+    return 'png';
   }
 
 

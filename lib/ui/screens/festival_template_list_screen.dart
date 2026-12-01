@@ -72,6 +72,7 @@ class SpecialDayTemplatesScreen extends StatelessWidget {
     return GestureDetector(
       onTap: () => _customizeTemplate(context, template),
       child: Stack(
+        fit: StackFit.expand,
         children: [
           Container(
             decoration: BoxDecoration(
@@ -87,6 +88,8 @@ class SpecialDayTemplatesScreen extends StatelessWidget {
                 : CachedNetworkImage(
                     imageUrl: imageUrl,
                     fit: BoxFit.cover,
+                    width: double.infinity,
+                    height: double.infinity,
                     placeholder: (_, __) =>
                         const Center(child: CircularProgressIndicator()),
                     errorWidget: (_, __, ___) => const Center(
@@ -114,7 +117,7 @@ class SpecialDayTemplatesScreen extends StatelessWidget {
                 Selector<FavoriteProvider, bool>(
                   selector: (_, p) => p.isFavorite(familyUid),
                   builder: (_, isFav, __) => TemplateActionPopup(
-                    isFavorite: true,
+                    isFavorite: isFav,
                     showDownload: false,
                     showDelete: false,
                     onCustomize: () => _customizeTemplate(context, template),

@@ -1,7 +1,7 @@
-
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
-import 'package:flutter_inappwebview/flutter_inappwebview.dart';
+import 'package:printing/printing.dart';
+import 'package:webview_flutter/webview_flutter.dart';
 
 class InvoiceScreen extends StatefulWidget {
   final String html;
@@ -16,25 +16,49 @@ class InvoiceScreen extends StatefulWidget {
 }
 
 class _InvoiceScreenState extends State<InvoiceScreen> {
-  InAppWebViewController? webViewController;
+  late final WebViewController _controller;
 
   bool isLoading = true;
   bool isDownloading = false;
 
+  @override
+  void initState() {
+    super.initState();
+
+    _controller = WebViewController()
+      ..setJavaScriptMode(JavaScriptMode.unrestricted)
+      ..setBackgroundColor(Colors.white)
+      ..enableZoom(true)
+      ..setNavigationDelegate(
+        NavigationDelegate(
+          onPageStarted: (_) {
+            if (mounted) setState(() => isLoading = true);
+          },
+          onPageFinished: (_) {
+            if (mounted) setState(() => isLoading = false);
+          },
+          onWebResourceError: (error) {
+            debugPrint('Invoice WebView error: ${error.description}');
+          },
+        ),
+      )
+      ..loadHtmlString(widget.html);
+  }
+
   Future<void> downloadInvoice() async {
-    if (webViewController == null || isLoading || isDownloading) {
-      return;
-    }
+    if (isLoading || isDownloading) return;
 
     try {
-      setState(() {
-        isDownloading = true;
-      });
+      setState(() => isDownloading = true);
 
-      // Open the native print interface.
-      // Android: Android Print Manager.
-      // iOS: iOS Print Interaction Controller.
-      await webViewController!.printCurrentPage();
+      // HTML -> PDF convert panni, native print / "Save as PDF" dialog open aagum.
+      await Printing.layoutPdf(
+        name: 'invoice',
+        onLayout: (format) => Printing.convertHtml(
+          format: format,
+          html: widget.html,
+        ),
+      );
     } catch (e) {
       debugPrint('Invoice print error: $e');
 
@@ -47,17 +71,14 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
       );
     } finally {
       if (mounted) {
-        setState(() {
-          isDownloading = false;
-        });
+        setState(() => isDownloading = false);
       }
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final isDark =
-        Theme.of(context).brightness == Brightness.dark;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Scaffold(
       appBar: AppBar(
@@ -99,16 +120,13 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
         ),
         actions: [
           IconButton(
-            onPressed:
-            (isLoading || isDownloading) ? null : downloadInvoice,
+            onPressed: (isLoading || isDownloading) ? null : downloadInvoice,
             tooltip: 'Download Invoice',
             icon: isDownloading
                 ? const SizedBox(
               height: 22,
               width: 22,
-              child: CircularProgressIndicator(
-                strokeWidth: 2,
-              ),
+              child: CircularProgressIndicator(strokeWidth: 2),
             )
                 : const Icon(
               Icons.download_rounded,
@@ -122,39 +140,7 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
       body: SafeArea(
         child: Stack(
           children: [
-            InAppWebView(
-              initialData: InAppWebViewInitialData(
-                data: widget.html,
-                mimeType: 'text/html',
-                encoding: 'utf-8',
-              ),
-              initialSettings: InAppWebViewSettings(
-                javaScriptEnabled: true,
-                transparentBackground: false,
-                supportZoom: true,
-              ),
-              onWebViewCreated: (controller) {
-                webViewController = controller;
-              },
-              onLoadStart: (controller, url) {
-                if (mounted) {
-                  setState(() {
-                    isLoading = true;
-                  });
-                }
-              },
-              onLoadStop: (controller, url) async {
-                if (mounted) {
-                  setState(() {
-                    isLoading = false;
-                  });
-                }
-              },
-              onReceivedError: (controller, request, error) {
-                debugPrint('Invoice WebView error: ${error.description}');
-              },
-            ),
-
+            WebViewWidget(controller: _controller),
             if (isLoading)
               const Center(
                 child: CircularProgressIndicator(),

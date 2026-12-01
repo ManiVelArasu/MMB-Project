@@ -13,7 +13,6 @@ import 'package:provider/provider.dart';
 import '../../Api Model/Template_model.dart';
 import '../../core/api/api_endpoints.dart';
 import '../../network/provider/custom_theme_provider.dart';
-import '../../network/provider/home_screen_provider.dart';
 import '../../network/provider/search_provider.dart';
 import '../../network/provider/template_detail_provider.dart';
 import '../../utils/theme/app.colors.dart';

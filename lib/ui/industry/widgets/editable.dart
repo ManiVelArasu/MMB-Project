@@ -1879,6 +1879,11 @@ class _NetworkAlphaMaskState extends State<_NetworkAlphaMask> {
     final url = widget.maskUrl;
     try {
       final image = await ItemMaskCache.load(url);
+      EditorProvider.registerMaskAspect(
+        url,
+        image.width.toDouble(),
+        image.height.toDouble(),
+      );
       if (!mounted || url != widget.maskUrl) return;
       setState(() {
         _maskImage = image;

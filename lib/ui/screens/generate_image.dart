@@ -58,16 +58,16 @@ class _GenerateImagesView extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.center,
                         children: [
                           Container(
-                            width: 48,
-                            height: 48,
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFF2F0FF),
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            child: Image.asset("assets/images/ai_image.png")
+                              width: 48,
+                              height: 48,
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFF2F0FF),
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: Image.asset("assets/images/ai_image.png")
                           ),
                           const SizedBox(width: 12),
-                           Expanded(
+                          Expanded(
                             child: AppText(
                               'Describe what you need get unique images for posts & products.',
                               style: TextStyle(fontSize: AppFontSize.fontSize14, fontWeight: FontWeight.w400, height: 1.35, color: Color(0xFF424242)),
@@ -236,9 +236,20 @@ class _GenerateImagesView extends StatelessWidget {
                                   const SizedBox(width: 8),
                                   Expanded(
                                     child: ElevatedButton(
-                                      onPressed: () {
-                                        ScaffoldMessenger.of(context).showSnackBar(
-                                          const SnackBar(content: AppText('Connect image download to your app.')),
+                                      onPressed: provider.isDownloading || provider.isGeneratingImage
+                                          ? null
+                                          : () async {
+                                        final messenger = ScaffoldMessenger.of(context);
+                                        final ok = await provider.downloadGeneratedImage();
+                                        if (!context.mounted) return;
+                                        messenger.showSnackBar(
+                                          SnackBar(
+                                            content: Text(
+                                              ok
+                                                  ? 'Image saved to gallery.'
+                                                  : provider.errorMessage ?? 'Unable to save the image.',
+                                            ),
+                                          ),
                                         );
                                       },
                                       style: ElevatedButton.styleFrom(
@@ -247,7 +258,10 @@ class _GenerateImagesView extends StatelessWidget {
                                         elevation: 0,
                                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                                       ),
-                                      child: const AppText('DOWNLOAD', style: TextStyle(fontSize: 10)),
+                                      child: AppText(
+                                        provider.isDownloading ? 'SAVING...' : 'DOWNLOAD',
+                                        style: const TextStyle(fontSize: 10),
+                                      ),
                                     ),
                                   ),
                                 ],

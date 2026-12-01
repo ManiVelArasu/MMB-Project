@@ -100,8 +100,13 @@ class RouteGenerator {
           ),
         );
       case "/BusinessFrameScreen":
+        final args = settings.arguments;
+        final frameUid = args is Map
+            ? '${args['frameUid'] ?? ''}'
+            : (args is String ? args : '');
         return MaterialPageRoute(
-          builder: (context) => const BusinessFramesScreen(),
+          settings: settings,
+          builder: (context) => BusinessFramesScreen(initialFrameUid: frameUid),
         );
       case "/PlansAndPricingScreen":
         final args = settings.arguments;

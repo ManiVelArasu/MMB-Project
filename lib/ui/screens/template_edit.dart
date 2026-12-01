@@ -5,6 +5,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 import 'package:archive/archive.dart';
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -1499,6 +1500,34 @@ class _EditorViewState extends State<EditorView> {
     return uid.isNotEmpty && active.isActive && active.uid == uid;
   }
 
+  /// Brand frame ON / OFF (editor toggle). Static: the choice stays while
+  /// the app is running, even if the editor is closed and opened again.
+  static final ValueNotifier<bool> _showBrandFrame = ValueNotifier<bool>(true);
+
+  void _setBrandFrameVisible(bool value) {
+    if (_showBrandFrame.value == value) return;
+    _showBrandFrame.value = value;
+    // The page preview changed -> save the project again.
+    if (_projectAutoSaveReady) _editorRef?.markEdited();
+  }
+
+  /// "Edit" in the frames sheet -> Business Frames screen.
+  Future<void> _openBusinessFrames(BusinessProfileProvider bp) async {
+    final before = ActiveBrandFrame.instance.uid;
+
+    await Navigator.pushNamed(
+      context,
+      "/BusinessFrameScreen",
+      arguments: {'frameUid': before},
+    );
+    if (!mounted) return;
+
+    // A different frame was chosen there -> show it.
+    if (ActiveBrandFrame.instance.uid != before) _setBrandFrameVisible(true);
+    bp.loadMyFrames(forceRefresh: true);
+    setState(() {});
+  }
+
   /// true = frame applied (sheet can close).
   Future<bool> _applyMineFrame(
     BusinessProfileProvider bp,
@@ -1509,6 +1538,11 @@ class _EditorViewState extends State<EditorView> {
 
     // Same frame already on the screen -> do not select again.
     if (_isFrameApplied(uid)) {
+      // Hidden by the toggle -> just switch it back on.
+      if (!_showBrandFrame.value) {
+        _setBrandFrameVisible(true);
+        return true;
+      }
       Fluttertoast.showToast(msg: 'This frame is already applied');
       return false;
     }
@@ -1586,8 +1620,63 @@ class _EditorViewState extends State<EditorView> {
       logoUrl: freshLogoUrl.isNotEmpty ? freshLogoUrl : prev.logoUrl,
     );
 
+    _setBrandFrameVisible(true);
     if (mounted) setState(() {});
     return true;
+  }
+
+  /// Edit button + ON / OFF toggle shown in the "My Frames" header.
+  Widget _brandFrameActions({
+    required BuildContext sheetContext,
+    required BusinessProfileProvider bp,
+    required bool hasFrames,
+    required Color textColor,
+  }) {
+    const accent = Color(0xFFFF252D);
+
+    return ListenableBuilder(
+      listenable: Listenable.merge([
+        ActiveBrandFrame.instance,
+        _showBrandFrame,
+      ]),
+      builder: (_, __) {
+        final isActive = ActiveBrandFrame.instance.isActive;
+        if (!hasFrames && !isActive) return const SizedBox.shrink();
+
+        return Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            InkWell(
+              onTap: () {
+                Navigator.pop(sheetContext);
+                _openBusinessFrames(bp);
+              },
+              child: Image.asset(
+                "assets/images/edit_profile1.png",
+                width: 25,
+                height: 25,
+              ),
+            ),
+            SizedBox(width: 2),
+            if (isActive) ...[
+              AppText(
+                _showBrandFrame.value ? 'ON' : 'OFF',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: textColor,
+                ),
+              ),
+              Switch(
+                value: _showBrandFrame.value,
+                activeTrackColor: accent,
+                onChanged: _setBrandFrameVisible,
+              ),
+            ],
+          ],
+        );
+      },
+    );
   }
 
   void _showFramesBottomSheet(
@@ -1794,6 +1883,13 @@ class _EditorViewState extends State<EditorView> {
                               ),
                             ),
                             const Spacer(),
+                            _brandFrameActions(
+                              sheetContext: modalContext,
+                              bp: p,
+                              hasFrames: frames.isNotEmpty,
+                              textColor: textColor,
+                            ),
+                            const SizedBox(width: 4),
                             _sheetCloseButton(modalContext, isDark: isDark),
                           ],
                         ),
@@ -1829,315 +1925,318 @@ class _EditorViewState extends State<EditorView> {
         // The sheet is a separate route: hand the editor provider down to it.
         return ChangeNotifierProvider<EditorProvider>.value(
           value: provider,
-          child: Consumer<EditorProvider>(
-            builder: (sheetContext, p, _) {
-              final chips = p.editorTemplateChips;
-              final selectedIndex = chips.isEmpty
-                  ? 0
-                  : p.selectedEditorTemplateCategoryIndex
-                        .clamp(0, chips.length - 1)
-                        .toInt();
-              final templates = p.editorSelectedCategoryTemplates;
-              final loadingTemplates = p.isEditorSelectedCategoryLoading;
-              final fg = isDark ? Colors.white : Colors.black;
-              final borderColor = isDark
-                  ? Colors.white24
-                  : const Color(0xFFD9D9D9);
-              final mutedColor = isDark ? Colors.white60 : Colors.black54;
+          child: SafeArea(
+            child: Consumer<EditorProvider>(
+              builder: (sheetContext, p, _) {
+                final chips = p.editorTemplateChips;
+                final selectedIndex = chips.isEmpty
+                    ? 0
+                    : p.selectedEditorTemplateCategoryIndex
+                          .clamp(0, chips.length - 1)
+                          .toInt();
+                final templates = p.editorSelectedCategoryTemplates;
+                final loadingTemplates = p.isEditorSelectedCategoryLoading;
+                final fg = isDark ? Colors.white : Colors.black;
+                final borderColor = isDark
+                    ? Colors.white24
+                    : const Color(0xFFD9D9D9);
+                final mutedColor = isDark ? Colors.white60 : Colors.black54;
 
-              Widget chip(int index) {
-                final selected = index == selectedIndex;
-                return GestureDetector(
-                  onTap: () => p.selectEditorTemplateCategory(index),
-                  child: Container(
-                    margin: const EdgeInsets.only(right: 8),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 8,
-                    ),
-                    decoration: BoxDecoration(
-                      color: selected
-                          ? (isDark
-                                ? const Color(0xFF4A2024)
-                                : const Color(0xFFFFE3E3))
-                          : (isDark ? const Color(0xFF24262B) : Colors.white),
-                      borderRadius: BorderRadius.circular(22),
-                      border: Border.all(
-                        color: selected ? Colors.redAccent : borderColor,
+                Widget chip(int index) {
+                  final selected = index == selectedIndex;
+                  return GestureDetector(
+                    onTap: () => p.selectEditorTemplateCategory(index),
+                    child: Container(
+                      margin: const EdgeInsets.only(right: 8),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 8,
                       ),
-                    ),
-                    child: AppText(
-                      chips[index].name,
-                      maxLines: 1,
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
+                      decoration: BoxDecoration(
                         color: selected
-                            ? Colors.redAccent
-                            : (isDark ? Colors.white70 : Colors.black87),
+                            ? (isDark
+                                  ? const Color(0xFF4A2024)
+                                  : const Color(0xFFFFE3E3))
+                            : (isDark ? const Color(0xFF24262B) : Colors.white),
+                        borderRadius: BorderRadius.circular(22),
+                        border: Border.all(
+                          color: selected ? Colors.redAccent : borderColor,
+                        ),
+                      ),
+                      child: AppText(
+                        chips[index].name,
+                        maxLines: 1,
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: selected
+                              ? Colors.redAccent
+                              : (isDark ? Colors.white70 : Colors.black87),
+                        ),
                       ),
                     ),
-                  ),
-                );
-              }
+                  );
+                }
 
-              // ‹ › buttons that scroll the chip row.
-              Widget arrow(IconData icon, double delta) {
-                return InkWell(
-                  customBorder: const CircleBorder(),
-                  onTap: () {
-                    if (!chipScroll.hasClients) return;
-                    final target = (chipScroll.offset + delta)
-                        .clamp(0.0, chipScroll.position.maxScrollExtent)
-                        .toDouble();
-                    chipScroll.animateTo(
-                      target,
-                      duration: const Duration(milliseconds: 220),
-                      curve: Curves.easeOut,
-                    );
-                  },
-                  child: Container(
-                    width: 32,
-                    height: 32,
-                    decoration: BoxDecoration(
-                      color: isDark ? const Color(0xFF24262B) : Colors.white,
-                      shape: BoxShape.circle,
-                      border: Border.all(color: borderColor),
+                // ‹ › buttons that scroll the chip row.
+                Widget arrow(IconData icon, double delta) {
+                  return InkWell(
+                    customBorder: const CircleBorder(),
+                    onTap: () {
+                      if (!chipScroll.hasClients) return;
+                      final target = (chipScroll.offset + delta)
+                          .clamp(0.0, chipScroll.position.maxScrollExtent)
+                          .toDouble();
+                      chipScroll.animateTo(
+                        target,
+                        duration: const Duration(milliseconds: 220),
+                        curve: Curves.easeOut,
+                      );
+                    },
+                    child: Container(
+                      width: 32,
+                      height: 32,
+                      decoration: BoxDecoration(
+                        color: isDark ? const Color(0xFF24262B) : Colors.white,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: borderColor),
+                      ),
+                      child: Icon(icon, size: 20, color: fg),
                     ),
-                    child: Icon(icon, size: 20, color: fg),
-                  ),
-                );
-              }
+                  );
+                }
 
-              Widget templateCard(dynamic template) {
-                final uid = _templateStringValue(template, const [
-                  'uid',
-                  'templateUid',
-                  'template_uid',
-                ]);
-                final imageKey = _templateStringValue(template, const [
-                  'thumbnailS3Key',
-                  'thumbnail_s3_key',
-                  'previewS3Key',
-                  'preview_s3_key',
-                  's3Key',
-                  's3_key',
-                  'thumbnail',
-                  'image',
-                  'preview',
-                ]);
-                final imageUrl = _templateImageUrl(imageKey);
+                Widget templateCard(dynamic template) {
+                  final uid = _templateStringValue(template, const [
+                    'uid',
+                    'templateUid',
+                    'template_uid',
+                  ]);
+                  final imageKey = _templateStringValue(template, const [
+                    'thumbnailS3Key',
+                    'thumbnail_s3_key',
+                    'previewS3Key',
+                    'preview_s3_key',
+                    's3Key',
+                    's3_key',
+                    'thumbnail',
+                    'image',
+                    'preview',
+                  ]);
+                  final imageUrl = _templateImageUrl(imageKey);
 
-                return GestureDetector(
-                  onTap: uid.isEmpty
-                      ? null
-                      : () async {
-                          Navigator.pop(modalContext);
-                          await provider.loadTemplateByUid(uid);
-                          if (mounted) setState(() {});
-                        },
-                  child: Container(
-                    decoration: BoxDecoration(
-                      color: isDark
-                          ? const Color(0xFF25272D)
-                          : Colors.grey.shade100,
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(
+                  return GestureDetector(
+                    onTap: uid.isEmpty
+                        ? null
+                        : () async {
+                            Navigator.pop(modalContext);
+                            await provider.loadTemplateByUid(uid);
+                            if (mounted) setState(() {});
+                          },
+                    child: Container(
+                      decoration: BoxDecoration(
                         color: isDark
-                            ? Colors.grey.shade800
-                            : Colors.grey.shade200,
+                            ? const Color(0xFF25272D)
+                            : Colors.grey.shade100,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(
+                          color: isDark
+                              ? Colors.grey.shade800
+                              : Colors.grey.shade200,
+                        ),
                       ),
-                    ),
-                    clipBehavior: Clip.antiAlias,
-                    child: imageUrl.isEmpty
-                        ? const Center(
-                            child: Icon(
-                              Icons.image_outlined,
-                              color: Colors.grey,
-                              size: 30,
-                            ),
-                          )
-                        : Image.network(
-                            imageUrl,
-                            cacheWidth: 800,
-                            fit: BoxFit.cover,
-                            errorBuilder: (_, __, ___) => const Center(
+                      clipBehavior: Clip.antiAlias,
+                      child: imageUrl.isEmpty
+                          ? const Center(
                               child: Icon(
-                                Icons.broken_image_outlined,
+                                Icons.image_outlined,
                                 color: Colors.grey,
                                 size: 30,
                               ),
+                            )
+                          : Image.network(
+                              imageUrl,
+                              cacheWidth: 800,
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, __, ___) => const Center(
+                                child: Icon(
+                                  Icons.broken_image_outlined,
+                                  color: Colors.grey,
+                                  size: 30,
+                                ),
+                              ),
                             ),
-                          ),
-                  ),
-                );
-              }
+                    ),
+                  );
+                }
 
-              Widget body() {
-                if (chips.isEmpty) {
-                  if (p.isLoadingEditorTemplateCategories) {
+                Widget body() {
+                  if (chips.isEmpty) {
+                    if (p.isLoadingEditorTemplateCategories) {
+                      return Center(child: _templatesLoadingLabel(mutedColor));
+                    }
+                    return Center(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          AppText(
+                            p.editorTemplateCategoryError ??
+                                'No categories found',
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(color: Colors.grey),
+                          ),
+                          const SizedBox(height: 8),
+                          TextButton(
+                            onPressed: () =>
+                                p.fetchEditorTemplateCategories(force: true),
+                            child: const AppText('Retry'),
+                          ),
+                        ],
+                      ),
+                    );
+                  }
+
+                  // Request running and nothing to show yet.
+                  if (loadingTemplates && templates.isEmpty) {
                     return Center(child: _templatesLoadingLabel(mutedColor));
                   }
-                  return Center(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        AppText(
-                          p.editorTemplateCategoryError ??
-                              'No categories found',
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(color: Colors.grey),
-                        ),
-                        const SizedBox(height: 8),
-                        TextButton(
-                          onPressed: () =>
-                              p.fetchEditorTemplateCategories(force: true),
-                          child: const AppText('Retry'),
-                        ),
-                      ],
-                    ),
-                  );
-                }
 
-                // Request running and nothing to show yet.
-                if (loadingTemplates && templates.isEmpty) {
-                  return Center(child: _templatesLoadingLabel(mutedColor));
-                }
-
-                // Request finished, category has no templates.
-                if (templates.isEmpty) {
-                  return Align(
-                    alignment: Alignment.topCenter,
-                    child: CustomPaint(
-                      painter: _DashedRRectPainter(
-                        color: isDark
-                            ? Colors.white24
-                            : const Color(0xFFD0D0D0),
-                        radius: 14,
-                      ),
-                      child: Container(
-                        width: double.infinity,
-                        height: 76,
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
+                  // Request finished, category has no templates.
+                  if (templates.isEmpty) {
+                    return Align(
+                      alignment: Alignment.topCenter,
+                      child: CustomPaint(
+                        painter: _DashedRRectPainter(
                           color: isDark
-                              ? const Color(0xFF1E2026)
-                              : const Color(0xFFFAFAFA),
-                          borderRadius: BorderRadius.circular(14),
+                              ? Colors.white24
+                              : const Color(0xFFD0D0D0),
+                          radius: 14,
                         ),
-                        child: AppText(
-                          'No templates in this category yet',
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w500,
-                            color: mutedColor,
-                          ),
-                        ),
-                      ),
-                    ),
-                  );
-                }
-
-                return GridView.builder(
-                  physics: const BouncingScrollPhysics(),
-                  padding: const EdgeInsets.only(bottom: 18),
-                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: 2,
-                    crossAxisSpacing: 10,
-                    mainAxisSpacing: 10,
-                    childAspectRatio: .8,
-                  ),
-                  itemCount: templates.length,
-                  itemBuilder: (_, index) => templateCard(templates[index]),
-                );
-              }
-
-              return Container(
-                height: MediaQuery.of(modalContext).size.height * 0.72,
-                padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
-                decoration: BoxDecoration(
-                  color: isDark ? const Color(0xFF17191E) : Colors.white,
-                  borderRadius: const BorderRadius.vertical(
-                    top: Radius.circular(28),
-                  ),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Container(
-                          width: 38,
-                          height: 4,
+                        child: Container(
+                          width: double.infinity,
+                          height: 76,
+                          alignment: Alignment.center,
                           decoration: BoxDecoration(
                             color: isDark
-                                ? Colors.grey.shade700
-                                : Colors.grey.shade300,
-                            borderRadius: BorderRadius.circular(10),
+                                ? const Color(0xFF1E2026)
+                                : const Color(0xFFFAFAFA),
+                            borderRadius: BorderRadius.circular(14),
                           ),
-                        ),
-                        const Spacer(),
-                        InkWell(
-                          onTap: () => Navigator.pop(modalContext),
-                          borderRadius: BorderRadius.circular(20),
-                          child: Container(
-                            padding: const EdgeInsets.all(7),
-                            decoration: BoxDecoration(
-                              color: isDark
-                                  ? const Color(0xFF2A1A1C)
-                                  : Colors.red.shade50,
-                              shape: BoxShape.circle,
-                            ),
-                            child: const Icon(
-                              Icons.close,
-                              color: Colors.red,
-                              size: 18,
+                          child: AppText(
+                            'No templates in this category yet',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w500,
+                              color: mutedColor,
                             ),
                           ),
                         ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    AppText(
-                      'Templates',
-                      style: TextStyle(
-                        fontSize: AppFontSize.fontSize18,
-                        fontWeight: FontWeight.w600,
-                        color: fg,
                       ),
+                    );
+                  }
+
+                  return GridView.builder(
+                    physics: const BouncingScrollPhysics(),
+                    padding: const EdgeInsets.only(bottom: 18),
+                    gridDelegate:
+                        const SliverGridDelegateWithFixedCrossAxisCount(
+                          crossAxisCount: 2,
+                          crossAxisSpacing: 10,
+                          mainAxisSpacing: 10,
+                          childAspectRatio: .8,
+                        ),
+                    itemCount: templates.length,
+                    itemBuilder: (_, index) => templateCard(templates[index]),
+                  );
+                }
+
+                return Container(
+                  height: MediaQuery.of(modalContext).size.height * 0.72,
+                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
+                  decoration: BoxDecoration(
+                    color: isDark ? const Color(0xFF17191E) : Colors.white,
+                    borderRadius: const BorderRadius.vertical(
+                      top: Radius.circular(28),
                     ),
-                    const SizedBox(height: 4),
-                    AppText(
-                      'Choose a template to replace the current design',
-                      style: TextStyle(fontSize: 12, color: mutedColor),
-                    ),
-                    const SizedBox(height: 12),
-                    if (chips.isNotEmpty)
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
                       Row(
                         children: [
-                          arrow(Icons.chevron_left_rounded, -180),
-                          const SizedBox(width: 6),
-                          Expanded(
-                            child: SizedBox(
-                              height: 38,
-                              child: ListView.builder(
-                                controller: chipScroll,
-                                scrollDirection: Axis.horizontal,
-                                itemCount: chips.length,
-                                itemBuilder: (_, index) => chip(index),
+                          Container(
+                            width: 38,
+                            height: 4,
+                            decoration: BoxDecoration(
+                              color: isDark
+                                  ? Colors.grey.shade700
+                                  : Colors.grey.shade300,
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                          ),
+                          const Spacer(),
+                          InkWell(
+                            onTap: () => Navigator.pop(modalContext),
+                            borderRadius: BorderRadius.circular(20),
+                            child: Container(
+                              padding: const EdgeInsets.all(7),
+                              decoration: BoxDecoration(
+                                color: isDark
+                                    ? const Color(0xFF2A1A1C)
+                                    : Colors.red.shade50,
+                                shape: BoxShape.circle,
+                              ),
+                              child: const Icon(
+                                Icons.close,
+                                color: Colors.red,
+                                size: 18,
                               ),
                             ),
                           ),
-                          const SizedBox(width: 2),
-                          arrow(Icons.chevron_right_rounded, 180),
                         ],
                       ),
-                    if (chips.isNotEmpty) const SizedBox(height: 12),
-                    Expanded(child: body()),
-                  ],
-                ),
-              );
-            },
+                      const SizedBox(height: 8),
+                      AppText(
+                        'Templates',
+                        style: TextStyle(
+                          fontSize: AppFontSize.fontSize18,
+                          fontWeight: FontWeight.w600,
+                          color: fg,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      AppText(
+                        'Choose a template to replace the current design',
+                        style: TextStyle(fontSize: 12, color: mutedColor),
+                      ),
+                      const SizedBox(height: 12),
+                      if (chips.isNotEmpty)
+                        Row(
+                          children: [
+                            arrow(Icons.chevron_left_rounded, -180),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: SizedBox(
+                                height: 38,
+                                child: ListView.builder(
+                                  controller: chipScroll,
+                                  scrollDirection: Axis.horizontal,
+                                  itemCount: chips.length,
+                                  itemBuilder: (_, index) => chip(index),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 2),
+                            arrow(Icons.chevron_right_rounded, 180),
+                          ],
+                        ),
+                      if (chips.isNotEmpty) const SizedBox(height: 12),
+                      Expanded(child: body()),
+                    ],
+                  ),
+                );
+              },
+            ),
           ),
         );
       },
@@ -6026,10 +6125,16 @@ class _EditorViewState extends State<EditorView> {
 
   Widget _brandFrameOverlay(Size canvasSize) {
     return ListenableBuilder(
-      listenable: ActiveBrandFrame.instance,
+      listenable: Listenable.merge([
+        ActiveBrandFrame.instance,
+        _showBrandFrame,
+      ]),
       builder: (context, _) {
         final f = ActiveBrandFrame.instance;
-        if (!f.isActive) return const SizedBox.shrink();
+        // Toggle OFF -> hidden on the screen and in the exported image.
+        if (!f.isActive || !_showBrandFrame.value) {
+          return const SizedBox.shrink();
+        }
 
         final fc = FrameContent.parse(
           _fitFrameToCanvas(f.contentJson!, canvasSize),
@@ -13784,22 +13889,41 @@ class _TransformSelectionOverlayState
         },
         onPanEnd: (_) => _endResize(alignment),
         onPanCancel: () => _endResize(alignment),
-        child: MouseRegion(
-          cursor: _cursorFor(alignment),
-          child: Stack(
-            clipBehavior: Clip.none,
-            children: [
-              Positioned(
-                left: px,
-                top: py,
-                child: FractionalTranslation(
-                  translation: const Offset(-0.5, -0.5),
-                  child: _ResizeHandleVisual(alignment: alignment),
+
+        child:
+            (kIsWeb ||
+                Platform.isWindows ||
+                Platform.isMacOS ||
+                Platform.isLinux)
+            ? MouseRegion(
+                cursor: _cursorFor(alignment),
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    Positioned(
+                      left: px,
+                      top: py,
+                      child: FractionalTranslation(
+                        translation: const Offset(-0.5, -0.5),
+                        child: _ResizeHandleVisual(alignment: alignment),
+                      ),
+                    ),
+                  ],
                 ),
+              )
+            : Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Positioned(
+                    left: px,
+                    top: py,
+                    child: FractionalTranslation(
+                      translation: const Offset(-0.5, -0.5),
+                      child: _ResizeHandleVisual(alignment: alignment),
+                    ),
+                  ),
+                ],
               ),
-            ],
-          ),
-        ),
       ),
     );
   }

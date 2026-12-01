@@ -739,6 +739,30 @@ class EditorProvider extends ChangeNotifier with MyNotifier {
   final Map<String, Map<String, dynamic>> _maskPlaceholders = {};
 
   bool isMaskPlaceholder(String id) => _maskPlaceholders.containsKey(id);
+
+  // Width / height of every decoded mask picture (filled by the canvas when
+  // the mask loads). Needed so a RELEASED mask gets a box with the mask's own
+  // proportions instead of the full (contain-fitted) image box.
+  static final Map<String, double> _maskAspects = {};
+
+  static void registerMaskAspect(String url, double width, double height) {
+    if (url.isEmpty || !(width > 0) || !(height > 0)) return;
+    _maskAspects[url.trim()] = width / height;
+  }
+
+  /// Shrinks [slot] (the box the mask is fitted into) to the area the mask
+  /// picture really covers: same proportions as the picture (contain fit).
+  Rect _fitMaskToAspect(Rect slot, String? maskUrl) {
+    final a = maskUrl == null ? null : _maskAspects[maskUrl.trim()];
+    if (a == null || !(a > 0) || slot.isEmpty) return slot;
+    var w = slot.width, h = slot.height;
+    if (a > w / h) {
+      h = w / a;
+    } else {
+      w = h * a;
+    }
+    return Rect.fromCenter(center: slot.center, width: w, height: h);
+  }
   Map<String, dynamic>? maskPlaceholder(String id) => _maskPlaceholders[id];
 
   /// Image that is currently in EDIT MASK mode (null = none).
@@ -1209,8 +1233,10 @@ class EditorProvider extends ChangeNotifier with MyNotifier {
     var phW = 0.0, phH = 0.0, phAngle = 0.0;
 
     if (_imageMaskUrls[id] != null) {
-      final rect =
+      var rect =
           (_clipEditId == id ? _maskEditRect : null) ?? _maskRectOf(id);
+      // The selection box must hug the mask shape, not the whole slot.
+      if (rect != null) rect = _fitMaskToAspect(rect, _imageMaskUrls[id]);
       if (rect != null && !rect.isEmpty) {
         final s = item.scale.isFinite && item.scale > 0 ? item.scale : 1.0;
         final rot = item.rotation.isFinite ? item.rotation : 0.0;

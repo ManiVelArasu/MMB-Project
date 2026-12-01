@@ -2,7 +2,7 @@ name: mmb_app
 description: "MMB App"
 publish_to: 'none'
 
-version: 1.0.1+4
+version: 1.0.1+5
 
 environment:
   sdk: ^3.10.0
@@ -27,7 +27,6 @@ dependencies:
   extended_image: ^9.0.0
   extended_image_library: ^4.0.0
   path_provider: ^2.1.5
-  image_background_remover: ^1.0.0
   video_player: ^2.9.2
   lottie: ^3.5.1
   flutter_colorpicker: ^1.1.0
@@ -43,15 +42,12 @@ dependencies:
   audioplayers: ^6.8.1
   path: ^1.9.0
   webview_flutter: ^4.13.0
-  webview_flutter_android: ^4.14.1
   razorpay_flutter: ^1.4.7
   image: ^4.5.4
   flutter_tts: ^4.2.3
   pdf: any
   printing: any
-  flutter_inappwebview: any
   ffmpeg_kit_flutter_new: ^3.1.0
-  flutter_image_compress: ^2.5.1
   package_info_plus: ^9.0.1
   file_picker: 10.3.10
 

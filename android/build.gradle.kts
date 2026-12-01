@@ -1,11 +1,10 @@
-
-
 buildscript {
     repositories {
         google()
         mavenCentral()
     }
 }
+
 allprojects {
     repositories {
         google()
@@ -23,15 +22,7 @@ subprojects {
     val newSubprojectBuildDir: Directory = newBuildDir.dir(project.name)
     project.layout.buildDirectory.value(newSubprojectBuildDir)
 }
-subprojects {
-    if (name == "onnxruntime") {
-        afterEvaluate {
-            extensions.findByType(com.android.build.api.dsl.LibraryExtension::class.java)?.apply {
-                compileSdk = 36
-            }
-        }
-    }
-}
+
 subprojects {
     project.evaluationDependsOn(":app")
 }
