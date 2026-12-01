@@ -6,7 +6,9 @@ import 'package:flutter/foundation.dart'
     show consolidateHttpClientResponseBytes;
 import 'package:flutter/material.dart';
 import 'package:gal/gal.dart';
+import 'package:mmb_app/network/provider/bottom_provider.dart';
 import 'package:mmb_app/widgets/color_widget.dart';
+import 'package:path/path.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:mmb_app/ui/screens/template_edit.dart';
@@ -24,8 +26,6 @@ import '../../network/provider/prpject_provider.dart';
 import '../../utils/theme/app.fonts.dart';
 
 import '../shimmer/app_loading.dart';
-
-
 
 class MyDownloadScreen extends StatelessWidget {
   const MyDownloadScreen({super.key});
@@ -103,7 +103,7 @@ class _MyUploadsView extends StatelessWidget {
                           if (provider.selectedTab == "Images") {
                             if (uploadedImages.isEmpty &&
                                 downloadedProjects.isEmpty) {
-                              return _buildEmptyState(p);
+                              return _buildEmptyState(p, context);
                             }
 
                             return RefreshIndicator(
@@ -172,7 +172,7 @@ class _MyUploadsView extends StatelessWidget {
 
                           // VIDEOS TAB
                           if (uploadedVideos.isEmpty) {
-                            return _buildEmptyState(p);
+                            return _buildEmptyState(p, context);
                           }
 
                           return _buildMasonryGrid(
@@ -195,7 +195,7 @@ class _MyUploadsView extends StatelessWidget {
   }
 
   /// Shared "No Downloads Yet" state for the Images and Videos tabs.
-  Widget _buildEmptyState(AppPalette p) {
+  Widget _buildEmptyState(AppPalette p, BuildContext context) {
     return Center(
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 15),
@@ -232,7 +232,7 @@ class _MyUploadsView extends StatelessWidget {
                 Flexible(
                   child: ButtonWidget(
                     buttonPress: () {
-                      // Explore Templates
+                      Navigator.pushNamed(context, "/BrowseTemplatesScreen");
                     },
                     title: "Explore Templates",
                     textColor: AppColors.appRed,
@@ -251,7 +251,7 @@ class _MyUploadsView extends StatelessWidget {
                 Flexible(
                   child: ButtonWidget(
                     buttonPress: () {
-                      // Create a Design
+                      context.read<BottomNavProvider>().updateIndex(0);
                     },
                     title: "Create a Design",
                     textColor: AppColors.appWhite,
@@ -516,7 +516,7 @@ class _MyUploadsView extends StatelessWidget {
   Widget _buildDownloadedProjectCard(
     BuildContext context,
     ProjectListModel project,
-      AppPalette p,
+    AppPalette p,
     UploadProvider provider,
   ) {
     final key = project.thumbnailS3Key?.trim() ?? '';
@@ -656,7 +656,7 @@ class _MyUploadsView extends StatelessWidget {
     BuildContext context,
     List<UploadItem> items,
     UploadProvider provider,
-      AppPalette p,
+    AppPalette p,
   ) {
     final leftItems = <UploadItem>[];
     final rightItems = <UploadItem>[];
@@ -701,7 +701,7 @@ class _MyUploadsView extends StatelessWidget {
     BuildContext context,
     UploadItem item,
     UploadProvider provider,
-      AppPalette p,
+    AppPalette p,
   ) {
     return Container(
       width: double.infinity,
