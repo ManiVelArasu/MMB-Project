@@ -163,7 +163,6 @@ class NotificationScreen extends StatelessWidget {
                   provider.todayNotifications,
                 ),
                 onNotificationTap: (notification) async {
-                  print('${notification.uid}');
                   if (notification.isRead) {
                     return;
                   }

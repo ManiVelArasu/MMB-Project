@@ -423,7 +423,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                         ? const Color(0xFF241D32)
                                         : const Color(0xFFF0EAFE),
                                     onTap: () {
-                                      print('asdsadsasadsadsa');
                                       Navigator.pushNamed(
                                         context,
                                         "/MyDownloadsScreen",

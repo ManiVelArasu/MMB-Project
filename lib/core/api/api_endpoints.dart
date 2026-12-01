@@ -89,4 +89,21 @@ class ApiEndpoints {
   static String get framesCategories => '/frames/categories';
   static String get framesMine => '/frames/mine';
   static const String businessFramesUpdate = '/businesses/me';
+
+  // ── AI ────────────────────────────────────────────────────
+  /// GET  list of AI tools and their credit cost
+  static const String aiOperations = '/ai/operations';
+
+  /// POST run one AI tool (needs Idempotency-Key header)
+  static String aiOperation(String name) => '/ai/operations/$name';
+
+  /// GET  status / result of an AI job
+  static String aiJob(String jobId) => '/ai/jobs/$jobId';
+
+  /// Operation names used in aiOperation(...)
+  static const String aiOpBgRemover = 'ai_bg_remover';
+  static const String aiOpImageStandard = 'image.standard';
+
+  /// GET uploads?slot=media_library&limit=20
+  static const String mediaLibrarySlot = 'media_library';
 }

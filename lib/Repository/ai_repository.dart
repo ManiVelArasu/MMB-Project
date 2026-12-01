@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import '../core/api/api_endpoints.dart';
 import '../core/api/api_repository.dart';
 import '../core/api/enums/api_method.dart';
 import '../core/api/models/api_request_config.dart';
@@ -11,28 +12,27 @@ class AiRepository {
   static final AiRepository instance = AiRepository._();
 
   /// GET ai/operations (list of AI tools and their credit cost)
-  Future<ApiResult<dynamic>> operations() => _get('/ai/operations');
+  Future<ApiResult<dynamic>> operations() => _get(ApiEndpoints.aiOperations);
 
   /// GET uploads?slot=media_library&limit=20
   Future<ApiResult<dynamic>> mediaLibrary() => _get(
-    '/uploads',
-    query: {"slot": "media_library", "limit": 20},
+    ApiEndpoints.upload,
+    query: {"slot": ApiEndpoints.mediaLibrarySlot, "limit": 20},
   );
 
   /// POST ai/operations/ai_bg_remover  -> 202 + job id
   Future<ApiResult<dynamic>> removeBackground(String uploadUid) => _operation(
-    'ai_bg_remover',
+    ApiEndpoints.aiOpBgRemover,
     {"image": uploadUid}, // GUID of the upload
   );
 
   /// POST ai/operations/image.standard  -> job id
-  Future<ApiResult<dynamic>> generateImage(String prompt) => _operation(
-    'image.standard',
-    {"prompt": prompt},
-  );
+  Future<ApiResult<dynamic>> generateImage(String prompt) =>
+      _operation(ApiEndpoints.aiOpImageStandard, {"prompt": prompt});
 
   /// GET ai/jobs/{jobId}
-  Future<ApiResult<dynamic>> job(String jobId) => _get('/ai/jobs/$jobId');
+  Future<ApiResult<dynamic>> job(String jobId) =>
+      _get(ApiEndpoints.aiJob(jobId));
 
   /// The API requires an `Idempotency-Key` header (unique per request).
   Future<ApiResult<dynamic>> _operation(
@@ -41,7 +41,7 @@ class AiRepository {
       ) {
     return ApiRepository.instance.request<dynamic>(
       config: ApiRequestConfig(
-        endpoint: '/ai/operations/$name',
+        endpoint: ApiEndpoints.aiOperation(name),
         method: ApiMethod.post,
         extraHeaders: {"Idempotency-Key": _uuidV4()},
         body: body,

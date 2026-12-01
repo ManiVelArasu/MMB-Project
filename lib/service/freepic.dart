@@ -18,16 +18,13 @@ class PixabayService {
         final data = json.decode(response.body);
         List<String> imageUrls = [];
         for (var item in data['hits']) {
-
           imageUrls.add(item['webformatURL']);
         }
         return imageUrls;
       } else {
-        print("Pixabay API Error: ${response.statusCode}");
         return [];
       }
     } catch (e) {
-      print("Pixabay Error: $e");
       return [];
     }
   }

@@ -170,7 +170,6 @@ class _CustomAppBarState extends State<CustomAppBar> {
                   onTap:
                       widget.onBackPressed ??
                       () {
-                    print("""object""");
                         if (Navigator.canPop(context)) {
                           Navigator.pop(context);
                         }

@@ -42,7 +42,6 @@ class BusinessSubCategoryView extends StatefulWidget {
 class _BusinessSubCategoryViewState extends State<BusinessSubCategoryView> {
   @override
   Widget build(BuildContext context) {
-    print('asdsadsadsadasdas');
     final accountProvider = context.watch<BusinessPatchProvider>();
     final industryProvider = context.watch<IndustryProvider>();
 

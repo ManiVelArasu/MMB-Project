@@ -70,7 +70,6 @@ class ProjectProvider extends ChangeNotifier {
   }
 
   Future<void> fetchProject() async {
-    print('asdsadsadsad');
     _isLoadingPlans = true;
     _errorMessage = null;
 
