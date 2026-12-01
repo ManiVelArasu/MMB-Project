@@ -130,7 +130,7 @@ class _TemplateActionPopupState extends State<TemplateActionPopup> {
 // Download
         if (widget.showDownload && widget.onDownload != null) {
           addItem(
-            image: 'assets/images/edits.png',
+            image: 'assets/images/documents_download.png',
             title: 'Download',
             color: textColor,
             onTap: widget.onDownload!,

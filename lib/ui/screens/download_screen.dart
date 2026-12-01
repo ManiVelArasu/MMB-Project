@@ -346,12 +346,12 @@ class _MyUploadsView extends StatelessWidget {
       await Gal.putImage(tempFile.path, album: 'MMB');
 
       messenger.showSnackBar(
-        const SnackBar(content: Text('Image saved to gallery')),
+        const SnackBar(content: AppText('Image saved to gallery')),
       );
     } catch (e) {
       debugPrint('❌ Download error: $e');
       messenger.showSnackBar(
-        const SnackBar(content: Text('Failed to download image')),
+        const SnackBar(content: AppText('Failed to download image')),
       );
     } finally {
       navigator.pop(); // close loader
@@ -395,7 +395,7 @@ class _MyUploadsView extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 12),
-              Text(
+              AppText(
                 '\u201C$projectName\u201D will be removed from your downloads. '
                 'Files you already downloaded stay on your device.',
                 style: TextStyle(
@@ -424,7 +424,7 @@ class _MyUploadsView extends StatelessWidget {
                         borderRadius: BorderRadius.circular(12),
                       ),
                     ),
-                    child: const Text(
+                    child: const AppText(
                       'CANCEL',
                       style: TextStyle(
                         fontSize: 14,
@@ -447,7 +447,7 @@ class _MyUploadsView extends StatelessWidget {
                         borderRadius: BorderRadius.circular(12),
                       ),
                     ),
-                    child: const Text(
+                    child: const AppText(
                       'DELETE',
                       style: TextStyle(
                         fontSize: 14,
@@ -473,7 +473,7 @@ class _MyUploadsView extends StatelessWidget {
     navigator.pop(); // close loader
     messenger.showSnackBar(
       SnackBar(
-        content: Text(ok ? 'Project deleted' : 'Failed to delete project'),
+        content: AppText(ok ? 'Project deleted' : 'Failed to delete project'),
       ),
     );
   }
@@ -484,7 +484,7 @@ class _MyUploadsView extends StatelessWidget {
     final uid = project.uid?.trim() ?? '';
     if (uid.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Project UID not available')),
+        const SnackBar(content: AppText('Project UID not available')),
       );
       return;
     }
@@ -775,7 +775,7 @@ class _MyUploadsView extends StatelessWidget {
                           color: p.icon,
                         ),
                         const SizedBox(width: 8),
-                        Text(
+                        AppText(
                           "DOWNLOAD",
                           style: TextStyle(
                             fontSize: 12,
@@ -794,7 +794,7 @@ class _MyUploadsView extends StatelessWidget {
                       children: [
                         Icon(Icons.delete_outline, size: 17, color: p.icon),
                         const SizedBox(width: 8),
-                        Text(
+                        AppText(
                           "DELETE",
                           style: TextStyle(
                             fontSize: 12,
