@@ -126,39 +126,38 @@ class BusinessProfileView extends StatelessWidget {
                             Container(
                               width: 70.w,
                               height: 70.w,
-                              padding: const EdgeInsets.all(2),
-                              decoration: const BoxDecoration(
+                              decoration: BoxDecoration(
                                 shape: BoxShape.circle,
+                                border: Border.all(color: Colors.white, width: 2),
+                                boxShadow: const [
+                                  BoxShadow(
+                                    color: Color(0x33000000),
+                                    blurRadius: 6,
+                                    offset: Offset(0, 2),
+                                  ),
+                                ],
                               ),
                               child: ClipOval(
                                 child: Material(
                                   color: Colors.transparent,
                                   child: InkWell(
+                                    customBorder: const CircleBorder(),
                                     onTap: () {
                                       Navigator.push(
                                         context,
                                         MaterialPageRoute(
-                                          builder: (_) =>
-                                              ImageViewerScreen(
-                                                imagePath: logoUrl,
-                                              ),
+                                          builder: (_) => ImageViewerScreen(imagePath: logoUrl),
                                         ),
                                       );
                                     },
+                                    // width / height kudukka vendaam: parent-oda circle size-ah edukkum
                                     child: Image.network(
                                       logoUrl,
                                       fit: BoxFit.cover,
-                                      width: 70.w,
-                                      height: 70.w,
-                                      errorBuilder:
-                                          (context, error, stackTrace) {
-                                        return Image.asset(
-                                          'assets/images/BName.png',
-                                          fit: BoxFit.cover,
-                                          width: 70.w,
-                                          height: 70.w,
-                                        );
-                                      },
+                                      errorBuilder: (context, error, stackTrace) => Image.asset(
+                                        'assets/images/BName.png',
+                                        fit: BoxFit.cover,
+                                      ),
                                     ),
                                   ),
                                 ),

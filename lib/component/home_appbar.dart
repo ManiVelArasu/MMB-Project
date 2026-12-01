@@ -258,39 +258,35 @@ class _HomeCustomAppBarState extends State<HomeCustomAppBar> {
                 // PROFILE / LOGO
                 // =================================================
 
-                SizedBox(
-                  width: 50.w,
-                  height: 50.w,
+                SizedBox.square(
+                  dimension: 44.h,
                   child: Container(
-                    decoration: const BoxDecoration(shape: BoxShape.circle),
-                    clipBehavior: Clip.antiAlias,
-                    child: imageS3Key != null && imageS3Key.isNotEmpty
-                        ? CachedNetworkImage(
-                            imageUrl: getS3ImageUrl(imageS3Key),
-
-                            cacheKey: imageS3Key,
-
-                            width: 50.w,
-                            height: 50.w,
-
-                            fit: BoxFit.cover,
-
-                            placeholder: (context, url) {
-                              return _defaultLogo();
-                            },
-
-                            errorWidget: (context, url, error) {
-                              debugPrint(
-                                "❌ Profile image load failed: "
-                                "$error",
-                              );
-
-                              debugPrint("Image URL: $url");
-
-                              return _defaultLogo();
-                            },
-                          )
-                        : _defaultLogo(),
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: Colors.white,
+                      border: Border.all(
+                        color: isDark ? Colors.white24 : const Color(0xFFE0E0E0),
+                        width: 1.2,
+                      ),
+                    ),
+                    padding: const EdgeInsets.all(1.2),
+                    child: ClipOval(
+                      child: imageS3Key != null && imageS3Key.isNotEmpty
+                          ? CachedNetworkImage(
+                        imageUrl: getS3ImageUrl(imageS3Key),
+                        cacheKey: imageS3Key,
+                        width: double.infinity,
+                        height: double.infinity,
+                        fit: BoxFit.cover,
+                        placeholder: (context, url) => _defaultLogo(),
+                        errorWidget: (context, url, error) {
+                          debugPrint("❌ Profile image load failed: $error");
+                          debugPrint("Image URL: $url");
+                          return _defaultLogo();
+                        },
+                      )
+                          : _defaultLogo(),
+                    ),
                   ),
                 ),
 

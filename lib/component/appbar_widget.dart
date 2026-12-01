@@ -176,20 +176,21 @@ class _CustomAppBarState extends State<CustomAppBar> {
                         }
                       },
                   borderRadius: BorderRadius.circular(24.r),
-                  child: Container(
-                    height: 42.h,
-                    width: 42.w,
-                    decoration: BoxDecoration(
-                      color: isDark
-                          ? const Color(0xFF2A1A1C)
-                          : const Color(0xFFFFECEE),
-                      shape: BoxShape.circle,
-                    ),
-                    child: const Center(
-                      child: Icon(
-                        Icons.arrow_back,
-                        color: Color(0xFFE53935),
-                        size: 20,
+                  child: SizedBox.square(
+                    dimension: 42.h,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: isDark
+                            ? const Color(0xFF2A1A1C)
+                            : const Color(0xFFFFECEE),
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Center(
+                        child: Icon(
+                          Icons.arrow_back,
+                          color: Color(0xFFE53935),
+                          size: 20,
+                        ),
                       ),
                     ),
                   ),

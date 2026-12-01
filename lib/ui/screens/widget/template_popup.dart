@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 
@@ -29,8 +28,7 @@ class TemplateActionPopup extends StatefulWidget {
   });
 
   @override
-  State<TemplateActionPopup> createState() =>
-      _TemplateActionPopupState();
+  State<TemplateActionPopup> createState() => _TemplateActionPopupState();
 }
 
 class _TemplateActionPopupState extends State<TemplateActionPopup> {
@@ -50,17 +48,13 @@ class _TemplateActionPopupState extends State<TemplateActionPopup> {
 
     _overlayEntry = OverlayEntry(
       builder: (overlayContext) {
-        final dark =
-            Theme.of(overlayContext).brightness == Brightness.dark;
+        final dark = Theme.of(overlayContext).brightness == Brightness.dark;
 
-        final backgroundColor =
-        dark ? const Color(0xFF242424) : Colors.white;
+        final backgroundColor = dark ? const Color(0xFF242424) : Colors.white;
 
-        final textColor =
-        dark ? Colors.white : AppColors.appBlack;
+        final textColor = dark ? Colors.white : AppColors.appBlack;
 
-        final dividerColor =
-        dark ? Colors.grey.shade700 : Colors.grey.shade300;
+        final dividerColor = dark ? Colors.grey.shade700 : Colors.grey.shade300;
 
         // Build menu items based on isFavorite
         final List<Widget> menuItems = [];
@@ -73,11 +67,7 @@ class _TemplateActionPopupState extends State<TemplateActionPopup> {
         }) {
           if (menuItems.isNotEmpty) {
             menuItems.add(
-              Divider(
-                height: 1,
-                thickness: 0.5,
-                color: dividerColor,
-              ),
+              Divider(height: 1, thickness: 0.5, color: dividerColor),
             );
           }
 
@@ -107,7 +97,7 @@ class _TemplateActionPopupState extends State<TemplateActionPopup> {
           );
         }
 
-// Edit
+        // Edit
         if (!widget.isFavorite && widget.onEdit != null) {
           addItem(
             image: 'assets/images/edits.png',
@@ -117,7 +107,7 @@ class _TemplateActionPopupState extends State<TemplateActionPopup> {
           );
         }
 
-// Customize
+        // Customize
         if (widget.onCustomize != null) {
           addItem(
             image: 'assets/images/customise.png',
@@ -127,7 +117,7 @@ class _TemplateActionPopupState extends State<TemplateActionPopup> {
           );
         }
 
-// Download
+        // Download
         if (widget.showDownload && widget.onDownload != null) {
           addItem(
             image: 'assets/images/documents_download.png',
@@ -137,7 +127,7 @@ class _TemplateActionPopupState extends State<TemplateActionPopup> {
           );
         }
 
-// Delete
+        // Delete
         if (widget.showDelete && widget.onDelete != null) {
           addItem(
             image: 'assets/images/trash.png',
@@ -208,11 +198,7 @@ class _TemplateActionPopupState extends State<TemplateActionPopup> {
             color: const Color(0xFF202020),
             borderRadius: BorderRadius.circular(7.r),
           ),
-          child: Icon(
-            Icons.more_horiz,
-            color: Colors.white,
-            size: 21.sp,
-          ),
+          child: Icon(Icons.more_horiz, color: Colors.white, size: 21.sp),
         ),
       ),
     );
@@ -227,18 +213,10 @@ class _TemplateActionPopupState extends State<TemplateActionPopup> {
     return InkWell(
       onTap: onTap,
       child: Padding(
-        padding: EdgeInsets.symmetric(
-          horizontal: 10.w,
-          vertical: 11.h,
-        ),
+        padding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 11.h),
         child: Row(
           children: [
-            Image.asset(
-              image,
-              width: 18.w,
-              height: 18.h,
-              fit: BoxFit.contain,
-            ),
+            Image.asset(image, width: 18.w, height: 18.h, fit: BoxFit.contain),
             SizedBox(width: 9.w),
             Expanded(
               child: AppText(
