@@ -2,7 +2,6 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -144,7 +143,7 @@ class FrameContent {
 
           if (slot != null) {
             final type = (o['type'] ?? '').toString().toLowerCase();
-            final isText = const ['textbox', 'text', 'itext'].contains(type);
+            final isText = const ['textbox', 'text', 'itext', 'i-text'].contains(type);
 
             if (socialKeys.contains(slot)) {
               o['visible'] = !hidden.contains(slot);
@@ -264,7 +263,7 @@ class FrameContent {
   /// Unnamed text that looks like a phone / website / email.
   static String? _guessFromText(Map<String, dynamic> o) {
     final t = (o['type'] ?? '').toString().toLowerCase();
-    if (t != 'textbox' && t != 'text' && t != 'itext') return null;
+    if (!const ['textbox', 'text', 'itext', 'i-text'].contains(t)) return null;
 
     final s = (o['text'] ?? '').toString().trim().toLowerCase();
     if (s.isEmpty) return null;
@@ -362,6 +361,7 @@ class FrameContentView extends StatelessWidget {
       case 'textbox':
       case 'text':
       case 'itext':
+      case 'i-text':
         return _text(o, slot, inherited, w, h, sy, dx, dy);
       case 'path':
         return _path(o, w, h, sx, sy, dx, dy);
@@ -450,18 +450,12 @@ class FrameContentView extends StatelessWidget {
         // inline image (whatsapp / website icons are often embedded svg)
         child = _dataImage(src, w, h);
       } else {
-        final isSvg = src.split('?').first.toLowerCase().endsWith('.svg');
-        child = isSvg
-            ? _RemoteSvg(url: src, width: w, height: h)
-            : CachedNetworkImage(
-          imageUrl: src,
+        // png / jpg / webp / svg: found by looking at the downloaded bytes
+        child = _RemoteAsset(
+          key: ValueKey('${FrameContent.assetPrefix}|$src'),
+          url: src,
           width: w,
           height: h,
-          fit: BoxFit.fill,
-          placeholder: (_, __) => const SizedBox.shrink(),
-          // not a bitmap (svg without .svg in the url) -> try as svg
-          errorWidget: (_, __, ___) =>
-              _RemoteSvg(url: src, width: w, height: h),
         );
       }
     }
@@ -837,10 +831,11 @@ class FrameContentView extends StatelessWidget {
   }
 }
 
-/// Downloads an svg itself (so the http status / content-type / first bytes
-/// are printed in debug builds when it does not show) and draws it.
-class _RemoteSvg extends StatefulWidget {
-  const _RemoteSvg({
+/// Downloads a frame asset (bitmap or svg) trying several locations, then
+/// draws it according to its real file type.
+class _RemoteAsset extends StatefulWidget {
+  const _RemoteAsset({
+    super.key,
     required this.url,
     required this.width,
     required this.height,
@@ -851,10 +846,10 @@ class _RemoteSvg extends StatefulWidget {
   final double height;
 
   @override
-  State<_RemoteSvg> createState() => _RemoteSvgState();
+  State<_RemoteAsset> createState() => _RemoteAssetState();
 }
 
-class _RemoteSvgState extends State<_RemoteSvg> {
+class _RemoteAssetState extends State<_RemoteAsset> {
   static final Map<String, Uint8List> _cache = {};
   Uint8List? _bytes;
   String? _error;
@@ -875,11 +870,15 @@ class _RemoteSvgState extends State<_RemoteSvg> {
       final cdn = ApiEndpoints.cdnImageUrl.replaceFirst(RegExp(r'/$'), '');
       final name = u.pathSegments.isEmpty ? '' : u.pathSegments.last;
 
+      // already a CDN url (eg. a saved logo) -> use it first
+      if (widget.url.startsWith(cdn)) urls.add(('own', widget.url));
+
       var prefix = FrameContent.assetPrefix.trim();
       if (prefix.isNotEmpty && !prefix.endsWith('/')) prefix = '$prefix/';
 
       if (prefix.isNotEmpty && name.isNotEmpty) {
         urls.add(('cdn+prefix', '$cdn/$prefix$name'));
+        urls.add(('cdn+assets', '$cdn/${prefix}assets/$name'));
       }
       final fUid = FrameContent.frameUid.trim();
       if (fUid.isNotEmpty && name.isNotEmpty && !prefix.contains(fUid)) {
@@ -903,25 +902,19 @@ class _RemoteSvgState extends State<_RemoteSvg> {
         final res = await req.close().timeout(const Duration(seconds: 20));
         final bytes = await consolidateHttpClientResponseBytes(res);
         debugPrint(
-          'FRAME SVG status=${res.statusCode} '
+          'FRAME ASSET status=${res.statusCode} '
               'type=${res.headers.contentType} len=${bytes.length} url=$url',
         );
-        if (res.statusCode != 200 || bytes.isEmpty) {
+        if (res.statusCode != 200 || !(_isBitmap(bytes) || _isSvg(bytes))) {
           errors.add('$label ${res.statusCode}');
           continue;
-        }
-        if (kDebugMode) {
-          debugPrint(
-            'FRAME SVG head: '
-                '${utf8.decode(bytes.take(300).toList(), allowMalformed: true)}',
-          );
         }
         _cache[widget.url] = bytes;
         if (mounted) setState(() => _bytes = bytes);
         return;
       } catch (e) {
         errors.add('$label error');
-        debugPrint('FRAME SVG load error: $e | url=$url');
+        debugPrint('FRAME ASSET load error: $e | url=$url');
       } finally {
         client.close();
       }
@@ -930,22 +923,38 @@ class _RemoteSvgState extends State<_RemoteSvg> {
     if (mounted) setState(() => _error = errors.join('\n'));
   }
 
+  /// png / jpg / gif / webp signature
+  bool _isBitmap(Uint8List b) {
+    if (b.length < 12) return false;
+    final png = b[0] == 0x89 && b[1] == 0x50 && b[2] == 0x4E && b[3] == 0x47;
+    final jpg = b[0] == 0xFF && b[1] == 0xD8;
+    final gif = b[0] == 0x47 && b[1] == 0x49 && b[2] == 0x46;
+    final webp = String.fromCharCodes(b.sublist(8, 12)) == 'WEBP';
+    return png || jpg || gif || webp;
+  }
+
+  bool _isSvg(Uint8List b) => utf8
+      .decode(b.take(4000).toList(), allowMalformed: true)
+      .toLowerCase()
+      .contains('<svg');
+
   @override
   Widget build(BuildContext context) {
     final bytes = _bytes;
     if (bytes == null) {
       // debug builds: show WHY the image is missing, right on the frame
       if (kDebugMode && _error != null) {
-        return SizedBox(
+        return Container(
           width: widget.width,
           height: widget.height,
+          color: Colors.white,
           child: FittedBox(
             fit: BoxFit.scaleDown,
             child: Text(
-              'SVG ERR\n$_error',
+              'IMG ERR\n$_error',
               textAlign: TextAlign.center,
               style: const TextStyle(
-                color: Colors.red,
+                color: Colors.black,
                 fontSize: 14,
                 fontWeight: FontWeight.w700,
               ),
@@ -954,6 +963,16 @@ class _RemoteSvgState extends State<_RemoteSvg> {
         );
       }
       return SizedBox(width: widget.width, height: widget.height);
+    }
+
+    if (_isBitmap(bytes)) {
+      return Image.memory(
+        bytes,
+        width: widget.width,
+        height: widget.height,
+        fit: BoxFit.fill,
+        gaplessPlayback: true,
+      );
     }
     return SvgPicture.memory(
       bytes,

@@ -17,6 +17,7 @@ import '../../Repository/image_upload_repository.dart';
 import '../../ui/industry/edit_photo_screen.dart';
 import '../../ui/industry/widgets/bg_remove_sheet.dart';
 import '../../ui/industry/widgets/crop_sheet.dart';
+import 'ai_hub_provider.dart';
 
 class BusinessProvider extends ChangeNotifier {
   BusinessProvider() {
@@ -94,6 +95,10 @@ class BusinessProvider extends ChangeNotifier {
 
   bool get isProcessingBackground => _isProcessingBackground;
 
+  /// Why the last background removal failed (null = no error).
+  String? _bgError;
+  String? get bgError => _bgError;
+
   bool get isImageSelected => _isImageSelected;
 
   String? _nameError;
@@ -170,7 +175,7 @@ class BusinessProvider extends ChangeNotifier {
 
                 debugPrint(
                   "✅ ACCOUNT TYPE UPDATED = "
-                  "${language.data.accountType}",
+                      "${language.data.accountType}",
                 );
               }
             }
@@ -344,12 +349,12 @@ class BusinessProvider extends ChangeNotifier {
 
       switch (accountType) {
         case 'personal':
-          // Personal -> users/{uid}/profile/...
+        // Personal -> users/{uid}/profile/...
           uploadSlot = 'profile_photo';
           break;
 
         case 'business':
-          // Business -> users/{uid}/logo/...
+        // Business -> users/{uid}/logo/...
           uploadSlot = 'business_logo';
           break;
 
@@ -381,12 +386,12 @@ class BusinessProvider extends ChangeNotifier {
 
       final uploadResult = await MediaUploadRepository.instance
           .uploadImageAndConfirm(
-            imageFile: imageFile,
-            filename: filename,
-            width: 1080,
-            height: 1080,
-            slot: uploadSlot,
-          );
+        imageFile: imageFile,
+        filename: filename,
+        width: 1080,
+        height: 1080,
+        slot: uploadSlot,
+      );
 
       bool success = false;
 
@@ -610,10 +615,10 @@ class BusinessProvider extends ChangeNotifier {
   // ------------------------------------------------------------
 
   Future<Map<String, dynamic>?> businessUpdateApi(
-    BuildContext context,
-    String subIndustry,
-    String other,
-  ) async {
+      BuildContext context,
+      String subIndustry,
+      String other,
+      ) async {
     _isUploading = true;
     _errorMessage = null;
 
@@ -701,8 +706,8 @@ class BusinessProvider extends ChangeNotifier {
   }
 
   Future<Map<String, dynamic>?> skipBusinessUpdateApi(
-    BuildContext context,
-  ) async {
+      BuildContext context,
+      ) async {
     _isUploading = true;
     _errorMessage = null;
 
@@ -785,9 +790,9 @@ class BusinessProvider extends ChangeNotifier {
   // ------------------------------------------------------------
 
   Future<bool> updateBusinessDetails(
-    BuildContext context,
-    String businessUid,
-  ) async {
+      BuildContext context,
+      String businessUid,
+      ) async {
     _isUploading = true;
     _errorMessage = null;
 
@@ -802,9 +807,9 @@ class BusinessProvider extends ChangeNotifier {
 
       final logoS3Key = _logoS3Key?.trim();
       final String? finalLogoKey =
-          (_isNewLogoSelected &&
-              _logoS3Key != null &&
-              _logoS3Key!.trim().isNotEmpty)
+      (_isNewLogoSelected &&
+          _logoS3Key != null &&
+          _logoS3Key!.trim().isNotEmpty)
           ? _logoS3Key!.trim()
           : null;
 
@@ -876,9 +881,9 @@ class BusinessProvider extends ChangeNotifier {
       // Profile picture select panniruntha mattum key anuppum, illana null
       final profileS3Key = _profileS3Key?.trim();
       final String? finalProfileKey =
-          (_isNewProfileSelected &&
-              profileS3Key != null &&
-              profileS3Key.isNotEmpty)
+      (_isNewProfileSelected &&
+          profileS3Key != null &&
+          profileS3Key.isNotEmpty)
           ? profileS3Key
           : null;
 
@@ -979,7 +984,7 @@ class BusinessProvider extends ChangeNotifier {
     final savedLogoKey = prefs.getString('logo_s3_key');
     final savedProfileKey =
         prefs.getString('profile_s3_key') ??
-        prefs.getString('profile_photo_s3_key');
+            prefs.getString('profile_photo_s3_key');
 
     if (savedLogoKey != null && savedLogoKey.trim().isNotEmpty) {
       _logoS3Key = savedLogoKey.trim();
@@ -1036,17 +1041,17 @@ class BusinessProvider extends ChangeNotifier {
 
     debugPrint(
       "✅ ACCOUNT TYPE UPDATED = "
-      "${provider.me?.data.accountType}",
+          "${provider.me?.data.accountType}",
     );
 
     debugPrint(
       "COMMON ACCOUNT TYPE = "
-      "${provider.accountType}",
+          "${provider.accountType}",
     );
 
     debugPrint(
       "IS PERSONAL = "
-      "${provider.isPersonal}",
+          "${provider.isPersonal}",
     );
 
     debugPrint("================================");
@@ -1212,6 +1217,7 @@ class BusinessProvider extends ChangeNotifier {
     _selectedImage = null;
     _originalImage = null;
     _bgRemovedImage = null;
+    _bgError = null;
     _isNewLogoSelected = false;
     _isNewProfileSelected = false;
 
@@ -1289,12 +1295,12 @@ class BusinessProvider extends ChangeNotifier {
 
       final uploadResult = await MediaUploadRepository.instance
           .uploadImageAndConfirm(
-            imageFile: imageFile,
-            filename: filename,
-            width: 1080,
-            height: 1080,
-            slot: uploadSlot,
-          );
+        imageFile: imageFile,
+        filename: filename,
+        width: 1080,
+        height: 1080,
+        slot: uploadSlot,
+      );
 
       bool success = false;
 
@@ -1383,6 +1389,11 @@ class BusinessProvider extends ChangeNotifier {
           _originalImage = imageFile;
           _savedImagePath = imageFile.path;
 
+          // new edited image -> the old BG removed result does not belong to it
+          _bgRemovedImage = null;
+          _bgError = null;
+          _isImageSelected = true;
+
           await prefs.setString('saved_business_image_path', imageFile.path);
 
           success = true;
@@ -1444,9 +1455,9 @@ class BusinessProvider extends ChangeNotifier {
   // ============================================================
 
   Future<void> pickImage(
-    BuildContext context, {
-    ImageSource source = ImageSource.gallery,
-  }) async {
+      BuildContext context, {
+        ImageSource source = ImageSource.gallery,
+      }) async {
     try {
       final XFile? image = await _picker.pickImage(
         source: source,
@@ -1459,6 +1470,7 @@ class BusinessProvider extends ChangeNotifier {
 
       _originalImage = pickedFile;
       _bgRemovedImage = null;
+      _bgError = null;
       _selectedImage = pickedFile;
       _isImageSelected = true;
 
@@ -1499,12 +1511,12 @@ class BusinessProvider extends ChangeNotifier {
     AccTypeModel(
       title: "For my Business",
       description:
-          "Create branded designs tailored to your business and industry.",
+      "Create branded designs tailored to your business and industry.",
     ),
     AccTypeModel(
       title: "Personal Use",
       description:
-          "Create designs for festivals, birthdays, quotes, social posts, and more.",
+      "Create designs for festivals, birthdays, quotes, social posts, and more.",
     ),
   ];
 
@@ -1992,89 +2004,65 @@ class BusinessProvider extends ChangeNotifier {
   Future<bool> removeBackground() async {
     final originalFile = _originalImage ?? _selectedImage;
 
-    if (originalFile == null) {
-      debugPrint("❌ No image selected for background removal");
+    if (originalFile == null || !await originalFile.exists()) {
+      debugPrint("❌ No image for background removal");
+      _bgError = 'Please select an image first.';
+      notifyListeners();
       return false;
     }
 
-    if (!await originalFile.exists()) {
-      debugPrint("❌ Original image file does not exist");
-      return false;
-    }
+    if (_isProcessingBackground) return false;
 
     // Keep the original file untouched.
     _originalImage = originalFile;
     _isProcessingBackground = true;
     _processedImageBytes = null;
+    _bgError = null;
     notifyListeners();
 
+    // Same API flow as the AI Hub:
+    // upload -> ai/operations/ai_bg_remover -> ai/jobs/{id} -> download
+    final ai = AiHubProvider()..selectedBgImage = originalFile;
+
+    File? result;
+    String? error;
+
     try {
-      debugPrint("======================================");
-      debugPrint("🎯 START BACKGROUND REMOVAL");
-      debugPrint("ORIGINAL : ${originalFile.path}");
-      debugPrint("======================================");
-
-      final Uint8List? result = await platform.invokeMethod<Uint8List>(
-        'removeBackground',
-        {'imagePath': originalFile.path},
-      );
-
-      if (result == null || result.isEmpty) {
-        debugPrint("❌ Background removal returned empty result");
-        _isProcessingBackground = false;
-        notifyListeners();
-        return false;
-      }
-
-      final dir = await getTemporaryDirectory();
-      final fileName =
-          'bg_removed_${DateTime.now().millisecondsSinceEpoch}.png';
-      final processedFile = File('${dir.path}/$fileName');
-
-      await processedFile.writeAsBytes(result, flush: true);
-
-      if (!await processedFile.exists()) {
-        debugPrint("❌ Processed image was not created");
-        _isProcessingBackground = false;
-        notifyListeners();
-        return false;
-      }
-
-      // Keep both files separately.
-      _bgRemovedImage = processedFile;
-
-      // Keep ORIGINAL selected by default after processing.
-      // User can tap either card to choose the final image.
-      _selectedImage = _originalImage;
-      _isImageSelected = true;
-
-      _processedImageBytes = result;
-      _resetLivePreview();
-      _isApplied = true;
-      _hasChanges = false;
-      _isProcessingBackground = false;
-
-      debugPrint("======================================");
-      debugPrint("✅ BACKGROUND REMOVAL SUCCESS");
-      debugPrint("ORIGINAL   : ${_originalImage?.path}");
-      debugPrint("BG REMOVED : ${_bgRemovedImage?.path}");
-      debugPrint("SELECTED   : ${_selectedImage?.path}");
-      debugPrint("======================================");
-
-      notifyListeners();
-      return true;
-    } on PlatformException catch (e) {
-      debugPrint("❌ Failed to remove background: ${e.code} - ${e.message}");
-      _isProcessingBackground = false;
-      notifyListeners();
-      return false;
+      await ai.removeImageBackground();
+      result = ai.removedBgImage;
+      error = ai.bgErrorMessage;
     } catch (e, stackTrace) {
       debugPrint("❌ Background removal error: $e");
       debugPrintStack(stackTrace: stackTrace);
-      _isProcessingBackground = false;
+    } finally {
+      ai.dispose();
+    }
+
+    // Another image was picked / cleared while waiting -> ignore this result.
+    if (_originalImage?.path != originalFile.path) return false;
+
+    _isProcessingBackground = false;
+
+    if (result == null) {
+      _bgError = error ?? 'Background removal failed.';
       notifyListeners();
       return false;
     }
+
+    // Keep both files separately.
+    _bgRemovedImage = result;
+    _processedImageBytes = await result.readAsBytes();
+
+    // ORIGINAL stays selected; the user taps a card to choose.
+    _selectedImage = _originalImage;
+    _isImageSelected = true;
+
+    _resetLivePreview();
+    _isApplied = true;
+    _hasChanges = false;
+
+    notifyListeners();
+    return true;
   }
 
   // ============================================================

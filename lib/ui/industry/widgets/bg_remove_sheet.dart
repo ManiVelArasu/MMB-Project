@@ -21,31 +21,6 @@ class BgRemoveSheet extends StatefulWidget {
 }
 
 class _BgRemoveSheetState extends State<BgRemoveSheet> {
-  bool _started = false;
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _startBackgroundRemoval();
-    });
-  }
-
-  Future<void> _startBackgroundRemoval() async {
-    if (_started || !mounted) return;
-    _started = true;
-
-    final provider = context.read<BusinessProvider>();
-
-    if (provider.originalImage == null ||
-        provider.bgRemovedImage != null ||
-        provider.isProcessingBackground) {
-      return;
-    }
-
-    await provider.removeBackground();
-  }
-
   @override
   Widget build(BuildContext context) {
     final customColor = Provider.of<CustomThemeProvider>(context).colors;
@@ -136,7 +111,7 @@ class _BgRemoveSheetState extends State<BgRemoveSheet> {
                   const SizedBox.shrink(),
                 height12,
                 Text(
-                  businessProvider.originalImage == null
+                  businessProvider.bgRemovedImage == null
                       ? "Remove Background?"
                       : "Select Logo",
                   style: theme.bodyMedium!.copyWith(
@@ -144,11 +119,47 @@ class _BgRemoveSheetState extends State<BgRemoveSheet> {
                     color: customColor.blackColor,
                   ),
                 ),
+                if (businessProvider.bgError != null)
+                  Padding(
+                    padding: EdgeInsets.only(top: 6.h),
+                    child: Text(
+                      businessProvider.bgError!,
+                      textAlign: TextAlign.center,
+                      style: theme.bodySmall!.copyWith(color: Colors.red),
+                    ),
+                  ),
                 height12,
+
+                // asks first, then calls the background remove API
+                if (businessProvider.originalImage != null &&
+                    businessProvider.bgRemovedImage == null) ...[
+                  OutlinedButton.icon(
+                    onPressed: businessProvider.isProcessingBackground
+                        ? null
+                        : () => businessProvider.removeBackground(),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: customColor.redColor,
+                      side: BorderSide(color: customColor.redColor),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    icon: const Icon(Icons.auto_fix_high, size: 18),
+                    label: Text(
+                      businessProvider.isProcessingBackground
+                          ? "REMOVING BACKGROUND..."
+                          : businessProvider.bgError != null
+                          ? "TRY AGAIN"
+                          : "REMOVE BG",
+                    ),
+                  ),
+                  height12,
+                ],
                 ButtonWidget(
                   isLoading: businessProvider.isUploading,
                   buttonPress: () async {
-                    if (businessProvider.isUploading) {
+                    if (businessProvider.isUploading ||
+                        businessProvider.isProcessingBackground) {
                       return;
                     }
 
@@ -264,7 +275,7 @@ class _BgRemoveSheetState extends State<BgRemoveSheet> {
                   )
                       : Center(
                     child: Text(
-                      "Processing...",
+                      "Not removed",
                       style: theme.bodySmall,
                     ),
                   ),
@@ -296,4 +307,3 @@ class _BgRemoveSheetState extends State<BgRemoveSheet> {
   }
 
 }
-
