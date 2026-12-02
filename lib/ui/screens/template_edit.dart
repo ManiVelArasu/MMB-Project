@@ -1,3 +1,4 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -1758,10 +1759,10 @@ class _EditorViewState extends State<EditorView> {
                                           color: Colors.grey,
                                         ),
                                       )
-                                    : Image.network(
-                                        imageUrl,
+                                    : CachedNetworkImage(
+                                        imageUrl: imageUrl,
                                         fit: BoxFit.contain,
-                                        errorBuilder: (_, __, ___) =>
+                                        errorWidget: (_, __, ___) =>
                                             const Center(
                                               child: Icon(
                                                 Icons
@@ -2063,11 +2064,11 @@ class _EditorViewState extends State<EditorView> {
                                 size: 30,
                               ),
                             )
-                          : Image.network(
-                              imageUrl,
-                              cacheWidth: 800,
+                          : CachedNetworkImage(
+                              imageUrl: imageUrl,
+                              memCacheWidth: 800,
                               fit: BoxFit.cover,
-                              errorBuilder: (_, __, ___) => const Center(
+                              errorWidget: (_, __, ___) => const Center(
                                 child: Icon(
                                   Icons.broken_image_outlined,
                                   color: Colors.grey,
@@ -2108,6 +2109,29 @@ class _EditorViewState extends State<EditorView> {
                   // Request running and nothing to show yet.
                   if (loadingTemplates && templates.isEmpty) {
                     return Center(child: _templatesLoadingLabel(mutedColor));
+                  }
+
+                  // Request failed: show the real error + Retry instead of
+                  // pretending the category is empty.
+                  final loadError = p.editorSelectedCategoryError;
+                  if (templates.isEmpty && loadError != null) {
+                    return Center(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          AppText(
+                            loadError,
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(color: Colors.grey),
+                          ),
+                          const SizedBox(height: 8),
+                          TextButton(
+                            onPressed: p.retrySelectedEditorCategory,
+                            child: const AppText('Retry'),
+                          ),
+                        ],
+                      ),
+                    );
                   }
 
                   // Request finished, category has no templates.
@@ -2773,14 +2797,13 @@ class _EditorViewState extends State<EditorView> {
                       errorBuilder: (_, __, ___) =>
                           const Icon(Icons.image_outlined, color: Colors.grey),
                     )
-                  : Image.network(
-                      url,
-                      cacheWidth: 800,
+                  : CachedNetworkImage(
+                      imageUrl: url,
+                      memCacheWidth: 800,
                       fit: BoxFit.contain,
-                      errorBuilder: (_, __, ___) =>
+                      errorWidget: (_, __, ___) =>
                           const Icon(Icons.image_outlined, color: Colors.grey),
-                      loadingBuilder: (context, child, progress) {
-                        if (progress == null) return child;
+                      placeholder: (context, url) {
                         return const Center(
                           child: SizedBox(
                             width: 16,
@@ -3266,13 +3289,11 @@ class _EditorViewState extends State<EditorView> {
                                           },
                                         )
                                       else if (url.isNotEmpty)
-                                        Image.network(
-                                          url,
+                                        CachedNetworkImage(
+                                          imageUrl: url,
                                           fit: BoxFit.cover,
-                                          loadingBuilder:
-                                              (context, child, progress) {
-                                                if (progress == null)
-                                                  return child;
+                                          placeholder:
+                                              (context, url) {
                                                 return Container(
                                                   color: Colors.black12,
                                                   alignment: Alignment.center,
@@ -3282,7 +3303,7 @@ class _EditorViewState extends State<EditorView> {
                                                       ),
                                                 );
                                               },
-                                          errorBuilder: (_, error, stackTrace) {
+                                          errorWidget: (_, error, stackTrace) {
                                             return Container(
                                               color: Colors.black12,
                                               child: const Icon(
@@ -3495,14 +3516,13 @@ class _EditorViewState extends State<EditorView> {
                                     ),
                                   ),
                                   clipBehavior: Clip.antiAlias,
-                                  child: Image.network(
-                                    images[index],
-                                    cacheWidth: 800,
+                                  child: CachedNetworkImage(
+                                    imageUrl: images[index],
+                                    memCacheWidth: 800,
                                     fit: BoxFit.cover,
-                                    errorBuilder: (_, __, ___) =>
+                                    errorWidget: (_, __, ___) =>
                                         const SizedBox.shrink(),
-                                    loadingBuilder: (context, child, progress) {
-                                      if (progress == null) return child;
+                                    placeholder: (context, url) {
                                       return const Center(
                                         child: SizedBox(
                                           width: 18,
@@ -3613,11 +3633,11 @@ class _EditorViewState extends State<EditorView> {
                                 : const Color(0xFFEDEDED),
                           ),
                           if (asset.thumbnailUrl != null)
-                            Image.network(
-                              asset.thumbnailUrl!,
-                              cacheWidth: 600,
+                            CachedNetworkImage(
+                              imageUrl: asset.thumbnailUrl!,
+                              memCacheWidth: 600,
                               fit: BoxFit.cover,
-                              errorBuilder: (_, __, ___) =>
+                              errorWidget: (_, __, ___) =>
                                   const SizedBox.shrink(),
                             ),
                           if (asset.durationLabel.isNotEmpty)
@@ -4155,14 +4175,13 @@ class _EditorViewState extends State<EditorView> {
                     borderRadius: BorderRadius.circular(9),
                   ),
                   clipBehavior: Clip.antiAlias,
-                  child: Image.network(
-                    url,
-                    cacheWidth: 800,
+                  child: CachedNetworkImage(
+                    imageUrl: url,
+                    memCacheWidth: 800,
                     fit: BoxFit.cover,
                     width: double.infinity,
-                    errorBuilder: (_, __, ___) => const SizedBox.shrink(),
-                    loadingBuilder: (context, child, progress) {
-                      if (progress == null) return child;
+                    errorWidget: (_, __, ___) => const SizedBox.shrink(),
+                    placeholder: (context, url) {
                       return const Center(
                         child: SizedBox(
                           width: 20,
@@ -4348,11 +4367,11 @@ class _EditorViewState extends State<EditorView> {
                         fit: StackFit.expand,
                         children: [
                           if (asset.thumbnailUrl != null)
-                            Image.network(
-                              asset.thumbnailUrl!,
-                              cacheWidth: 800,
+                            CachedNetworkImage(
+                              imageUrl: asset.thumbnailUrl!,
+                              memCacheWidth: 800,
                               fit: BoxFit.cover,
-                              errorBuilder: (_, __, ___) =>
+                              errorWidget: (_, __, ___) =>
                                   const SizedBox.shrink(),
                             ),
                           Container(color: Colors.black26),
@@ -4673,7 +4692,7 @@ class _EditorViewState extends State<EditorView> {
             if (!mounted) return;
             final ImageProvider p =
                 (src.startsWith('http://') || src.startsWith('https://'))
-                ? NetworkImage(src)
+                ? CachedNetworkImageProvider(src)
                 : FileImage(
                     File(
                       src.startsWith('file://')
@@ -5729,19 +5748,15 @@ class _EditorViewState extends State<EditorView> {
               icon: Icons.play_arrow_rounded,
               backgroundColor: const Color(0xFFE0E0E0),
               iconColor: const Color(0xFF555555),
-              tooltip: _animatePanelItemId != null
-                  ? 'Replay animation'
-                  : 'Preview',
+              tooltip: 'Preview all animations',
               onPressed: () {
-                // ANIMATE panel open -> the app bar button replays the
-                // selected item's animation instead of the full preview.
+                // Play = replay EVERY animated item of the page, each with its
+                // own delay (also while the ANIMATE panel is open).
                 final animId = _animatePanelItemId;
+                if (animId == null) provider.clearSelection();
+                if (provider.previewAllAnimations()) return;
                 if (animId != null) {
-                  if (provider.itemAnimation(animId).isNone) {
-                    Fluttertoast.showToast(msg: 'Select an animation first');
-                    return;
-                  }
-                  provider.previewItemAnimation(animId);
+                  Fluttertoast.showToast(msg: 'Select an animation first');
                   return;
                 }
                 _showEditorPreview(context, provider, aspectRatio);
@@ -6187,11 +6202,16 @@ class _EditorViewState extends State<EditorView> {
   }
 
   Widget _watermarkOverlay() {
-    // Drawn in code (tiled, diagonal "make my brand" like the web editor), so
-    // it never depends on an asset that may be missing from pubspec.yaml.
+    // watermark.png over the whole page (needs to be listed in pubspec.yaml).
     // It sits inside the RepaintBoundary, so it is part of the exported image.
-    return const Positioned.fill(
-      child: IgnorePointer(child: CustomPaint(painter: _WatermarkPainter())),
+    return Positioned.fill(
+      child: IgnorePointer(
+        child: Image.asset(
+          'assets/images/watermark.png',
+          fit: BoxFit.cover,
+          errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+        ),
+      ),
     );
   }
 
@@ -6328,17 +6348,13 @@ class _EditorViewState extends State<EditorView> {
 
                   // Thumbnail image
                   if (thumbnailUrl != null)
-                    Image.network(
-                      thumbnailUrl,
+                    CachedNetworkImage(
+                      imageUrl: thumbnailUrl,
                       fit: BoxFit.cover,
-                      loadingBuilder: (context, child, loadingProgress) {
-                        if (loadingProgress == null) {
-                          return child;
-                        }
-
+                      placeholder: (context, url) {
                         return const Center(child: CircularProgressIndicator());
                       },
-                      errorBuilder: (_, error, stackTrace) {
+                      errorWidget: (_, error, stackTrace) {
                         return const Center(
                           child: Icon(
                             Icons.broken_image_outlined,
@@ -9456,14 +9472,13 @@ class _EditorViewState extends State<EditorView> {
       );
     }
 
-    return Image.network(
-      url,
-      cacheWidth: 800,
+    return CachedNetworkImage(
+      imageUrl: url,
+      memCacheWidth: 800,
       fit: BoxFit.contain,
-      errorBuilder: (_, __, ___) =>
+      errorWidget: (_, __, ___) =>
           const Icon(Icons.broken_image_outlined, color: Colors.grey),
-      loadingBuilder: (context, child, progress) {
-        if (progress == null) return child;
+      placeholder: (context, url) {
         return const Center(
           child: SizedBox(
             width: 18,
@@ -11696,10 +11711,10 @@ class _EditorViewState extends State<EditorView> {
                                           child:
                                               source.startsWith('http://') ||
                                                   source.startsWith('https://')
-                                              ? Image.network(
-                                                  source,
+                                              ? CachedNetworkImage(
+                                                  imageUrl: source,
                                                   fit: BoxFit.cover,
-                                                  errorBuilder: (_, __, ___) =>
+                                                  errorWidget: (_, __, ___) =>
                                                       Container(
                                                         color: Colors
                                                             .grey
@@ -15394,74 +15409,6 @@ class _FontPickerSheetState extends State<_FontPickerSheet> {
       ),
     );
   }
-}
-
-/// Tiled diagonal "make my brand" watermark (free templates).
-class _WatermarkPainter extends CustomPainter {
-  const _WatermarkPainter();
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    if (size.isEmpty) return;
-    final fs = math.max(8.0, size.width * 0.026); // munnadi 0.032
-    TextPainter tp(Color c, {Paint? stroke}) => TextPainter(
-      text: TextSpan(
-        text: 'make my ',
-        style: TextStyle(
-          fontSize: fs,
-          fontWeight: FontWeight.w700,
-          color: stroke == null ? c : null,
-          foreground: stroke,
-          letterSpacing: 0.4,
-          fontStyle: FontStyle.italic,
-        ),
-        children: [
-          TextSpan(
-            text: 'brand',
-            style: TextStyle(
-              fontSize: fs * 1.15,
-              fontWeight: FontWeight.w900,
-              color: stroke == null ? c : null,
-              foreground: stroke,
-            ),
-          ),
-        ],
-      ),
-      textDirection: TextDirection.ltr,
-    )..layout();
-
-    final outline = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth =
-          fs *
-          0.09 // munnadi 0.14
-      ..strokeJoin = StrokeJoin.round
-      ..color = const Color(0x33707070); // munnadi 0x66
-    final back = tp(Colors.transparent, stroke: outline);
-    final front = tp(const Color(0x66FFFFFF));
-
-    final stepX = size.width * 0.36;
-    final stepY = size.height * 0.105;
-    canvas.save();
-    canvas.clipRect(Offset.zero & size);
-    var row = 0;
-    for (double y = -stepY; y < size.height + stepY; y += stepY, row++) {
-      final shift = row.isOdd ? stepX / 2 : 0.0;
-      for (double x = -stepX + shift; x < size.width + stepX; x += stepX) {
-        canvas.save();
-        canvas.translate(x + back.width / 2, y + back.height / 2);
-        canvas.rotate(-0.5);
-        canvas.translate(-back.width / 2, -back.height / 2);
-        back.paint(canvas, Offset.zero);
-        front.paint(canvas, Offset.zero);
-        canvas.restore();
-      }
-    }
-    canvas.restore();
-  }
-
-  @override
-  bool shouldRepaint(covariant _WatermarkPainter old) => false;
 }
 
 class _FabricGradientPainter extends CustomPainter {

@@ -1,3 +1,4 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter_colorpicker/flutter_colorpicker.dart';
 import 'package:mmb_app/Repository/get_me_repository.dart';
 import 'package:mmb_app/ui/industry/widgets/editable.dart';
@@ -447,6 +448,23 @@ class EditorProvider extends ChangeNotifier with MyNotifier {
       if (preview) _animationPreviewTicks[id] = animationPreviewTick(id) + 1;
     }
     notifyListeners();
+  }
+
+  /// Replays EVERY animated item of the current page at once. Each item
+  /// starts after its own delay (the one set in its ANIMATE panel), so the
+  /// whole page plays like the final design. Returns false when no item has
+  /// an animation.
+  bool previewAllAnimations() {
+    var any = false;
+    for (final item in _items) {
+      final id = item.id;
+      if (id == null) continue;
+      if (itemAnimation(id).isNone) continue;
+      _animationPreviewTicks[id] = animationPreviewTick(id) + 1;
+      any = true;
+    }
+    if (any) notifyListeners();
+    return any;
   }
 
   void previewGroupAnimation() {
@@ -1902,7 +1920,7 @@ class EditorProvider extends ChangeNotifier with MyNotifier {
     try {
       final ImageProvider provider =
       (url.startsWith('http://') || url.startsWith('https://'))
-          ? NetworkImage(url)
+          ? CachedNetworkImageProvider(url)
           : FileImage(File(url.replaceFirst('file://', '')));
       final stream = provider.resolve(const ImageConfiguration());
       late ImageStreamListener listener;
@@ -5962,7 +5980,10 @@ class EditorProvider extends ChangeNotifier with MyNotifier {
     for (final category in _editorTemplateCategories) {
       final slug = category.slug?.trim() ?? '';
       final name = category.name?.trim() ?? '';
-      if (slug.isEmpty || name.isEmpty || !seen.add(slug)) continue;
+      if (slug.isEmpty || name.isEmpty || !seen.add(slug)) {
+        debugPrint('[EditorTemplates] chip skipped: "$name" slug="$slug"');
+        continue;
+      }
       chips.add(
         EditorTemplateChip(
           name: name,
@@ -6007,6 +6028,32 @@ class EditorProvider extends ChangeNotifier with MyNotifier {
     ];
   }
 
+  /// First error of the selected chip (or of its children), for the UI.
+  String? get editorSelectedCategoryError {
+    final chip = _selectedEditorChip;
+    if (chip == null) return null;
+    final own = editorTemplateError(chip.slug);
+    if (own != null) return own;
+    for (final s in chip.childSlugs) {
+      final e = editorTemplateError(s);
+      if (e != null) return e;
+    }
+    return null;
+  }
+
+  Future<void> retrySelectedEditorCategory() async {
+    final chip = _selectedEditorChip;
+    if (chip == null) return;
+    await fetchEditorTemplatesByCategory(chip.slug, force: true);
+    if (editorTemplatesForCategory(chip.slug).isEmpty &&
+        chip.childSlugs.isNotEmpty) {
+      await Future.wait(
+        chip.childSlugs
+            .map((s) => fetchEditorTemplatesByCategory(s, force: true)),
+      );
+    }
+  }
+
   bool get isEditorSelectedCategoryLoading {
     final chip = _selectedEditorChip;
     if (chip == null) return false;
@@ -6049,7 +6096,7 @@ class EditorProvider extends ChangeNotifier with MyNotifier {
               if (name.isNotEmpty) treeByName[name] = treeCategory;
             }
 
-            _editorTemplateCategories = homepageCategories.map((category) {
+            final enrichedHomepage = homepageCategories.map((category) {
               final slug = category.slug?.trim().toLowerCase() ?? '';
               final name = category.name?.trim().toLowerCase() ?? '';
 
@@ -6062,6 +6109,40 @@ class EditorProvider extends ChangeNotifier with MyNotifier {
               }
               return category;
             }).toList();
+
+            // The homepage list does not contain every category (Festival,
+            // Templates ... are missing), but the web shows them. Use the
+            // category TREE order as the base (like web) and keep the
+            // homepage version of a category when it exists; any
+            // homepage-only category goes at the end.
+            final homeBySlug = <String, TemplateCategories>{
+              for (final c in enrichedHomepage)
+                if ((c.slug?.trim().toLowerCase() ?? '').isNotEmpty)
+                  c.slug!.trim().toLowerCase(): c,
+            };
+            final merged = <TemplateCategories>[];
+            final used = <String>{};
+            for (final t in treeCategories) {
+              final s = t.slug?.trim().toLowerCase() ?? '';
+              if (s.isEmpty || !used.add(s)) continue;
+              final fromHome = homeBySlug[s];
+              if (fromHome != null) {
+                merged.add(fromHome);
+              } else if (t is TemplateCategories) {
+                merged.add(t);
+              }
+            }
+            for (final c in enrichedHomepage) {
+              final s = c.slug?.trim().toLowerCase() ?? '';
+              if (s.isNotEmpty && used.add(s)) merged.add(c);
+            }
+            _editorTemplateCategories = merged;
+            debugPrint(
+              '[EditorTemplates] homepage=${homepageCategories.map((c) => "${c.name}|${c.slug}").toList()}',
+            );
+            debugPrint(
+              '[EditorTemplates] tree=${treeCategories.map((c) => "${c.name}|${c.slug}").toList()}',
+            );
           } else {
             // Keep the homepage categories even if the tree request fails.
             _editorTemplateCategories = homepageCategories;
@@ -6132,19 +6213,29 @@ class EditorProvider extends ChangeNotifier with MyNotifier {
 
         if (response.success == true) {
           _editorTemplatesByCategory[categorySlug] = response.data;
+          debugPrint(
+            '[EditorTemplates] "$categorySlug" -> ${response.data.length} templates',
+          );
         } else {
-          _editorTemplatesByCategory[categorySlug] = [];
+          // Do NOT cache a failure as an empty list (it was never retried).
+          _editorTemplatesByCategory.remove(categorySlug);
           _editorTemplateErrorByCategory[categorySlug] =
           'Failed to load templates';
+          debugPrint('[EditorTemplates] "$categorySlug" success=false');
         }
       } else {
-        _editorTemplatesByCategory[categorySlug] = [];
+        _editorTemplatesByCategory.remove(categorySlug);
         _editorTemplateErrorByCategory[categorySlug] =
             result.error?.message ?? 'Network Error Occurred';
+        debugPrint(
+          '[EditorTemplates] "$categorySlug" failed: '
+              '${_editorTemplateErrorByCategory[categorySlug]}',
+        );
       }
-    } catch (e) {
-      _editorTemplatesByCategory[categorySlug] = [];
+    } catch (e, st) {
+      _editorTemplatesByCategory.remove(categorySlug);
       _editorTemplateErrorByCategory[categorySlug] = e.toString();
+      debugPrint('[EditorTemplates] "$categorySlug" exception: $e\n$st');
     } finally {
       _editorTemplateLoadingByCategory[categorySlug] = false;
       notifyListeners();

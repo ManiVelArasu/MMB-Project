@@ -288,10 +288,15 @@ class BusinessProfileView extends StatelessWidget {
                                         : const Color(0xFFFFECEE),
                                     shape: BoxShape.circle,
                                   ),
-                                  child: Icon(
-                                    Icons.add_rounded,
-                                    color: const Color(0xFFE53935),
-                                    size: 22.sp,
+                                  child: InkWell(
+                                    onTap: (){
+                                      Navigator.pushNamed(context, "/BusinessFramesScreen");
+                                    },
+                                    child: Icon(
+                                      Icons.add_rounded,
+                                      color: const Color(0xFFE53935),
+                                      size: 22.sp,
+                                    ),
                                   ),
                                 ),
                               ],
