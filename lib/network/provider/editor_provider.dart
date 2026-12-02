@@ -382,6 +382,7 @@ class EditorProvider extends ChangeNotifier with MyNotifier {
     _multiSelectMode = on;
     _multiSelectedIds.clear();
     _selectedGroupId = null;
+    _enteredGroupId = null;
     if (on) {
       selectedItemType = null;
       selectedItemId = null;
@@ -468,7 +469,31 @@ class EditorProvider extends ChangeNotifier with MyNotifier {
   // shallow copy taken for undo/redo stays valid.
   final Map<String, List<String>> _groups = {};
   String? _selectedGroupId;
+  // Group the user stepped INTO to edit one element (its text / image ...).
+  String? _enteredGroupId;
   int _groupSeq = 0;
+
+  String? get enteredGroupId {
+    final g = _enteredGroupId;
+    return (g != null && _groups.containsKey(g)) ? g : null;
+  }
+
+  /// Selects ONE element of a group (the group itself stays intact) so its
+  /// normal text / image tools open.
+  void selectItemInGroup(String id) {
+    final g = groupIdOf(id);
+    if (g == null) return;
+    final i = _items.indexWhere((e) => e.id == id);
+    if (i == -1) return;
+    _enteredGroupId = g;
+    setSelectedItem(_items[i].type, id);
+  }
+
+  /// Back from editing one element to the whole group.
+  void selectEnteredGroup() {
+    final g = enteredGroupId;
+    if (g != null) setSelectedGroup(g);
+  }
 
   String? get selectedGroupId {
     final g = _selectedGroupId;
@@ -498,6 +523,7 @@ class EditorProvider extends ChangeNotifier with MyNotifier {
     _cropEditId = null;
     _multiSelectMode = false;
     _multiSelectedIds.clear();
+    _enteredGroupId = null;
     _selectedGroupId = gid;
     selectedItemType = null;
     selectedItemId = null;
@@ -3155,10 +3181,11 @@ class EditorProvider extends ChangeNotifier with MyNotifier {
   void setSelectedItem(String? type, String? id) {
     // Grouped items are selected together (use "Ungroup elements" to edit one).
     final grp = groupIdOf(id);
-    if (grp != null) {
+    if (grp != null && grp != _enteredGroupId) {
       setSelectedGroup(grp);
       return;
     }
+    if (grp == null) _enteredGroupId = null;
     _selectedGroupId = null;
     // Selecting another layer ends EDIT MASK (keeps what the user did).
     if (_clipEditId != null && id != _clipEditId) _endClipEdit();
@@ -3192,6 +3219,7 @@ class EditorProvider extends ChangeNotifier with MyNotifier {
     _endClipEdit();
     _pendingReplaceImageId = null;
     _selectedGroupId = null;
+    _enteredGroupId = null;
     selectedItemType = null;
     selectedItemId = null;
     notifyListeners();
@@ -6578,7 +6606,7 @@ class EditorProvider extends ChangeNotifier with MyNotifier {
 
     // A grouped item never moves alone: dragging it drags the whole group.
     final dragGroup = groupIdOf(id);
-    if (dragGroup != null) {
+    if (dragGroup != null && dragGroup != _enteredGroupId) {
       if (position != null &&
           scale == null &&
           rotation == null &&
