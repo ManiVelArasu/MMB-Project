@@ -265,7 +265,9 @@ class _HomeCustomAppBarState extends State<HomeCustomAppBar> {
                       shape: BoxShape.circle,
                       color: Colors.white,
                       border: Border.all(
-                        color: isDark ? Colors.white24 : const Color(0xFFE0E0E0),
+                        color: isDark
+                            ? Colors.white24
+                            : const Color(0xFFE0E0E0),
                         width: 1.2,
                       ),
                     ),
@@ -273,18 +275,21 @@ class _HomeCustomAppBarState extends State<HomeCustomAppBar> {
                     child: ClipOval(
                       child: imageS3Key != null && imageS3Key.isNotEmpty
                           ? CachedNetworkImage(
-                        imageUrl: getS3ImageUrl(imageS3Key),
-                        cacheKey: imageS3Key,
-                        width: double.infinity,
-                        height: double.infinity,
-                        fit: BoxFit.cover,
-                        placeholder: (context, url) => _defaultLogo(),
-                        errorWidget: (context, url, error) {
-                          debugPrint("❌ Profile image load failed: $error");
-                          debugPrint("Image URL: $url");
-                          return _defaultLogo();
-                        },
-                      )
+                              imageUrl: getS3ImageUrl(imageS3Key),
+
+                              cacheKey: imageS3Key,
+                              width: double.infinity,
+                              height: double.infinity,
+                              fit: BoxFit.cover,
+                              placeholder: (context, url) => _defaultLogo(),
+                              errorWidget: (context, url, error) {
+                                debugPrint(
+                                  "❌ Profile image load failed: $error",
+                                );
+                                debugPrint("Image URL: $url");
+                                return _defaultLogo();
+                              },
+                            )
                           : _defaultLogo(),
                     ),
                   ),

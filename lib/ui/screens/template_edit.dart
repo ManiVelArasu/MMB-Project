@@ -4615,11 +4615,12 @@ class _EditorViewState extends State<EditorView> {
         if (uid.isNotEmpty) {
           final content = jsonEncode(editor.exportCurrentPageJson());
           if (_projectSignature(editor, content) != _lastSavedProjectContent) {
-            TemplateEditScreen.exitSave = ProjectRepository.instance.updateProject(
-              projectUid: uid,
-              name: project.projectName ?? 'Untitled design',
-              content: content,
-            );
+            TemplateEditScreen.exitSave = ProjectRepository.instance
+                .updateProject(
+                  projectUid: uid,
+                  name: project.projectName ?? 'Untitled design',
+                  content: content,
+                );
           }
         }
       } catch (e, st) {
