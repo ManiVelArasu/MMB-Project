@@ -1,10 +1,7 @@
 import 'package:flutter/foundation.dart' hide Uint8List;
 import '../../Api Model/project_list.dart';
 import '../../Repository/project.dart';
-import 'dart:io';
-import 'dart:typed_data';
 
-import 'package:path_provider/path_provider.dart';
 
 import '../../core/api/api_endpoints.dart';
 
@@ -69,12 +66,12 @@ class ProjectProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> fetchProject() async {
-    _isLoadingPlans = true;
+  Future<void> fetchProject({bool silent = false}) async {
+    if (!silent) {
+      _isLoadingPlans = true;
+      notifyListeners();
+    }
     _errorMessage = null;
-
-    notifyListeners();
-
     try {
       debugPrint('========================================');
       debugPrint('📂 GET PROJECT LIST');
@@ -108,7 +105,7 @@ class ProjectProvider extends ChangeNotifier {
       debugPrint('❌ PROJECT LIST EXCEPTION: $e');
       debugPrint(stackTrace.toString());
     } finally {
-      _isLoadingPlans = false;
+      if (!silent) _isLoadingPlans = false;
       notifyListeners();
     }
   }

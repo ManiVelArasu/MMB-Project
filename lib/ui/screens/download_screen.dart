@@ -82,7 +82,7 @@ class _MyUploadsView extends StatelessWidget {
                     // the screen stays and a normal loader shows on top.
                     return AppLoadingView(
                       isInitialLoading:
-                          projectProvider.isLoadingPlans &&
+                      projectProvider.isLoadingPlans &&
                           projectProvider.plansData == null,
                       isRefreshing: provider.isUploading,
                       isDark: isDark,
@@ -142,18 +142,18 @@ class _MyUploadsView extends StatelessWidget {
                                       GridView.builder(
                                         shrinkWrap: true,
                                         physics:
-                                            const NeverScrollableScrollPhysics(),
+                                        const NeverScrollableScrollPhysics(),
                                         itemCount: downloadedProjects.length,
                                         gridDelegate:
-                                            const SliverGridDelegateWithFixedCrossAxisCount(
-                                              crossAxisCount: 2,
-                                              crossAxisSpacing: 12,
-                                              mainAxisSpacing: 14,
-                                              childAspectRatio: 0.78,
-                                            ),
+                                        const SliverGridDelegateWithFixedCrossAxisCount(
+                                          crossAxisCount: 2,
+                                          crossAxisSpacing: 12,
+                                          mainAxisSpacing: 14,
+                                          childAspectRatio: 0.78,
+                                        ),
                                         itemBuilder: (context, index) {
                                           final project =
-                                              downloadedProjects[index];
+                                          downloadedProjects[index];
 
                                           return _buildDownloadedProjectCard(
                                             context,
@@ -220,7 +220,7 @@ class _MyUploadsView extends StatelessWidget {
 
             AppText(
               'Your downloaded designs will appear here. '
-              'Create your first design and download it when it’s ready.',
+                  'Create your first design and download it when it’s ready.',
               textAlign: TextAlign.center,
               style: TextStyle(fontSize: 13, color: p.subText),
             ),
@@ -292,10 +292,10 @@ class _MyUploadsView extends StatelessWidget {
 
   /// Downloads the project image from the CDN and saves it to the gallery.
   Future<void> _downloadProject(
-    BuildContext context,
-    ProjectListModel project,
-    String imageUrl,
-  ) async {
+      BuildContext context,
+      ProjectListModel project,
+      String imageUrl,
+      ) async {
     final messenger = ScaffoldMessenger.of(context);
 
     if (imageUrl.isEmpty) {
@@ -362,9 +362,9 @@ class _MyUploadsView extends StatelessWidget {
   }
 
   Future<void> _confirmDeleteProject(
-    BuildContext context,
-    ProjectListModel project,
-  ) async {
+      BuildContext context,
+      ProjectListModel project,
+      ) async {
     final projectProvider = context.read<ProjectProvider>();
     final messenger = ScaffoldMessenger.of(context);
 
@@ -397,7 +397,7 @@ class _MyUploadsView extends StatelessWidget {
               const SizedBox(height: 12),
               AppText(
                 '\u201C$projectName\u201D will be removed from your downloads. '
-                'Files you already downloaded stay on your device.',
+                    'Files you already downloaded stay on your device.',
                 style: TextStyle(
                   fontSize: 15,
                   height: 1.45,
@@ -480,7 +480,12 @@ class _MyUploadsView extends StatelessWidget {
 
   /// Edit -> opens the saved project in the editor. The editor loads the
   /// project and calls the UPDATE project API as soon as it opens.
-  void _openProjectInEditor(BuildContext context, ProjectListModel project) {
+  Future<void> _openProjectInEditor(
+      BuildContext context,
+      ProjectListModel project,
+      ) async {
+    final projectProvider = context
+        .read<ProjectProvider>(); // await-ku munnadi eduthukonga
     final uid = project.uid?.trim() ?? '';
     if (uid.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -500,25 +505,37 @@ class _MyUploadsView extends StatelessWidget {
       templateId = t is int ? t : int.tryParse('$t');
     } catch (_) {}
 
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => TemplateEditScreen(
-          projectUid: uid,
-          projectName: project.name,
-          projectContent: content,
-          projectTemplateId: templateId,
-        ),
+    TemplateEditScreen.exitSave = null;
+    final route = MaterialPageRoute<void>(
+      builder: (_) => TemplateEditScreen(
+        projectUid: uid,
+        projectName: project.name,
+        projectContent: content,
+        projectTemplateId: templateId,
       ),
     );
+
+    await Navigator.push(context, route); // wait until the user comes back
+    await route.completed; // editor is closed
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    try {
+      await TemplateEditScreen.exitSave; // let the last save finish
+    } catch (_) {}
+
+    // Background reload: no shimmer, the current list stays on screen.
+    try {
+      await projectProvider.fetchProject(silent: true);
+    } catch (e) {
+      debugPrint('Project refresh failed: $e');
+    }
   }
 
   Widget _buildDownloadedProjectCard(
-    BuildContext context,
-    ProjectListModel project,
-    AppPalette p,
-    UploadProvider provider,
-  ) {
+      BuildContext context,
+      ProjectListModel project,
+      AppPalette p,
+      UploadProvider provider,
+      ) {
     final key = project.thumbnailS3Key?.trim() ?? '';
 
     final imageUrl = key.isEmpty
@@ -547,35 +564,37 @@ class _MyUploadsView extends StatelessWidget {
                 Positioned.fill(
                   child: imageUrl.isEmpty
                       ? Container(
-                          color: p.placeholder,
-                          child: Icon(
-                            Icons.image_outlined,
-                            size: 40,
-                            color: p.mutedIcon,
-                          ),
-                        )
+                    color: p.placeholder,
+                    child: Icon(
+                      Icons.image_outlined,
+                      size: 40,
+                      color: p.mutedIcon,
+                    ),
+                  )
                       : CachedNetworkImage(
-                          imageUrl: imageUrl,
-                          width: double.infinity,
-                          height: double.infinity,
-                          fit: BoxFit.cover,
-                          placeholder: (context, url) => Container(
-                            color: p.placeholder,
-                            child: const Center(
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            ),
-                          ),
-                          errorWidget: (context, url, error) => Container(
-                            color: p.placeholder,
-                            child: Center(
-                              child: Icon(
-                                Icons.broken_image_outlined,
-                                size: 35,
-                                color: p.mutedIcon,
-                              ),
-                            ),
-                          ),
+                    imageUrl: imageUrl,
+                    cacheKey:
+                    '$imageUrl?v=${project.updatedAt?.millisecondsSinceEpoch ?? 0}',
+                    width: double.infinity,
+                    height: double.infinity,
+                    fit: BoxFit.cover,
+                    placeholder: (context, url) => Container(
+                      color: p.placeholder,
+                      child: const Center(
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      ),
+                    ),
+                    errorWidget: (context, url, error) => Container(
+                      color: p.placeholder,
+                      child: Center(
+                        child: Icon(
+                          Icons.broken_image_outlined,
+                          size: 35,
+                          color: p.mutedIcon,
                         ),
+                      ),
+                    ),
+                  ),
                 ),
 
                 // Three Dot Menu - Top Right
@@ -653,11 +672,11 @@ class _MyUploadsView extends StatelessWidget {
   }
 
   Widget _buildMasonryGrid(
-    BuildContext context,
-    List<UploadItem> items,
-    UploadProvider provider,
-    AppPalette p,
-  ) {
+      BuildContext context,
+      List<UploadItem> items,
+      UploadProvider provider,
+      AppPalette p,
+      ) {
     final leftItems = <UploadItem>[];
     final rightItems = <UploadItem>[];
 
@@ -698,11 +717,11 @@ class _MyUploadsView extends StatelessWidget {
   }
 
   Widget _buildUploadItem(
-    BuildContext context,
-    UploadItem item,
-    UploadProvider provider,
-    AppPalette p,
-  ) {
+      BuildContext context,
+      UploadItem item,
+      UploadProvider provider,
+      AppPalette p,
+      ) {
     return Container(
       width: double.infinity,
       margin: const EdgeInsets.only(bottom: 8),

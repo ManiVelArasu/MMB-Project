@@ -65,6 +65,10 @@ class TemplateEditScreen extends StatelessWidget {
   final String? projectContent;
   final int? projectTemplateId;
 
+  /// The last save started while the editor closes. The Download screen waits
+  /// for it before reloading the project list.
+  static Future<dynamic>? exitSave;
+
   const TemplateEditScreen({
     super.key,
     this.resizeSize,
@@ -3292,17 +3296,16 @@ class _EditorViewState extends State<EditorView> {
                                         CachedNetworkImage(
                                           imageUrl: url,
                                           fit: BoxFit.cover,
-                                          placeholder:
-                                              (context, url) {
-                                                return Container(
-                                                  color: Colors.black12,
-                                                  alignment: Alignment.center,
-                                                  child:
-                                                      const CircularProgressIndicator(
-                                                        strokeWidth: 2,
-                                                      ),
-                                                );
-                                              },
+                                          placeholder: (context, url) {
+                                            return Container(
+                                              color: Colors.black12,
+                                              alignment: Alignment.center,
+                                              child:
+                                                  const CircularProgressIndicator(
+                                                    strokeWidth: 2,
+                                                  ),
+                                            );
+                                          },
                                           errorWidget: (_, error, stackTrace) {
                                             return Container(
                                               color: Colors.black12,
@@ -4612,8 +4615,7 @@ class _EditorViewState extends State<EditorView> {
         if (uid.isNotEmpty) {
           final content = jsonEncode(editor.exportCurrentPageJson());
           if (_projectSignature(editor, content) != _lastSavedProjectContent) {
-            // ignore: discarded_futures
-            ProjectRepository.instance.updateProject(
+            TemplateEditScreen.exitSave = ProjectRepository.instance.updateProject(
               projectUid: uid,
               name: project.projectName ?? 'Untitled design',
               content: content,
