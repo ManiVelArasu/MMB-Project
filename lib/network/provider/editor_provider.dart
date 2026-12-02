@@ -1,5 +1,6 @@
 import 'package:flutter_colorpicker/flutter_colorpicker.dart';
 import 'package:mmb_app/Repository/get_me_repository.dart';
+import 'package:mmb_app/ui/industry/widgets/editable.dart';
 
 import '../../Api Model/template_edit_model.dart';
 import 'dart:io';
@@ -380,6 +381,7 @@ class EditorProvider extends ChangeNotifier with MyNotifier {
   void setMultiSelectMode(bool on) {
     _multiSelectMode = on;
     _multiSelectedIds.clear();
+    _selectedGroupId = null;
     if (on) {
       selectedItemType = null;
       selectedItemId = null;
@@ -449,6 +451,275 @@ class EditorProvider extends ChangeNotifier with MyNotifier {
   void previewGroupAnimation() {
     var any = false;
     for (final id in _multiSelectedIds) {
+      if (!_items.any((e) => e.id == id)) continue;
+      if (itemAnimation(id).isNone) continue;
+      _animationPreviewTicks[id] = animationPreviewTick(id) + 1;
+      any = true;
+    }
+    if (any) notifyListeners();
+  }
+
+  // ---- Real GROUP: "Group elements" / "Ungroup elements" ----
+  // Separate from the cascade "apply group animation" above (that one is
+  // untouched). Members stay normal items (export, layers, undo keep
+  // working); this side map only remembers which items belong together, and
+  // the canvas treats them as ONE selectable / movable / animatable object.
+  // Lists inside the map are never mutated in place (always replaced), so the
+  // shallow copy taken for undo/redo stays valid.
+  final Map<String, List<String>> _groups = {};
+  String? _selectedGroupId;
+  int _groupSeq = 0;
+
+  String? get selectedGroupId {
+    final g = _selectedGroupId;
+    return (g != null && _groups.containsKey(g)) ? g : null;
+  }
+
+  bool get hasGroupSelected => selectedGroupId != null;
+
+  String? groupIdOf(String? itemId) {
+    if (itemId == null) return null;
+    for (final e in _groups.entries) {
+      if (e.value.contains(itemId)) return e.key;
+    }
+    return null;
+  }
+
+  /// Members of [gid] that exist on the open page (layer order).
+  List<EditorItem> groupItems(String gid) {
+    final ids = _groups[gid];
+    if (ids == null) return const [];
+    return _items.where((e) => e.id != null && ids.contains(e.id)).toList();
+  }
+
+  void setSelectedGroup(String gid) {
+    if (!_groups.containsKey(gid)) return;
+    if (_clipEditId != null) _endClipEdit();
+    _cropEditId = null;
+    _multiSelectMode = false;
+    _multiSelectedIds.clear();
+    _selectedGroupId = gid;
+    selectedItemType = null;
+    selectedItemId = null;
+    notifyListeners();
+  }
+
+  /// Groups the multi-selected items ("Group elements"). Needs >= 2 items.
+  /// Items that already sit in a group pull their whole group in.
+  bool groupSelectedItems() {
+    final ids = <String>{};
+    final oldGroups = <String>{};
+    for (final id in _multiSelectedIds) {
+      if (!_items.any((e) => e.id == id)) continue;
+      final g = groupIdOf(id);
+      if (g != null) {
+        oldGroups.add(g);
+        ids.addAll(_groups[g] ?? const <String>[]);
+      } else {
+        ids.add(id);
+      }
+    }
+    final ordered = _items
+        .where((e) => e.id != null && ids.contains(e.id))
+        .map((e) => e.id!)
+        .toList();
+    if (ordered.length < 2) return false;
+    _saveState();
+    for (final g in oldGroups) {
+      _groups.remove(g);
+    }
+    final gid = 'group_${DateTime.now().microsecondsSinceEpoch}_${_groupSeq++}';
+    _groups[gid] = ordered;
+    _multiSelectMode = false;
+    _multiSelectedIds.clear();
+    _selectedGroupId = gid;
+    selectedItemType = null;
+    selectedItemId = null;
+    notifyListeners();
+    return true;
+  }
+
+  /// "Ungroup elements": members stay where they are and become normal items.
+  void ungroupSelected() {
+    final gid = selectedGroupId;
+    if (gid == null) return;
+    _saveState();
+    _groups.remove(gid);
+    _selectedGroupId = null;
+    notifyListeners();
+  }
+
+  void removeSelectedGroup() {
+    final gid = selectedGroupId;
+    if (gid == null) return;
+    final ids = List<String>.of(_groups[gid] ?? const <String>[]);
+    _saveState();
+    _items.removeWhere((e) => e.id != null && ids.contains(e.id));
+    _groups.remove(gid);
+    _selectedGroupId = null;
+    notifyListeners();
+  }
+
+  void _dropFromGroups(String id) {
+    final gid = groupIdOf(id);
+    if (gid == null) return;
+    final rest = (_groups[gid] ?? const <String>[])
+        .where((e) => e != id)
+        .toList();
+    if (rest.length < 2) {
+      _groups.remove(gid);
+    } else {
+      _groups[gid] = rest;
+    }
+  }
+
+  Size _groupBodySize(EditorItem it) => EditableItemWidget.isTextType(it.type)
+      ? EditableItemWidget.measureTextBox(it, this)
+      : Size(math.max(1.0, it.width), math.max(1.0, it.height));
+
+  /// Axis-aligned box (canvas units) around every member, rotation included.
+  Rect? groupBounds(String gid) {
+    final members = groupItems(gid);
+    if (members.isEmpty) return null;
+    double? l, t, r, b;
+    for (final it in members) {
+      final body = _groupBodySize(it);
+      final s = it.scale.isFinite ? it.scale : 1.0;
+      final hw = body.width * s / 2, hh = body.height * s / 2;
+      final c = it.position + Offset(hw, hh);
+      final a = it.rotation.isFinite ? it.rotation : 0.0;
+      final ca = math.cos(a), sa = math.sin(a);
+      for (final k in const [
+        Offset(-1, -1),
+        Offset(1, -1),
+        Offset(1, 1),
+        Offset(-1, 1),
+      ]) {
+        final x = k.dx * hw, y = k.dy * hh;
+        final px = c.dx + x * ca - y * sa;
+        final py = c.dy + x * sa + y * ca;
+        l = l == null ? px : math.min(l, px);
+        r = r == null ? px : math.max(r, px);
+        t = t == null ? py : math.min(t, py);
+        b = b == null ? py : math.max(b, py);
+      }
+    }
+    return Rect.fromLTRB(l!, t!, r!, b!);
+  }
+
+  /// Moves / scales / rotates every member together. Call it with the change
+  /// since the previous frame (scaleBy / rotateBy are factors / radians around
+  /// [pivot]), then [commitTransform] when the gesture ends (one undo step).
+  void transformGroup(
+      String gid, {
+        Offset pivot = Offset.zero,
+        Offset delta = Offset.zero,
+        double scaleBy = 1.0,
+        double rotateBy = 0.0,
+      }) {
+    final ids = _groups[gid];
+    if (ids == null) return;
+    if (delta == Offset.zero && scaleBy == 1.0 && rotateBy == 0.0) return;
+    _transformBaseline ??= _takeSnapshot();
+    _lastMovedId = null;
+    guideX = null;
+    guideY = null;
+    final ca = math.cos(rotateBy), sa = math.sin(rotateBy);
+    final pureMove = scaleBy == 1.0 && rotateBy == 0.0;
+    for (final id in ids) {
+      if (_lockedItems.contains(id)) continue;
+      final i = _items.indexWhere((e) => e.id == id);
+      if (i == -1) continue;
+      final it = _items[i];
+      final body = _groupBodySize(it);
+      final s = it.scale.isFinite ? it.scale : 1.0;
+      final c = it.position + Offset(body.width * s / 2, body.height * s / 2);
+      var v = c - pivot;
+      v = Offset(v.dx * ca - v.dy * sa, v.dx * sa + v.dy * ca) * scaleBy;
+      final nc = pivot + v + delta;
+      final ns = (s * scaleBy).clamp(0.02, 20.0).toDouble();
+      final newPos = nc - Offset(body.width * ns / 2, body.height * ns / 2);
+      _items[i] = it.copyWith(
+        position: newPos,
+        scale: ns,
+        rotation: (it.rotation.isFinite ? it.rotation : 0.0) + rotateBy,
+      );
+      // A mask window pinned on the canvas travels with its picture.
+      if (pureMove && _clipEditId != id) {
+        final win = _clipWindows[id];
+        if (win != null &&
+            win['released'] != true &&
+            win['absolutePositioned'] == true) {
+          _shiftClipWindow(id, newPos - it.position);
+        }
+      }
+    }
+    notifyListeners();
+  }
+
+  void setSelectedGroupOpacity(double op) {
+    final gid = selectedGroupId;
+    if (gid == null) return;
+    final ids = _groups[gid] ?? const <String>[];
+    _saveState();
+    final v = op.clamp(0.0, 1.0).toDouble();
+    for (final id in ids) {
+      final i = _items.indexWhere((e) => e.id == id);
+      if (i == -1) continue;
+      _items[i] = _items[i].copyWith(opacity: v);
+    }
+    notifyListeners();
+  }
+
+  /// ONE animation for the whole group: every member gets the same settings
+  /// and the same delay (no cascade), so the group plays as a single object.
+  /// Only the passed values change; the rest of each member's animation is
+  /// kept.
+  void setSelectedGroupAnimation({
+    ItemAnimationType? type,
+    ItemAnimationMode? mode,
+    ItemAnimDirection? direction,
+    ItemAnimAxis? axis,
+    double? delay,
+    bool preview = true,
+  }) {
+    final gid = selectedGroupId;
+    if (gid == null) return;
+    final ids = (_groups[gid] ?? const <String>[])
+        .where((id) => _items.any((e) => e.id == id))
+        .toList();
+    if (ids.isEmpty) return;
+    _saveState();
+    // Everyone follows the first member so the group stays consistent.
+    final base = itemAnimation(ids.first);
+    for (final id in ids) {
+      if (type == ItemAnimationType.none) {
+        _itemAnimations.remove(id);
+        continue;
+      }
+      final next = base.copyWith(
+        type: type ?? base.type,
+        mode: mode ??
+            ((type != null && base.isNone)
+                ? ItemAnimationMode.entrance
+                : base.mode),
+        direction: direction ?? base.direction,
+        axis: axis ?? base.axis,
+        delay: (delay ?? base.delay).clamp(0.0, 2.9).toDouble(),
+      );
+      _itemAnimations[id] = next;
+      if (preview && !next.isNone) {
+        _animationPreviewTicks[id] = animationPreviewTick(id) + 1;
+      }
+    }
+    notifyListeners();
+  }
+
+  void previewSelectedGroupAnimation() {
+    final gid = selectedGroupId;
+    if (gid == null) return;
+    var any = false;
+    for (final id in _groups[gid] ?? const <String>[]) {
       if (!_items.any((e) => e.id == id)) continue;
       if (itemAnimation(id).isNone) continue;
       _animationPreviewTicks[id] = animationPreviewTick(id) + 1;
@@ -763,6 +1034,7 @@ class EditorProvider extends ChangeNotifier with MyNotifier {
     }
     return Rect.fromCenter(center: slot.center, width: w, height: h);
   }
+
   Map<String, dynamic>? maskPlaceholder(String id) => _maskPlaceholders[id];
 
   /// Image that is currently in EDIT MASK mode (null = none).
@@ -885,7 +1157,10 @@ class EditorProvider extends ChangeNotifier with MyNotifier {
       }
     }
 
-    if (!r.left.isFinite || !r.top.isFinite || !r.width.isFinite || !r.height.isFinite) {
+    if (!r.left.isFinite ||
+        !r.top.isFinite ||
+        !r.width.isFinite ||
+        !r.height.isFinite) {
       return null;
     }
     // A picked mask / image-relative clip is flipped together with the media;
@@ -1189,11 +1464,7 @@ class EditorProvider extends ChangeNotifier with MyNotifier {
 
   /// EDIT MASK only: change the mask SHAPE. The window stays where it is on
   /// the canvas and the picture behind it is not touched.
-  void swapMaskInEdit(
-      String id, {
-        required String name,
-        required String url,
-      }) {
+  void swapMaskInEdit(String id, {required String name, required String url}) {
     if (_clipEditId != id) {
       setImageMask(id, name: name, url: url);
       return;
@@ -1233,8 +1504,7 @@ class EditorProvider extends ChangeNotifier with MyNotifier {
     var phW = 0.0, phH = 0.0, phAngle = 0.0;
 
     if (_imageMaskUrls[id] != null) {
-      var rect =
-          (_clipEditId == id ? _maskEditRect : null) ?? _maskRectOf(id);
+      var rect = (_clipEditId == id ? _maskEditRect : null) ?? _maskRectOf(id);
       // The selection box must hug the mask shape, not the whole slot.
       if (rect != null) rect = _fitMaskToAspect(rect, _imageMaskUrls[id]);
       if (rect != null && !rect.isEmpty) {
@@ -1930,6 +2200,7 @@ class EditorProvider extends ChangeNotifier with MyNotifier {
     keep(_outlineStyles);
     keep(_outlineJoins);
     keep(_itemAnimations);
+    keep(_groups);
     keep(_textEffects);
     keep(_textLetterSpacing);
     keep(_textLineSpacing);
@@ -2882,6 +3153,13 @@ class EditorProvider extends ChangeNotifier with MyNotifier {
   }
 
   void setSelectedItem(String? type, String? id) {
+    // Grouped items are selected together (use "Ungroup elements" to edit one).
+    final grp = groupIdOf(id);
+    if (grp != null) {
+      setSelectedGroup(grp);
+      return;
+    }
+    _selectedGroupId = null;
     // Selecting another layer ends EDIT MASK (keeps what the user did).
     if (_clipEditId != null && id != _clipEditId) _endClipEdit();
     if (_cropEditId != null && id != _cropEditId) _cropEditId = null;
@@ -2913,6 +3191,7 @@ class EditorProvider extends ChangeNotifier with MyNotifier {
   void clearSelection() {
     _endClipEdit();
     _pendingReplaceImageId = null;
+    _selectedGroupId = null;
     selectedItemType = null;
     selectedItemId = null;
     notifyListeners();
@@ -2976,6 +3255,8 @@ class EditorProvider extends ChangeNotifier with MyNotifier {
         _outlineStyles.clear();
         _outlineJoins.clear();
         _itemAnimations.clear();
+        _groups.clear();
+        _selectedGroupId = null;
         _animationPreviewTicks.clear();
         _lockedItems.clear();
         _textEffects.clear();
@@ -3043,7 +3324,10 @@ class EditorProvider extends ChangeNotifier with MyNotifier {
         if (isTextObject) {
           final fontSize = _toDouble(json['fontSize']) ?? 36.0;
           // Fabric can leave NUL chars ("Marks\u0000"); Flutter draws a box.
-          final text = (json['text']?.toString() ?? '').replaceAll('\u0000', '');
+          final text = (json['text']?.toString() ?? '').replaceAll(
+            '\u0000',
+            '',
+          );
 
           final item = EditorItem(
             id: id,
@@ -3170,7 +3454,9 @@ class EditorProvider extends ChangeNotifier with MyNotifier {
     if (raw.isEmpty) return 'Roboto';
     final first = raw.split(',').first.trim();
     final cleaned = first.replaceAll(RegExp(r'''^["']|["']$'''), '').trim();
-    return cleaned.isEmpty ? 'Roboto' : cleaned;
+    if (cleaned.isEmpty) return 'Roboto';
+    if (cleaned.toLowerCase() == 'garamond') return 'EB Garamond';
+    return cleaned;
   }
 
   /// Fabric.js lays every text line out at `fontSize * lineHeight * 1.13`
@@ -4306,6 +4592,7 @@ class EditorProvider extends ChangeNotifier with MyNotifier {
 
     _saveState();
     _items.removeAt(index);
+    _dropFromGroups(id);
 
     if (selectedItemId == id) {
       selectedItemId = null;
@@ -4355,6 +4642,7 @@ class EditorProvider extends ChangeNotifier with MyNotifier {
         'animation': itemAnimation(id).toJson(),
         'textEffect': textEffect(id).toJson(),
         'locked': isItemLocked(id),
+        if (groupIdOf(id) != null) 'groupId': groupIdOf(id),
         // Needed to re-open the project later (shapes / clip paths / flips).
         if (_templateRawObjects[id] != null) 'raw': _templateRawObjects[id],
         // Mask window pinned on the canvas (EDIT MASK / replaced image).
@@ -4499,6 +4787,8 @@ class EditorProvider extends ChangeNotifier with MyNotifier {
       _outlineStyles.clear();
       _outlineJoins.clear();
       _itemAnimations.clear();
+      _groups.clear();
+      _selectedGroupId = null;
       _animationPreviewTicks.clear();
       _lockedItems.clear();
       _textEffects.clear();
@@ -4592,6 +4882,13 @@ class EditorProvider extends ChangeNotifier with MyNotifier {
             if (!loadedAnim.isNone) _itemAnimations[id] = loadedAnim;
           }
           if (m['locked'] == true) _lockedItems.add(id);
+          final loadedGroupId = m['groupId']?.toString() ?? '';
+          if (loadedGroupId.isNotEmpty) {
+            _groups[loadedGroupId] = [
+              ...(_groups[loadedGroupId] ?? const <String>[]),
+              id,
+            ];
+          }
           if (m['textEffect'] != null) {
             final fx = TextEffect.fromJson(m['textEffect']);
             if (!fx.isNone) _textEffects[id] = fx;
@@ -4740,6 +5037,7 @@ class EditorProvider extends ChangeNotifier with MyNotifier {
       final savedPage = (_toDouble(root['currentPage']) ?? 0).round();
       final openPage = savedPage.clamp(0, loadedPages.length - 1).toInt();
 
+      _groups.removeWhere((k, v) => v.length < 2);
       isTemplateLoaded = true;
       _pages
         ..clear()
@@ -5425,9 +5723,25 @@ class EditorProvider extends ChangeNotifier with MyNotifier {
 
     return atOrigin && coversCanvas;
   }
-
   bool isCanvasBackgroundItem(EditorItem item) {
     return _isBackgroundLayer(item);
+  }
+
+  /// Fabric colour string -> Color (used by the gradient painter).
+  Color? parseColor(dynamic value) => _parseColor(value);
+
+  /// Full-page Rect with a gradient fill (web template background).
+  bool isPageGradientRect(EditorItem item) {
+    if (item.type != 'shape' || item.id == null) return false;
+    final raw = _templateRawObjects[item.id];
+    if (raw == null || raw['fill'] is! Map) return false;
+    if ((raw['type'] ?? '').toString().toLowerCase() != 'rect') return false;
+
+    return item.rotation.abs() < 0.01 &&
+        item.position.dx.abs() <= 12 &&
+        item.position.dy.abs() <= 12 &&
+        item.width * item.scale >= canvasWidth * 0.95 &&
+        item.height * item.scale >= canvasHeight * 0.95;
   }
 
   bool _isBackgroundLayer(EditorItem item) {
@@ -5469,10 +5783,11 @@ class EditorProvider extends ChangeNotifier with MyNotifier {
 
   void _removeBackgroundLayers() {
     final removedIds = _items
-        .where(_isBackgroundLayer)
+        .where((e) => _isBackgroundLayer(e) || isPageGradientRect(e))
         .map((e) => e.id)
         .whereType<String>()
         .toList();
+    _items.removeWhere((e) => removedIds.contains(e.id));
     _items.removeWhere(_isBackgroundLayer);
     // Forget stale template-background ids so they can never match again.
     _templateBackgroundIds.removeAll(removedIds);
@@ -6190,6 +6505,64 @@ class EditorProvider extends ChangeNotifier with MyNotifier {
 
   /// Updates position, scale and rotation in a single provider notification.
   /// Used by interactive canvas/background gestures.
+  // ---------------- Alignment guide lines ----------------
+  double? guideX;
+  double? guideY;
+
+  Rect _snapBox(EditorItem item, Offset pos) {
+    final size = EditableItemWidget.isTextType(item.type)
+        ? EditableItemWidget.measureTextBox(item, this)
+        : Size(item.width, item.height);
+    final w = size.width * item.scale;
+    final h = size.height * item.scale;
+    final c = math.cos(item.rotation).abs();
+    final s = math.sin(item.rotation).abs();
+    return Rect.fromCenter(
+      center: pos + Offset(w / 2, h / 2),
+      width: w * c + h * s,
+      height: w * s + h * c,
+    );
+  }
+
+  Offset _snapToGuides(EditorItem item, Offset pos) {
+    final box = _snapBox(item, pos);
+    final xs = <double>[0, canvasWidth / 2, canvasWidth];
+    final ys = <double>[0, canvasHeight / 2, canvasHeight];
+
+    for (final other in _items) {
+      if (other.id == item.id || _isBackgroundLayer(other)) continue;
+      final r = _snapBox(other, other.position);
+      if (r.width >= canvasWidth * 0.95 || r.height >= canvasHeight * 0.95) {
+        continue;
+      }
+      xs.addAll([r.left, r.center.dx, r.right]);
+      ys.addAll([r.top, r.center.dy, r.bottom]);
+    }
+
+    (double, double?) snap(List<double> mine, List<double> targets) {
+      var best = canvasWidth * 0.008; // snap distance
+      var shift = 0.0;
+      double? line;
+      for (final t in targets) {
+        for (final m in mine) {
+          if ((t - m).abs() < best) {
+            best = (t - m).abs();
+            shift = t - m;
+            line = t;
+          }
+        }
+      }
+      return (shift, line);
+    }
+
+    final (dx, lineX) = snap([box.left, box.center.dx, box.right], xs);
+    final (dy, lineY) = snap([box.top, box.center.dy, box.bottom], ys);
+    guideX = lineX;
+    guideY = lineY;
+    return pos + Offset(dx, dy);
+  }
+
+  /// Updates position, scale and rotation in a single notification.
   void updateItemTransform(
       String id, {
         Offset? position,
@@ -6203,39 +6576,37 @@ class EditorProvider extends ChangeNotifier with MyNotifier {
     final index = _items.indexWhere((item) => item.id == id);
     if (index == -1) return;
 
-    // DEBUG ONLY (remove after the blink is fixed): who is writing?
-    assert(() {
-      final from = StackTrace.current
-          .toString()
-          .split('\n')
-          .skip(1)
-          .take(3)
-          .map((l) => RegExp(r'#\d+\s+(\S+)').firstMatch(l)?.group(1) ?? l)
-          .join(' < ');
-      debugPrint(
-        'XFORM id=$id scale=$scale w=$width h=$height pos=$position '
-            'rot=$rotation from: $from',
-      );
-      return true;
-    }());
+    // A grouped item never moves alone: dragging it drags the whole group.
+    final dragGroup = groupIdOf(id);
+    if (dragGroup != null) {
+      if (position != null &&
+          scale == null &&
+          rotation == null &&
+          width == null &&
+          height == null) {
+        final d = position - _items[index].position;
+        transformGroup(dragGroup, delta: d);
+      }
+      return;
+    }
 
     // State BEFORE the first frame of this drag / pinch / rotate.
     _transformBaseline ??= _takeSnapshot();
-    // A pure move (no resize / rotate) may end on top of a mask layer.
-    _lastMovedId =
-    (position != null &&
-        scale == null &&
-        rotation == null &&
-        width == null &&
-        height == null)
-        ? id
-        : null;
+
+    // Move only (no resize / rotate).
+    final pureMove =
+        position != null &&
+            scale == null &&
+            rotation == null &&
+            width == null &&
+            height == null;
+    _lastMovedId = pureMove ? id : null;
+    guideX = null;
+    guideY = null;
 
     final current = _items[index];
 
     if (_isBackgroundLayer(current)) {
-      // The caller (canvas) keeps the position inside the page, so a zoomed
-      // background can be panned / resized like in Canva.
       _items[index] = current.copyWith(
         position: position ?? current.position,
         scale: scale ?? current.scale,
@@ -6243,7 +6614,6 @@ class EditorProvider extends ChangeNotifier with MyNotifier {
         width: width ?? current.width,
         height: height ?? current.height,
       );
-
       notifyListeners();
       return;
     }
@@ -6252,21 +6622,9 @@ class EditorProvider extends ChangeNotifier with MyNotifier {
         ? (rotation ?? current.rotation)
         : current.rotation;
 
-    // Rotation-only gestures must never trigger frame-fit scaling or
-    // position clamping. Those corrections made images shrink and jump
-    // toward a different canvas location while the rotation handle moved.
-    //
-    // A MASKED image rotates around the centre of its visible part, so the
-    // rotate handle also sends a position. That is still a rotation gesture:
-    // only width / height / scale mean the user is resizing. Previously the
-    // position made it fall through to the frame-fit scaling below and the
-    // image shrank while it was rotated.
+    // Rotation gesture: no frame-fit scaling or clamping.
     final rotationOnly =
-        rotation != null &&
-            scale == null &&
-            width == null &&
-            height == null;
-
+        rotation != null && scale == null && width == null && height == null;
     if (rotationOnly) {
       _items[index] = current.copyWith(
         rotation: nextRotation,
@@ -6291,25 +6649,19 @@ class EditorProvider extends ChangeNotifier with MyNotifier {
     );
 
     final requestedPosition = position ?? current.position;
-    final nextPosition = clampToFrame
+    var nextPosition = clampToFrame
         ? _clampPositionForFrame(transformed, requestedPosition)
         : requestedPosition;
+    if (pureMove) {
+      nextPosition = _snapToGuides(transformed, nextPosition);
+    }
 
     _items[index] = transformed.copyWith(position: nextPosition);
 
-    // NORMAL drag (not EDIT MASK): a canvas-pinned mask window must travel
-    // together with its image / video. Only inside EDIT MASK does the picture
-    // move behind a fixed window.
-    final pureMove = position != null &&
-        scale == null &&
-        rotation == null &&
-        width == null &&
-        height == null;
+    // Normal drag: a canvas-pinned mask window travels with its picture.
     if (pureMove && _clipEditId != id) {
       final delta = nextPosition - current.position;
       if (delta != Offset.zero) {
-        // Template clipPath that is absolutePositioned but not yet copied
-        // into _clipWindows: copy it first so it can be shifted.
         if (_clipWindows[id] == null) {
           final c = imageClipPath(id);
           if (c != null && c['absolutePositioned'] == true) {
@@ -6327,8 +6679,7 @@ class EditorProvider extends ChangeNotifier with MyNotifier {
       }
     }
 
-    // EDIT MASK on a picked mask: the mask stays fixed on the canvas while
-    // the picture moves / scales behind it.
+    // EDIT MASK: the mask stays fixed while the picture moves behind it.
     if (_clipEditId == id && _maskEditRect != null) {
       _applyMaskRect(id, _maskEditRect!);
     }
