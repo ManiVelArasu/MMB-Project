@@ -15,6 +15,7 @@ import 'package:flutter_svg/flutter_svg.dart' as svg;
 import 'package:flutter_svg/svg.dart';
 import 'package:fluttertoast/fluttertoast.dart';
 import 'package:gal/gal.dart';
+import 'package:lottie/lottie.dart';
 import 'package:mmb_app/global/native_picker.dart';
 import 'package:mmb_app/ui/screens/widget/canva_color_picker.dart';
 import 'package:mmb_app/ui/screens/widget/dwonload_widget.dart';
@@ -4712,15 +4713,14 @@ class _EditorViewState extends State<EditorView> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            SizedBox(
-              width: 56,
-              height: 56,
-              child: CircularProgressIndicator(
-                strokeWidth: 4,
-                value: total == 0 ? null : done / total,
-              ),
+            Lottie.asset(
+              'assets/lottie/rocket-fire.json',
+              width: 120,
+              height: 120,
+              fit: BoxFit.contain,
+              repeat: true,
             ),
-            const SizedBox(height: 18),
+            const SizedBox(height: 12),
             AppText(
               label,
               style: TextStyle(
@@ -6823,7 +6823,11 @@ class _EditorViewState extends State<EditorView> {
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              Icon(Icons.grid_view_rounded, size: 18, color: fg),
+                              Icon(
+                                Icons.grid_view_rounded,
+                                size: 18,
+                                color: fg,
+                              ),
                               const SizedBox(width: 8),
                               AppText(
                                 'Ungroup elements',
@@ -6890,7 +6894,9 @@ class _EditorViewState extends State<EditorView> {
                         (t) => chip(
                           t.label,
                           t.icon,
-                          hasType ? anim.type == t : t == ItemAnimationType.none,
+                          hasType
+                              ? anim.type == t
+                              : t == ItemAnimationType.none,
                           () => provider.setSelectedGroupAnimation(type: t),
                         ),
                       )
@@ -6955,7 +6961,8 @@ class _EditorViewState extends State<EditorView> {
                       delay: v,
                       preview: false,
                     ),
-                    onChangeEnd: (_) => provider.previewSelectedGroupAnimation(),
+                    onChangeEnd: (_) =>
+                        provider.previewSelectedGroupAnimation(),
                   ),
                 ],
               ],
@@ -15557,7 +15564,6 @@ class _GuidePainter extends CustomPainter {
   bool shouldRepaint(covariant _GuidePainter old) => true;
 }
 
-
 // ===================== REAL GROUP selection box =====================
 /// Box around a whole group: drag inside = move, corners = resize (uniform),
 /// top handle = rotate. Every member follows. Axis-aligned: after a rotation
@@ -15749,7 +15755,11 @@ class _GroupSelectionOverlayState extends State<_GroupSelectionOverlay> {
                 BoxShadow(blurRadius: 3, color: Color(0x44000000)),
               ],
             ),
-            child: const Icon(Icons.rotate_right_rounded, size: 16, color: blue),
+            child: const Icon(
+              Icons.rotate_right_rounded,
+              size: 16,
+              color: blue,
+            ),
           ),
           onStart: _rotateStart,
           onUpdate: _rotateUpdate,
