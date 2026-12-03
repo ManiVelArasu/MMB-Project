@@ -71,6 +71,8 @@ class EditableItemWidget extends StatelessWidget {
         );
         return _ItemViewState(
           currentItem: currentItem,
+          width: currentItem.width,
+          height: currentItem.height,
           isSelected: provider.selectedItemId == currentItem.id,
           flipX: provider.templateFlipX(currentItem.id ?? ''),
           flipY: provider.templateFlipY(currentItem.id ?? ''),
@@ -1560,6 +1562,10 @@ class _RenderMinTouchTarget extends RenderProxyBox {
 
 class _ItemViewState {
   final EditorItem currentItem;
+
+  // Compared explicitly: a height-only resize must rebuild the item.
+  final double width;
+  final double height;
   final bool isSelected;
   final bool flipX;
   final bool flipY;
@@ -1601,6 +1607,8 @@ class _ItemViewState {
 
   _ItemViewState({
     required this.currentItem,
+    required this.width,
+    required this.height,
     required this.isSelected,
     required this.flipX,
     required this.flipY,
@@ -1640,6 +1648,8 @@ class _ItemViewState {
           other is _ItemViewState &&
               runtimeType == other.runtimeType &&
               currentItem == other.currentItem &&
+              width == other.width &&
+              height == other.height &&
               isSelected == other.isSelected &&
               flipX == other.flipX &&
               flipY == other.flipY &&
@@ -1675,6 +1685,7 @@ class _ItemViewState {
   @override
   int get hashCode => Object.hash(
     currentItem,
+    Object.hash(width, height),
     isSelected,
     flipX,
     flipY,

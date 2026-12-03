@@ -34,6 +34,7 @@ import 'package:file_picker/file_picker.dart';
 import '../../Api Model/editor_model.dart';
 import '../../Repository/freePic.dart';
 import '../../Repository/project.dart';
+import '../../Repository/template_edit_repository.dart';
 import '../../component/custom_widget.dart';
 import '../../core/api/api_endpoints.dart';
 import '../../network/provider/editor_provider.dart';
@@ -670,6 +671,38 @@ class _EditorViewState extends State<EditorView> {
   String? _lastSavedProjectContent;
 
   /// Changes when the canvas JSON changes OR the user edits anything.
+  /// Template info + lock flag stored INSIDE the project content
+  /// (`metadata.premium`, `metadata.template.uid`). The editor's own JSON
+  /// export has no metadata, so every autosave used to wipe it and a saved
+  /// project could no longer tell whether its template was locked.
+  Map<String, dynamic>? _projectMeta;
+
+  Map<String, dynamic> _projectJson(EditorProvider editor) {
+    final json = editor.exportCurrentPageJson();
+    var meta = _projectMeta;
+    if (meta == null && !_isOpeningProject) {
+      final uid = widget.templateUid?.trim() ?? '';
+      final items = editor.templateDetail?.data.items;
+      if (uid.isNotEmpty && items != null && items.isNotEmpty) {
+        final dynamic item = items.first;
+        var premium = false;
+        var family = '';
+        try {
+          premium = (item.isLocked as bool?) ?? (item.isPremium == true);
+        } catch (_) {}
+        try {
+          family = (item.familyUid as String?)?.trim() ?? '';
+        } catch (_) {}
+        meta = _projectMeta = {
+          'premium': premium,
+          'template': {'uid': uid, 'familyUid': family},
+        };
+      }
+    }
+    if (meta != null && json['metadata'] is! Map) json['metadata'] = meta;
+    return json;
+  }
+
   String _projectSignature(EditorProvider provider, String content) =>
       '${provider.editRevision}|$content';
 
@@ -701,7 +734,7 @@ class _EditorViewState extends State<EditorView> {
     final editorProvider = context.read<EditorProvider>();
     final currentContent = _projectSignature(
       editorProvider,
-      jsonEncode(editorProvider.exportCurrentPageJson()),
+      jsonEncode(_projectJson(editorProvider)),
     );
     if (currentContent == _lastQueuedContent) return;
 
@@ -795,7 +828,7 @@ class _EditorViewState extends State<EditorView> {
         _projectSaveQueued = false;
 
         // Export the latest canvas content without truncating text.
-        final content = jsonEncode(editorProvider.exportCurrentPageJson());
+        final content = jsonEncode(_projectJson(editorProvider));
 
         final signature = _projectSignature(editorProvider, content);
 
@@ -933,7 +966,7 @@ class _EditorViewState extends State<EditorView> {
     final editorProvider = context.read<EditorProvider>();
     _editorRef = editorProvider;
     _projectRef = context.read<ProjectProvider>();
-    final initialContent = jsonEncode(editorProvider.exportCurrentPageJson());
+    final initialContent = jsonEncode(_projectJson(editorProvider));
     final initialSignature = _projectSignature(editorProvider, initialContent);
     _lastQueuedContent = initialSignature;
     _lastSavedProjectContent = initialSignature;
@@ -1052,7 +1085,7 @@ class _EditorViewState extends State<EditorView> {
           ? null
           : _buildWebProjectContent(data, uid);
       final templateContent =
-          webContent ?? jsonEncode(editorProvider.exportCurrentPageJson());
+          webContent ?? jsonEncode(_projectJson(editorProvider));
 
       final projectName = webContent != null
           ? _webProjectName(templateName, selectedSize)
@@ -1264,8 +1297,19 @@ class _EditorViewState extends State<EditorView> {
       templateId: widget.projectTemplateId,
     );
 
+    // Keep the project's metadata so autosave writes it back every time.
+    try {
+      final decoded = jsonDecode(content);
+      if (decoded is Map && decoded['metadata'] is Map) {
+        _projectMeta = Map<String, dynamic>.from(decoded['metadata'] as Map);
+      }
+    } catch (_) {}
+
     _enableProjectAutoSave();
     unawaited(_preloadCanvasAssets());
+    // Only the project API ran here, so ask the template API for the CURRENT
+    // lock state of the template this project was made from.
+    unawaited(_refreshProjectLock(content));
     setState(() => _projectOpened = true);
 
     editorProvider.fetchFreePikAssets('furniture');
@@ -2059,8 +2103,10 @@ class _EditorViewState extends State<EditorView> {
                         ? null
                         : () async {
                             Navigator.pop(modalContext);
-                            await provider.loadTemplateByUid(uid);
-                            if (mounted) setState(() {});
+                            final ok = await provider.loadTemplateByUid(uid);
+                            if (!mounted) return;
+                            if (ok) _onTemplatePicked(provider, uid);
+                            setState(() {});
                           },
                     child: Container(
                       decoration: BoxDecoration(
@@ -4628,7 +4674,7 @@ class _EditorViewState extends State<EditorView> {
       try {
         final uid = project.projectUid?.trim() ?? '';
         if (uid.isNotEmpty) {
-          final content = jsonEncode(editor.exportCurrentPageJson());
+          final content = jsonEncode(_projectJson(editor));
           if (_projectSignature(editor, content) != _lastSavedProjectContent) {
             TemplateEditScreen.exitSave = ProjectRepository.instance
                 .updateProject(
@@ -6148,17 +6194,113 @@ class _EditorViewState extends State<EditorView> {
 
   bool? _wmProjectCache;
 
+  /// Current `is_locked` of the project's source template (null = unknown
+  /// yet, then the `metadata.premium` saved in the project is used).
+  bool? _projectLockedFresh;
+
+  /// `is_locked` of the template picked from the Templates bottom sheet. It
+  /// wins over the lock of the project / template the editor was opened with.
+  bool? _pickedTemplateLocked;
+
+  /// A template picked from the bottom sheet replaced the canvas: update the
+  /// watermark flag and the metadata saved inside the project.
+  void _onTemplatePicked(EditorProvider provider, String uid) {
+    final items = provider.templateDetail?.data.items;
+    if (items == null || items.isEmpty) return;
+    final dynamic item = items.first;
+    bool truthy(dynamic v) =>
+        v == true || v == 1 || v?.toString().toLowerCase() == 'true';
+
+    var locked = false;
+    var premium = false;
+    var family = '';
+    try {
+      locked = truthy(item.isLocked);
+    } catch (_) {}
+    try {
+      premium = (item.isLocked as bool?) ?? (item.isPremium == true);
+    } catch (_) {}
+    try {
+      family = (item.familyUid as String?)?.trim() ?? '';
+    } catch (_) {}
+
+    _pickedTemplateLocked = locked;
+    _projectMeta = {
+      ...?_projectMeta,
+      'premium': premium,
+      'template': {'uid': uid, 'familyUid': family},
+    };
+    _wmLog('WATERMARK picked template $uid locked=$locked');
+    // Save again so reopening the project gets the new template's lock.
+    provider.markEdited();
+  }
+
+  /// Saved project (Download screen -> Edit): the project API does not say
+  /// whether the template is locked. The project content remembers the
+  /// template uid (`metadata.template.uid`, written when the project was
+  /// created), so call the template API with it and read `is_locked` NOW.
+  /// This also fixes the lock after the user buys a plan, because
+  /// `metadata.premium` is only a snapshot from creation time.
+  Future<void> _refreshProjectLock(String projectContent) async {
+    try {
+      final decoded = jsonDecode(projectContent);
+      if (decoded is! Map || decoded['metadata'] is! Map) {
+        _wmLog('WATERMARK[1] project content has NO metadata -> cannot check');
+        return;
+      }
+      final meta = decoded['metadata'] as Map;
+      final tpl = meta['template'];
+      final uid = (tpl is Map ? tpl['uid'] : null)?.toString().trim() ?? '';
+      _wmLog(
+        'WATERMARK[1] metadata.premium=${meta['premium']} '
+        'template.uid="$uid" projectTemplateId=${widget.projectTemplateId}',
+      );
+      if (uid.isEmpty) {
+        _wmLog('WATERMARK[2] no template uid in project -> cannot check');
+        return; // blank design or old project: keep fallback
+      }
+
+      final result = await TemplateRepository.instance.getTemplateByUid(
+        uid: uid,
+      );
+      final detail = result.data;
+      if (detail == null || detail.data.items.isEmpty) {
+        _wmLog('WATERMARK[3] template API returned no item for uid=$uid');
+        return;
+      }
+
+      final dynamic item = detail.data.items.first;
+      bool truthy(dynamic v) =>
+          v == true || v == 1 || v?.toString().toLowerCase() == 'true';
+      var locked = false;
+      try {
+        locked = truthy(item.isLocked);
+      } catch (_) {}
+      _wmLog('WATERMARK[3] template API is_locked raw=${item.isLocked}');
+
+      if (!mounted) return;
+      setState(() => _projectLockedFresh = locked);
+      _wmLog('WATERMARK project fresh lock=$locked (template $uid)');
+    } catch (e) {
+      _wmLog('WATERMARK project lock refresh failed: $e');
+    }
+  }
+
   /// Saved project made from a template: watermark while the template was
   /// not premium (`metadata.premium`, written when the project was created).
   /// Projects without that flag but with a template id count as free.
   /// Blank designs never get one.
   bool _projectShowsWatermark() {
+    // Fresh answer from the template API (see _refreshProjectLock).
+    final fresh = _projectLockedFresh;
+    if (fresh != null) return fresh;
     final cached = _wmProjectCache;
     if (cached != null) return cached;
     var show = false;
     try {
-      if ((widget.projectUid?.trim() ?? '').isNotEmpty &&
-          widget.projectTemplateId != null) {
+      // The Download screen does not pass projectTemplateId (null), so the
+      // saved metadata alone decides.
+      if ((widget.projectUid?.trim() ?? '').isNotEmpty) {
         final raw = widget.projectContent?.trim() ?? '';
         if (raw.isNotEmpty) {
           final decoded = jsonDecode(raw);
@@ -6174,7 +6316,7 @@ class _EditorViewState extends State<EditorView> {
       _wmLog('WATERMARK project check error: $e');
     }
     _wmLog(
-      'WATERMARK saved project templateId=${widget.projectTemplateId} -> show=$show',
+      'WATERMARK saved project (metadata.premium) templateId=${widget.projectTemplateId} -> show=$show',
     );
     return _wmProjectCache = show;
   }
@@ -6187,6 +6329,16 @@ class _EditorViewState extends State<EditorView> {
 
   bool _isFreeTemplate(EditorProvider provider) {
     try {
+      // Template picked inside this editor: its lock is the current one.
+      final picked = _pickedTemplateLocked;
+      if (picked != null) return picked;
+
+      // A blank design has no watermark, whatever the provider still holds.
+      if (!_isOpeningProject && _isBlankDesign) return false;
+
+      // Opened from a saved project: never trust a template detail that an
+      // earlier editor session may have left in the provider.
+      if (_isOpeningProject) return _projectShowsWatermark();
       final items = provider.templateDetail?.data.items;
       if (items == null || items.isEmpty) {
         // Saved project (Download screen -> Edit): no template detail is
@@ -12776,6 +12928,7 @@ class _EditorViewState extends State<EditorView> {
   }
 
   Future<void> _exportCurrentPageJson(BuildContext context) async {
+    if (await _blockIfLocked(context) || !context.mounted) return;
     final provider = context.read<EditorProvider>();
     try {
       final json = provider.exportCurrentPageJson();
@@ -12799,7 +12952,7 @@ class _EditorViewState extends State<EditorView> {
   }
 
   Future<void> _exportCurrentPageZip(BuildContext context) async {
-    if (_blockIfLocked(context)) return;
+    if (await _blockIfLocked(context) || !context.mounted) return;
     final provider = context.read<EditorProvider>();
     try {
       final pngFile = await _renderCurrentPagePng(provider);
@@ -12938,10 +13091,37 @@ class _EditorViewState extends State<EditorView> {
     }
   }
 
-  /// Returns true (and shows the unlock dialog) when the download must stop.
-  bool _blockIfLocked(BuildContext context) {
+  /// Fresh design: no template was used (new blank project, or such a project
+  /// reopened later) and none was picked from the Templates sheet.
+  bool get _isBlankDesign {
+    if (_pickedTemplateLocked != null) return false;
+    if ((widget.templateUid?.trim() ?? '').isNotEmpty) return false;
+    if (!_isOpeningProject) return true;
+    if (widget.projectTemplateId != null) return false;
+    final tpl = _projectMeta?['template'];
+    final uid = (tpl is Map ? tpl['uid'] : null)?.toString().trim() ?? '';
+    return uid.isEmpty && !_projectShowsWatermark();
+  }
+
+  /// Returns true (and shows the unlock dialog) when the download must stop:
+  /// a locked template, or a blank design without an active subscription.
+  Future<bool> _blockIfLocked(BuildContext context) async {
     final provider = context.read<EditorProvider>();
-    if (!_isDownloadLocked(provider)) return false;
+    if (!_isDownloadLocked(provider)) {
+      if (!_isBlankDesign) return false;
+
+      // Asked every time, so buying a plan unlocks without reopening.
+      var active = false;
+      try {
+        active = await PlanProvider().fetchMySubscription();
+      } catch (e) {
+        debugPrint('❌ SUBSCRIPTION CHECK FAILED: $e');
+      }
+      debugPrint('🔒 BLANK DESIGN DOWNLOAD: activePlan=$active');
+      if (!mounted || !context.mounted) return true;
+      if (active) return false;
+    }
+    if (!context.mounted) return true;
     _showUnlockDialog(context);
     return true;
   }
@@ -13131,6 +13311,7 @@ class _EditorViewState extends State<EditorView> {
 
     showModalBottomSheet(
       context: context,
+      isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (modalContext) {
         void run(VoidCallback fn) {
@@ -13145,130 +13326,134 @@ class _EditorViewState extends State<EditorView> {
           ),
           child: SafeArea(
             top: false,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const SizedBox(height: 10),
-                Container(
-                  width: 42,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: fg.withValues(alpha: 0.25),
-                    borderRadius: BorderRadius.circular(10),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const SizedBox(height: 10),
+                  Container(
+                    width: 42,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: fg.withValues(alpha: 0.25),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
                   ),
-                ),
-                const SizedBox(height: 6),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 6, 12, 2),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: AppText(
-                          'Export',
-                          style: TextStyle(
-                            fontSize: AppFontSize.fontSize18,
-                            fontWeight: FontWeight.w600,
-                            color: fg,
-                          ),
-                        ),
-                      ),
-                      _sheetCloseButton(
-                        modalContext,
-                        isDark: bg.computeLuminance() < 0.5,
-                      ),
-                    ],
-                  ),
-                ),
-                row(
-                  Icons.north_east_rounded,
-                  'PNG 1x',
-                  () => run(() => _downloadProjectExport(context, scale: 1.0)),
-                ),
-                row(
-                  Icons.north_east_rounded,
-                  'PNG 2x',
-                  () => run(() => _downloadProjectExport(context, scale: 2.0)),
-                ),
-                if (_hasAnimatedContent(provider)) ...[
-                  divider(),
-                  StatefulBuilder(
-                    builder: (_, setSheetState) => Column(
+                  const SizedBox(height: 6),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 6, 12, 2),
+                    child: Row(
                       children: [
-                        if (!_hasVideoContent(provider))
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
-                          child: Row(
-                            children: [
-                              AppText(
-                                'Duration',
-                                style: TextStyle(
-                                  color: fg,
-                                  fontSize: AppFontSize.fontSize14,
-                                ),
-                              ),
-                              Expanded(
-                                child: Slider(
-                                  value: _exportSeconds.toDouble(),
-                                  min: _kMinExportSeconds.toDouble(),
-                                  max: _kMaxExportSeconds.toDouble(),
-                                  divisions:
-                                      _kMaxExportSeconds - _kMinExportSeconds,
-                                  label: '${_exportSeconds}s',
-                                  activeColor: const Color(0xFFED1C24),
-                                  onChanged: (v) => setSheetState(
-                                    () => _exportSeconds = v.round(),
-                                  ),
-                                ),
-                              ),
-                              AppText(
-                                '${_exportSeconds}s',
-                                style: TextStyle(
-                                  color: fg,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ],
+                        Expanded(
+                          child: AppText(
+                            'Export',
+                            style: TextStyle(
+                              fontSize: AppFontSize.fontSize18,
+                              fontWeight: FontWeight.w600,
+                              color: fg,
+                            ),
                           ),
                         ),
-                        row(
-                          Icons.movie_creation_outlined,
-                          'MP4 · ${(_exportLengthMs(provider) / 1000).round()}s',
-                          () => run(
-                            () => _exportAnimated(context, gif: false),
-                          ),
-                        ),
-                        row(
-                          Icons.gif_box_outlined,
-                          'GIF · ${(_exportLengthMs(provider) / 1000).round()}s',
-                          () => run(
-                            () => _exportAnimated(context, gif: true),
-                          ),
+                        _sheetCloseButton(
+                          modalContext,
+                          isDark: bg.computeLuminance() < 0.5,
                         ),
                       ],
                     ),
                   ),
+                  row(
+                    Icons.north_east_rounded,
+                    'PNG 1x',
+                        () => run(() => _downloadProjectExport(context, scale: 1.0)),
+                  ),
+                  row(
+                    Icons.north_east_rounded,
+                    'PNG 2x',
+                        () => run(() => _downloadProjectExport(context, scale: 2.0)),
+                  ),
+                  if (_hasAnimatedContent(provider)) ...[
+                    divider(),
+                    StatefulBuilder(
+                      builder: (_, setSheetState) => Column(
+                        children: [
+                          if (!_hasVideoContent(provider))
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
+                              child: Row(
+                                children: [
+                                  AppText(
+                                    'Duration',
+                                    style: TextStyle(
+                                      color: fg,
+                                      fontSize: AppFontSize.fontSize14,
+                                    ),
+                                  ),
+                                  Expanded(
+                                    child: Slider(
+                                      value: _exportSeconds.toDouble(),
+                                      min: _kMinExportSeconds.toDouble(),
+                                      max: _kMaxExportSeconds.toDouble(),
+                                      divisions:
+                                      _kMaxExportSeconds - _kMinExportSeconds,
+                                      label: '${_exportSeconds}s',
+                                      activeColor: const Color(0xFFED1C24),
+                                      onChanged: (v) => setSheetState(
+                                            () => _exportSeconds = v.round(),
+                                      ),
+                                    ),
+                                  ),
+                                  AppText(
+                                    '${_exportSeconds}s',
+                                    style: TextStyle(
+                                      color: fg,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          row(
+                            Icons.movie_creation_outlined,
+                            'MP4 · ${(_exportLengthMs(provider) / 1000).round()}s',
+                                () => run(
+                                  () => _exportAnimated(context, gif: false),
+                            ),
+                          ),
+                          row(
+                            Icons.gif_box_outlined,
+                            'GIF · ${(_exportLengthMs(provider) / 1000).round()}s',
+                                () => run(
+                                  () => _exportAnimated(context, gif: true),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                  divider(),
+                  row(
+                    Icons.data_object_rounded,
+                    'JSON · page data',
+                        () => run(() => _exportCurrentPageJson(context)),
+                  ),
+                  row(
+                    Icons.folder_zip_rounded,
+                    provider.selectedMusicPath != null
+                        ? 'ZIP · JSON + PNG + Music'
+                        : 'ZIP · JSON + PNG',
+                        () => run(() => _exportCurrentPageZip(context)),
+                  ),
+                  const SizedBox(height: 8),
                 ],
-                divider(),
-                row(
-                  Icons.data_object_rounded,
-                  'JSON · page data',
-                  () => run(() => _exportCurrentPageJson(context)),
-                ),
-                row(
-                  Icons.folder_zip_rounded,
-                  provider.selectedMusicPath != null
-                      ? 'ZIP · JSON + PNG + Music'
-                      : 'ZIP · JSON + PNG',
-                  () => run(() => _exportCurrentPageZip(context)),
-                ),
-                const SizedBox(height: 8),
-              ],
+              ),
             ),
           ),
         );
       },
     );
   }
+
+
 
   /// Pixel ratio that gives the real design size (e.g. 1080 px wide) times
   /// [scale], independent of how big the canvas is on this phone.
@@ -13288,7 +13473,7 @@ class _EditorViewState extends State<EditorView> {
     BuildContext context, {
     required bool gif,
   }) async {
-    if (_blockIfLocked(context)) return;
+    if (await _blockIfLocked(context) || !context.mounted) return;
     final provider = context.read<EditorProvider>();
     if (!_hasAnimatedContent(provider)) {
       Fluttertoast.showToast(msg: 'Add an animation or video first');
@@ -13513,7 +13698,7 @@ class _EditorViewState extends State<EditorView> {
     BuildContext context, {
     double scale = 1.0,
   }) async {
-    if (_blockIfLocked(context)) return;
+    if (await _blockIfLocked(context) || !context.mounted) return;
 
     final projectProvider = context.read<ProjectProvider>();
 
@@ -14721,37 +14906,37 @@ class _TransformSelectionOverlayState
       top: _pad + hit.top,
       width: hit.width,
       height: hit.height,
-      child: GestureDetector(
+      // Eager recognizer: the drag is accepted after a few px, so no other
+      // recognizer (vertical / pinch) can take the top / bottom handles first.
+      child: RawGestureDetector(
         behavior: HitTestBehavior.opaque,
-        // Only the handle that STARTED the drag may resize. Without this
-        // lock several handles / overlays answered the same finger, each
-        // with its own start snapshot, so the scale jumped between
-        // different values on every move (the blink).
-        onPanStart: (d) {
-          assert(() {
-            debugPrint(
-              'RESIZE start handle=$alignment '
-              '${_resizeOwner != null ? "REJECTED (lock held)" : "ok"}',
-            );
-            return true;
-          }());
-          if (_resizeOwner != null) return;
-          _resizeOwner = this;
-          _resizeHandle = alignment;
-          _onResizeStart(d);
+        gestures: <Type, GestureRecognizerFactory>{
+          EagerPanRecognizer:
+              GestureRecognizerFactoryWithHandlers<EagerPanRecognizer>(
+                () => EagerPanRecognizer(slop: 2),
+                (r) {
+                  r
+                    // Only the handle that STARTED the drag may resize.
+                    ..onStart = (down) {
+                      if (_resizeOwner != null) return;
+                      _resizeOwner = this;
+                      _resizeHandle = alignment;
+                      _onResizeStart(DragStartDetails(globalPosition: down));
+                    }
+                    ..onUpdate = (position) {
+                      if (!identical(_resizeOwner, this) ||
+                          _resizeHandle != alignment) {
+                        return;
+                      }
+                      _onResizeUpdate(
+                        alignment,
+                        DragUpdateDetails(globalPosition: position),
+                      );
+                    }
+                    ..onEnd = () => _endResize(alignment);
+                },
+              ),
         },
-        onPanUpdate: (d) {
-          if (!identical(_resizeOwner, this) || _resizeHandle != alignment) {
-            assert(() {
-              debugPrint('RESIZE update ignored handle=$alignment');
-              return true;
-            }());
-            return;
-          }
-          _onResizeUpdate(alignment, d);
-        },
-        onPanEnd: (_) => _endResize(alignment),
-        onPanCancel: () => _endResize(alignment),
 
         child:
             (kIsWeb ||
