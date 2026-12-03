@@ -2,8 +2,46 @@ import 'package:flutter/foundation.dart' hide Uint8List;
 import '../../Api Model/project_list.dart';
 import '../../Repository/project.dart';
 
-
 import '../../core/api/api_endpoints.dart';
+
+/// One file of the GET uploads response.
+class UploadFile {
+  final String id;
+  final String url;
+  final bool isVideo;
+
+  const UploadFile({
+    required this.id,
+    required this.url,
+    required this.isVideo,
+  });
+
+  factory UploadFile.fromJson(Map json) {
+    String first(List<String> keys) {
+      for (final key in keys) {
+        final value = json[key]?.toString().trim() ?? '';
+        if (value.isNotEmpty && value != 'null') return value;
+      }
+      return '';
+    }
+
+    var url = first(['url', 'file_url', 's3_key', 'file_key', 'key', 'path']);
+    if (url.isNotEmpty && !url.startsWith('http')) {
+      url =
+          '${ApiEndpoints.cdnImageUrl}/${url.replaceFirst(RegExp(r'^/'), '')}';
+    }
+    final type = first(['mime_type', 'file_type', 'type']).toLowerCase();
+    final path = url.split('?').first.toLowerCase();
+
+    return UploadFile(
+      id: first(['uid', 'id']),
+      url: url,
+      isVideo:
+          type.startsWith('video') ||
+          RegExp(r'\.(mp4|mov|webm)$').hasMatch(path),
+    );
+  }
+}
 
 class ProjectProvider extends ChangeNotifier {
   final ProjectRepository repository = ProjectRepository.instance;
@@ -54,7 +92,11 @@ class ProjectProvider extends ChangeNotifier {
   String? get thumbnailS3Key => _thumbnailS3Key;
 
   /// Opens an already-saved project (Download screen -> Edit).
-  void setExistingProject({required String uid, String? name, int? templateId}) {
+  void setExistingProject({
+    required String uid,
+    String? name,
+    int? templateId,
+  }) {
     _projectUid = uid;
     if (name != null && name.trim().isNotEmpty) _projectName = name.trim();
     if (templateId != null) _templateId = templateId;
@@ -64,6 +106,77 @@ class ProjectProvider extends ChangeNotifier {
   void setTemplateId(int? value) {
     _templateId = value;
     notifyListeners();
+  }
+
+  // ================= MY UPLOADS =================
+
+  List<UploadFile> _myUploads = [];
+  List<UploadFile> get myUploads => _myUploads;
+
+  bool _isLoadingUploads = false;
+  bool get isLoadingUploads => _isLoadingUploads;
+
+  String? _uploadsError;
+  String? get uploadsError => _uploadsError;
+
+  Future<void> fetchUploads({bool silent = false}) async {
+    if (!silent) {
+      _isLoadingUploads = true;
+      notifyListeners();
+    }
+    _uploadsError = null;
+
+    try {
+      final result = await repository.uploadList();
+
+      if (result.isFailure) {
+        _uploadsError = result.error?.message ?? 'Unable to load uploads';
+        return;
+      }
+
+      // The list can be: [..], {data: [..]} or {data: {uploads: [..]}}.
+      dynamic node = result.data;
+      if (node is Map) node = node['data'] ?? node;
+      if (node is Map) {
+        node = node['uploads'] ?? node['items'] ?? node['rows'] ?? node['data'];
+      }
+      if (node is! List) {
+        _uploadsError = 'Invalid uploads response';
+        return;
+      }
+
+      _myUploads = node
+          .whereType<Map>()
+          .map(UploadFile.fromJson)
+          .where((file) => file.url.isNotEmpty)
+          .toList();
+      debugPrint('✅ UPLOADS: ${_myUploads.length} of ${node.length}');
+    } catch (e, stackTrace) {
+      _uploadsError = e.toString();
+      debugPrint('❌ GET UPLOADS EXCEPTION: $e');
+      debugPrint(stackTrace.toString());
+    } finally {
+      _isLoadingUploads = false;
+      notifyListeners();
+    }
+  }
+
+  Future<bool> deleteUploadFile(String id) async {
+    if (id.isEmpty) return false;
+
+    try {
+      final result = await repository.deleteUpload(uploadId: id);
+      if (result.isFailure) {
+        debugPrint('❌ DELETE UPLOAD FAILED: ${result.error?.message}');
+        return false;
+      }
+      _myUploads.removeWhere((file) => file.id == id);
+      notifyListeners();
+      return true;
+    } catch (e) {
+      debugPrint('❌ DELETE UPLOAD EXCEPTION: $e');
+      return false;
+    }
   }
 
   Future<void> fetchProject({bool silent = false}) async {
@@ -89,8 +202,8 @@ class ProjectProvider extends ChangeNotifier {
         for (final project in _plansData!.data) {
           debugPrint(
             'Project: uid=${project.uid}, '
-                'name=${project.name}, '
-                'thumbnail=${project.thumbnailS3Key}',
+            'name=${project.name}, '
+            'thumbnail=${project.thumbnailS3Key}',
           );
         }
       } else {

@@ -1,6 +1,11 @@
 import 'dart:io';
+import 'dart:ui' as ui;
+
 import 'package:flutter/foundation.dart';
+import 'package:mmb_app/Repository/image_upload_repository.dart';
 import 'package:mmb_app/global/native_picker.dart';
+
+
 
 class UploadItem {
   final String id;
@@ -15,6 +20,10 @@ class UploadItem {
 }
 
 class UploadProvider extends ChangeNotifier {
+  // TODO: backend expect panra slot value inga podunga
+// my_upload_provider.dart
+  static const String _imageSlot = 'media_library'; // 'user_upload' -> 'media_library'
+
   final ImagePicker _picker = ImagePicker();
   final List<UploadItem> _uploads = [];
 
@@ -30,6 +39,8 @@ class UploadProvider extends ChangeNotifier {
     _selectedTab = tab;
     notifyListeners();
   }
+
+  // ================= OLD CODE (touch panala) =================
 
   Future<void> pickImage() async {
     final file = await _picker.pickImage(
@@ -56,7 +67,6 @@ class UploadProvider extends ChangeNotifier {
     notifyListeners();
 
     try {
-      // Replace this delay with your actual upload repository/API.
       await Future.delayed(const Duration(seconds: 1));
 
       _uploads.insert(
@@ -76,5 +86,61 @@ class UploadProvider extends ChangeNotifier {
   void deleteUpload(String id) {
     _uploads.removeWhere((e) => e.id == id);
     notifyListeners();
+  }
+
+  // ================= NEW: REAL API UPLOAD =================
+
+  String? _errorMessage;
+  String? get errorMessage => _errorMessage;
+  void clearError() => _errorMessage = null;
+
+  /// My Uploads screen "ADD NEW" ithai call pannum.
+  Future<void> pickAndUploadImage() async {
+    if (_isUploading) return;
+
+    final picked = await _picker.pickImage(
+      source: ImageSource.gallery,
+      imageQuality: 85,
+    );
+    if (picked == null) return;
+
+    await uploadImageToServer(File(picked.path));
+  }
+
+  /// presign -> S3 upload -> confirm
+  Future<void> uploadImageToServer(File file) async {
+    _isUploading = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    try {
+      final bytes = await file.readAsBytes();
+      final codec = await ui.instantiateImageCodec(bytes);
+      final frame = await codec.getNextFrame();
+      final width = frame.image.width;
+      final height = frame.image.height;
+      frame.image.dispose();
+
+      final filename = file.path.split(Platform.pathSeparator).last;
+
+      final result =
+      await MediaUploadRepository.instance.uploadImageAndConfirm(
+        imageFile: file,
+        filename: filename,
+        width: width,
+        height: height,
+        slot: _imageSlot,
+      );
+
+      result.when(
+        success: (_) {},
+        failure: (error) => _errorMessage = error.message,
+      );
+    } catch (e) {
+      _errorMessage = e.toString();
+    } finally {
+      _isUploading = false;
+      notifyListeners();
+    }
   }
 }

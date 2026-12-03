@@ -130,7 +130,9 @@ class ProjectRepository {
   }
 
   /// GET /project/{uid} - one saved project (name, content, template_id...).
-  Future<ApiResult<dynamic>> getProjectById({required String projectUid}) async {
+  Future<ApiResult<dynamic>> getProjectById({
+    required String projectUid,
+  }) async {
     final uid = projectUid.trim();
 
     if (uid.isEmpty) {
@@ -181,6 +183,34 @@ class ProjectRepository {
         }
 
         throw Exception('Invalid uploads response: ${json.runtimeType}');
+      },
+    );
+  }
+
+  Future<ApiResult<dynamic>> deleteUpload({required String uploadId}) async {
+    final id = uploadId.trim();
+
+    if (id.isEmpty) {
+      throw ArgumentError('Upload id cannot be empty');
+    }
+
+    return ApiRepository.instance.request<dynamic>(
+      config: ApiRequestConfig(
+        endpoint: '${ApiEndpoints.upload}/$id',
+        method: ApiMethod.delete,
+      ),
+      fromJson: (json) => json,
+    );
+  }
+  Future<ApiResult<dynamic>> uploadList() async {
+    return ApiRepository.instance.request<dynamic>(
+      config: ApiRequestConfig(
+        endpoint: ApiEndpoints.upload,
+        method: ApiMethod.get,
+      ),
+      fromJson: (json) {
+        debugPrint('MY UPLOADS RESPONSE: $json');
+        return json;
       },
     );
   }

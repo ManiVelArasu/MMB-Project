@@ -3412,8 +3412,15 @@ class EditorProvider extends ChangeNotifier with MyNotifier {
           _textUnderline[id] = json['underline'] == true;
           _textStrike[id] = json['linethrough'] == true;
         } else if (type == 'image') {
+          // The web editor saves a VIDEO as a Fabric `Image` (its poster)
+          // with `data.kind == 'video'` and the clip in `data.videoUrl`.
+          final data = json['data'] is Map ? json['data'] as Map : const {};
+          final rawVideo = data['videoUrl']?.toString().trim() ?? '';
+          final isVideo =
+              data['kind']?.toString().toLowerCase() == 'video' &&
+                  rawVideo.isNotEmpty;
           final imageUrl = _resolveTemplateSrc(
-            json['src']?.toString() ?? '',
+            isVideo ? rawVideo : json['src']?.toString() ?? '',
             templateUid,
           );
           if (imageUrl.isNotEmpty) {
@@ -3428,7 +3435,7 @@ class EditorProvider extends ChangeNotifier with MyNotifier {
 
             final imageItem = EditorItem(
               id: id,
-              type: 'image',
+              type: isVideo ? 'video' : 'image',
               contentUrl: imageUrl,
               position: isTemplateBackground ? Offset.zero : importedPosition,
               width: isTemplateBackground ? canvasWidth : width,
@@ -4808,7 +4815,11 @@ class EditorProvider extends ChangeNotifier with MyNotifier {
         }
         _backgroundColor = _parseColor(bg) ?? Colors.white;
         _hasImportedRootBackground = false;
+        // Needed to resolve bare asset file names of a template project.
+        final meta = root['metadata'];
+        final template = meta is Map ? meta['template'] : null;
         loadItemsFromJson(
+          templateUid: template is Map ? template['uid']?.toString() : null,
           objects
               .whereType<Map>()
               .map((e) => Map<String, dynamic>.from(e))

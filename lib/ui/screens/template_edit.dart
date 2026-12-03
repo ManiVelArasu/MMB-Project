@@ -1162,6 +1162,11 @@ class _EditorViewState extends State<EditorView> {
       final root = Map<String, dynamic>.from(decoded);
 
       String fixUrl(String url) {
+        // Bare file name (video templates): templates/<uid>/<file>.
+        if (url.isNotEmpty && !url.contains('/') && !url.contains(':')) {
+          return 'https://temp-m2b-assets.s3.ap-south-1.amazonaws.com/'
+              'templates/$templateUid/$url';
+        }
         if (!url.contains('amazonaws.com')) return url;
         final uri = Uri.tryParse(url);
         if (uri == null || uri.pathSegments.isEmpty) return url;
@@ -1174,7 +1179,11 @@ class _EditorViewState extends State<EditorView> {
       dynamic walk(dynamic node) {
         if (node is Map) {
           return node.map((k, v) {
-            if ((k == 'src' || k == 'sourceUrl') && v is String) {
+            if ((k == 'src' ||
+                    k == 'sourceUrl' ||
+                    k == 'videoUrl' ||
+                    k == 'posterUrl') &&
+                v is String) {
               return MapEntry(k, fixUrl(v));
             }
             return MapEntry(k, walk(v));

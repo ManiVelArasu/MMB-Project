@@ -613,26 +613,142 @@ class HomeScreenProvider extends ChangeNotifier {
     return prefs.getString('saved_category_slug')?.trim() ?? '';
   }
 
+  // ============================================================
+  // PERSONAL ACCOUNT -> FREE WHATSAPP STATUS / DEVOTIONAL TEMPLATES
+  // ============================================================
+
+  /// Waits (max 10 s) until the account type is known.
+  Future<String> _resolveAccountType() async {
+    for (var i = 0; i < 20; i++) {
+      var type = provider.accountType?.trim().toLowerCase() ?? '';
+      // Same source the Home screen uses to hide the brand sections.
+      if (type.isEmpty) {
+        try {
+          final dynamic me = provider.me;
+          type = me?.data.accountType?.toString().trim().toLowerCase() ?? '';
+        } catch (_) {}
+      }
+      if (type.isNotEmpty) return type;
+      await Future.delayed(const Duration(milliseconds: 500));
+    }
+    return '';
+  }
+
+  bool _isFreeTemplate(TemplateModel template) {
+    bool truthy(dynamic v) =>
+        v == true || v == 1 || v?.toString().toLowerCase() == 'true';
+    final dynamic t = template;
+    try {
+      if (truthy(t.isPremium)) return false;
+    } catch (_) {}
+    try {
+      if (truthy(t.isLocked)) return false;
+    } catch (_) {}
+    return true;
+  }
+
+  /// Category slugs of "WhatsApp Status" and "Devotional". Each can be a top
+  /// level category (take all its children) or a child of another category.
+  List<String> _personalCategorySlugs() {
+    bool wanted(String? name) {
+      final n = name?.toLowerCase().replaceAll(' ', '') ?? '';
+      return n.contains('whatsapp') || n.contains('devotional');
+    }
+
+    final slugs = <String>{};
+    for (final category in _templateCategories) {
+      final parentWanted = wanted(category.name);
+      if (parentWanted && category.children.isEmpty) {
+        slugs.add(category.slug?.trim() ?? '');
+      }
+      for (final child in category.children) {
+        if (parentWanted || wanted(child.name)) {
+          slugs.add(child.slug?.trim() ?? '');
+        }
+      }
+    }
+    slugs.remove('');
+    return slugs.toList();
+  }
+
+  Future<List<TemplateModel>> _loadPersonalFreeTemplates() async {
+    // The categories API runs in parallel: wait for it (max 15 s).
+    for (var i = 0; i < 30 && _templateCategories.isEmpty; i++) {
+      await Future.delayed(const Duration(milliseconds: 500));
+    }
+
+    final slugs = _personalCategorySlugs();
+    debugPrint(
+      '👤 All categories: ${_templateCategories.map((c) => c.name).toList()}',
+    );
+    debugPrint('👤 Personal categories: $slugs');
+
+    await Future.wait(
+      slugs
+          .where((slug) => templatesForCategory(slug).isEmpty)
+          .map(fetchTemplatesByCategory),
+    );
+
+    final seen = <Object>{};
+    final result = <TemplateModel>[];
+    for (final slug in slugs) {
+      final all = templatesForCategory(slug);
+      debugPrint(
+        '👤 $slug: total=${all.length} '
+            'free=${all.where(_isFreeTemplate).length} '
+            'error=${templateError(slug)}',
+      );
+      for (final template in all) {
+        Object key = template;
+        try {
+          key = (template as dynamic).uid ?? template;
+        } catch (_) {}
+        if (_isFreeTemplate(template) && seen.add(key)) result.add(template);
+      }
+    }
+
+    // No free template at all: show the first WhatsApp template.
+    if (result.isEmpty) {
+      for (final slug in slugs.where((s) => s.contains('whatsapp'))) {
+        final all = templatesForCategory(slug);
+        if (all.isNotEmpty) {
+          debugPrint('👤 No free template, using first of $slug');
+          return [all.first];
+        }
+      }
+      debugPrint('👤 WhatsApp category has no templates');
+    }
+    return result;
+  }
+
   String? selectedKeyword;
   Future<void> fetchTemplatesByPopular({String? keyword}) async {
     debugPrint('🔥 API function started');
 
     selectedKeyword = keyword;
-    _isLoadingPopularTemplates = true;
+    if (!_isSilentRefresh) {
+      _isLoadingPopularTemplates = true;
+      notifyListeners();
+    }
     _popularTemplatesError = null;
-    notifyListeners();
 
     try {
+      // Personal account: never call the business "My Brand" API.
+      if (await _resolveAccountType() == 'personal') {
+        _popularTemplates = await _loadPersonalFreeTemplates();
+        debugPrint('👤 Free templates: ${_popularTemplates.length}');
+        return;
+      }
+
       final prefs = await SharedPreferences.getInstance();
       final savedLanguages =
           prefs.getStringList('selected_language_codes') ?? ['en'];
       final industrySlug = await _resolveIndustrySlug(prefs);
       final language = savedLanguages.isNotEmpty ? savedLanguages.first : 'en';
 
-      // Business account but no industry yet: do not call the API with an
-      // empty industry (it returns the "industry must be selected" error).
-      if (industrySlug.isEmpty &&
-          provider.accountType?.trim().toLowerCase() != 'personal') {
+      // Business account but no industry yet (or the account turned out to
+      // be personal): do not call the API with an empty industry.
+      if (industrySlug.isEmpty) {
         _popularTemplates = [];
         _popularTemplatesError = null;
         return;
@@ -828,8 +944,9 @@ class HomeScreenProvider extends ChangeNotifier {
         fetchTemplateCategories(),
         fetchSpecialDays(range: 'month'),
         loadSavedBusinessData(),
-        if (provider.isBusiness) fetchTemplatesByPopular(),
       ]);
+      // After the categories: personal accounts build their list from them.
+      await fetchTemplatesByPopular(keyword: selectedKeyword);
 
       if (provider.isBusiness) {
         await loadKeyWords(forceRefresh: true);

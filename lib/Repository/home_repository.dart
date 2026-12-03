@@ -56,12 +56,12 @@ class HomeRepository {
   }
 
   Future<ApiResult<TemplatesResponseModel>> templatesByCategories(
-      String categorySlug, {
-        String? tag,
-        String? templateType, // 'image' | 'video'
-        String? language,
-        String? size,
-      }) async {
+    String categorySlug, {
+    String? tag,
+    String? templateType, // 'image' | 'video'
+    String? language,
+    String? size,
+  }) async {
     final queryParams = <String, dynamic>{'industry': categorySlug};
 
     void put(String key, String? value) {

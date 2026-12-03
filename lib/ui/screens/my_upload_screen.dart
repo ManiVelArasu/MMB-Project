@@ -1,13 +1,18 @@
 import 'dart:io';
 
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/foundation.dart'
+    show consolidateHttpClientResponseBytes;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_screenutil/flutter_screenutil.dart';
+import 'package:gal/gal.dart';
+import 'package:mmb_app/network/provider/bottom_provider.dart';
+import 'package:mmb_app/ui/screens/widget/template_popup.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:provider/provider.dart';
 
-import '../../Api Model/project_list.dart';
 import '../../component/custom_widget.dart';
-import '../../core/api/api_endpoints.dart';
 import '../../network/provider/custom_theme_provider.dart';
 import '../../network/provider/my_upload_provider.dart';
 import '../../network/provider/prpject_provider.dart';
@@ -27,7 +32,7 @@ class MyUploadsScreen extends StatelessWidget {
       providers: [
         ChangeNotifierProvider<UploadProvider>(create: (_) => UploadProvider()),
         ChangeNotifierProvider<ProjectProvider>(
-          create: (_) => ProjectProvider()..fetchProject(),
+          create: (_) => ProjectProvider()..fetchUploads(),
         ),
       ],
       child: const _MyUploadsView(),
@@ -35,8 +40,43 @@ class MyUploadsScreen extends StatelessWidget {
   }
 }
 
-class _MyUploadsView extends StatelessWidget {
+class _MyUploadsView extends StatefulWidget {
   const _MyUploadsView();
+
+  @override
+  State<_MyUploadsView> createState() => _MyUploadsViewState();
+}
+
+class _MyUploadsViewState extends State<_MyUploadsView> {
+  late final UploadProvider _uploader;
+  bool _wasUploading = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _uploader = context.read<UploadProvider>();
+    _uploader.addListener(_onUploaderChanged);
+  }
+
+  @override
+  void dispose() {
+    _uploader.removeListener(_onUploaderChanged);
+    super.dispose();
+  }
+
+  /// ADD NEW finished uploading -> reload the list in the background.
+  void _onUploaderChanged() {
+    if (_wasUploading && !_uploader.isUploading && mounted) {
+      final error = _uploader.errorMessage;
+      if (error != null) {
+        _message(ScaffoldMessenger.of(context), error);
+        _uploader.clearError();
+      } else {
+        context.read<ProjectProvider>().fetchUploads(silent: true);
+      }
+    }
+    _wasUploading = _uploader.isUploading;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -101,7 +141,7 @@ class _MyUploadsView extends StatelessWidget {
                 ),
               ),
               onPressed: () {
-                context.read<UploadProvider>().pickImage();
+                context.read<UploadProvider>().pickAndUploadImage();
               },
               icon: Container(
                 width: 15,
@@ -116,7 +156,7 @@ class _MyUploadsView extends StatelessWidget {
                   color: Color(0xFFED1C24),
                 ),
               ),
-              label:  AppText(
+              label: AppText(
                 "ADD NEW",
                 style: TextStyle(
                   fontSize: AppFontSize.fontSize10,
@@ -135,7 +175,7 @@ class _MyUploadsView extends StatelessWidget {
             children: [
               Container(
                 width: double.infinity,
-                color: p.background,
+                color: AppColors.appWhite,
                 padding: const EdgeInsets.only(left: 10, top: 14, bottom: 10),
                 child: Row(
                   children: [
@@ -149,96 +189,51 @@ class _MyUploadsView extends StatelessWidget {
               Expanded(
                 child: Consumer<ProjectProvider>(
                   builder: (context, projectProvider, child) {
+                    final files = projectProvider.myUploads
+                        .where(
+                          (file) =>
+                              file.isVideo ==
+                              (provider.selectedTab != "Images"),
+                        )
+                        .toList();
+
                     return AppLoadingView(
                       isInitialLoading:
-                      projectProvider.isLoadingPlans &&
-                          projectProvider.plansData == null,
+                          projectProvider.isLoadingUploads &&
+                          projectProvider.myUploads.isEmpty,
                       isRefreshing: provider.isUploading,
                       isDark: isDark,
                       skeleton: AppShimmerGrid(isDark: isDark),
-                      child: Builder(
-                        builder: (context) {
-                          final downloadedProjects =
-                              projectProvider.plansData?.data ?? [];
-                          final uploadedImages = provider.uploads
-                              .where((item) => !item.isVideo)
-                              .toList();
-
-                          final uploadedVideos = provider.uploads
-                              .where((item) => item.isVideo)
-                              .toList();
-
-                          if (provider.selectedTab == "Images") {
-                            if (uploadedImages.isEmpty &&
-                                downloadedProjects.isEmpty) {
-                              return _buildEmptyState(p);
-                            }
-
-                            return SingleChildScrollView(
-                              physics: const BouncingScrollPhysics(),
-                              padding: const EdgeInsets.all(12),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  if (uploadedImages.isNotEmpty) ...[
-                                    AppText(
-                                      "My Uploads",
-                                      style: TextStyle(
-                                        fontSize: AppFontSize.fontSize16,
-                                        fontWeight: FontWeight.w700,
-                                        color: p.heading,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 10),
-                                    _buildMasonryGrid(
-                                      context,
-                                      uploadedImages,
-                                      provider,
-                                      p,
+                      child: RefreshIndicator(
+                        onRefresh: () =>
+                            projectProvider.fetchUploads(silent: true),
+                        child: files.isEmpty
+                            ? LayoutBuilder(
+                                builder: (context, box) => ListView(
+                                  physics:
+                                      const AlwaysScrollableScrollPhysics(),
+                                  children: [
+                                    SizedBox(
+                                      height: box.maxHeight,
+                                      child: _buildEmptyState(p),
                                     ),
                                   ],
-
-                                  if (downloadedProjects.isNotEmpty) ...[
-                                    GridView.builder(
-                                      shrinkWrap: true,
-                                      physics:
-                                      const NeverScrollableScrollPhysics(),
-                                      itemCount: downloadedProjects.length,
-                                      gridDelegate:
-                                      const SliverGridDelegateWithFixedCrossAxisCount(
-                                        crossAxisCount: 2,
-                                        crossAxisSpacing: 12,
-                                        mainAxisSpacing: 14,
-                                        childAspectRatio: 0.78,
-                                      ),
-                                      itemBuilder: (context, index) {
-                                        final project =
-                                        downloadedProjects[index];
-
-                                        return _buildDownloadedProjectCard(
-                                          context,
-                                          project,
-                                          p,
-                                        );
-                                      },
+                                ),
+                              )
+                            : GridView.builder(
+                                physics: const AlwaysScrollableScrollPhysics(),
+                                padding: const EdgeInsets.all(12),
+                                itemCount: files.length,
+                                gridDelegate:
+                                    const SliverGridDelegateWithFixedCrossAxisCount(
+                                      crossAxisCount: 2,
+                                      crossAxisSpacing: 12,
+                                      mainAxisSpacing: 12,
+                                      childAspectRatio: 0.85,
                                     ),
-                                  ],
-                                ],
+                                itemBuilder: (context, index) =>
+                                    _buildUploadCard(context, files[index], p),
                               ),
-                            );
-                          }
-
-                          if (uploadedVideos.isEmpty) {
-                            return _buildEmptyState(p);
-                          }
-
-                          return _buildMasonryGrid(
-                            context,
-                            uploadedVideos,
-                            provider,
-                            p,
-                          );
-                        },
                       ),
                     );
                   },
@@ -261,11 +256,11 @@ class _MyUploadsView extends StatelessWidget {
           children: [
             Image.asset(
               "assets/images/no_downloads.png",
-              width: 140,
-              height: 140,
+              width: 120,
+              height: 120,
             ),
             AppText(
-              'No Downloads Yet',
+              'No Uploads Yet',
               style: TextStyle(
                 fontSize: AppFontSize.fontSize18,
                 fontWeight: FontWeight.w700,
@@ -276,10 +271,12 @@ class _MyUploadsView extends StatelessWidget {
             const SizedBox(height: 8),
 
             AppText(
-              'Your downloaded designs will appear here. '
-                  'Create your first design and download it when it’s ready.',
+              'Your uploaded images and videos will appear here.',
               textAlign: TextAlign.center,
-              style: TextStyle( fontSize: AppFontSize.fontSize13, color: p.subText),
+              style: TextStyle(
+                fontSize: AppFontSize.fontSize13,
+                color: p.subText,
+              ),
             ),
 
             const SizedBox(height: 20),
@@ -289,7 +286,7 @@ class _MyUploadsView extends StatelessWidget {
                 Flexible(
                   child: ButtonWidget(
                     buttonPress: () {
-                      // Explore Templates
+                      Navigator.pushNamed(context, "/BrowseTemplatesScreen");
                     },
                     title: "Explore Templates",
                     textColor: AppColors.appRed,
@@ -308,7 +305,7 @@ class _MyUploadsView extends StatelessWidget {
                 Flexible(
                   child: ButtonWidget(
                     buttonPress: () {
-                      // Create a Design
+                      context.read<BottomNavProvider>().updateIndex(0);
                     },
                     title: "Create a Design",
                     textColor: AppColors.appWhite,
@@ -323,251 +320,132 @@ class _MyUploadsView extends StatelessWidget {
     );
   }
 
-  Widget _buildDownloadedProjectCard(
-      BuildContext context,
-      ProjectListModel project,
-      AppPalette p,
-      ) {
-    final key = project.thumbnailS3Key?.trim() ?? '';
-
-    final imageUrl = key.isEmpty
-        ? ''
-        : key.startsWith('http://') || key.startsWith('https://')
-        ? key
-        : '${ApiEndpoints.cdnImageUrl}/$key';
-
-    return Container(
-      decoration: BoxDecoration(
-        color: p.surface,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: p.border),
-        boxShadow: [
-          BoxShadow(color: p.shadow, blurRadius: 7, offset: const Offset(0, 2)),
-        ],
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+  // Image only (no name) + 3 dot menu.
+  Widget _buildUploadCard(BuildContext context, UploadFile file, AppPalette p) {
+    return ClipRRect(
+      key: ValueKey(file.url),
+      borderRadius: BorderRadius.circular(12),
+      child: Stack(
+        fit: StackFit.expand,
         children: [
-          Expanded(
-            child: Stack(
-              children: [
-                Positioned.fill(
-                  child: imageUrl.isEmpty
-                      ? Container(
-                    color: p.placeholder,
-                    child: Icon(
-                      Icons.image_outlined,
-                      size: 40,
-                      color: p.mutedIcon,
-                    ),
-                  )
-                      : CachedNetworkImage(
-                    imageUrl: imageUrl,
-                    width: double.infinity,
-                    height: double.infinity,
-                    fit: BoxFit.cover,
-                    placeholder: (context, url) => Container(
-                      color: p.placeholder,
-                      child: const Center(
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      ),
-                    ),
-                    errorWidget: (context, url, error) => Container(
-                      color: p.placeholder,
-                      child: Center(
-                        child: Icon(
-                          Icons.broken_image_outlined,
-                          size: 35,
-                          color: p.mutedIcon,
-                        ),
-                      ),
-                    ),
-                  ),
+          if (file.isVideo)
+            const ColoredBox(
+              color: Colors.black,
+              child: Icon(
+                Icons.play_circle_outline,
+                color: Colors.white,
+                size: 42,
+              ),
+            )
+          else
+            CachedNetworkImage(
+              imageUrl: file.url,
+              fit: BoxFit.cover,
+              placeholder: (_, __) => ColoredBox(
+                color: p.placeholder,
+                child: const Center(
+                  child: CircularProgressIndicator(strokeWidth: 2),
                 ),
-
-
-              ],
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-            child: AppText(
-              project.name?.trim().isNotEmpty == true
-                  ? project.name!
-                  : 'Untitled Project',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: AppFontSize.fontSize14,
-                fontWeight: FontWeight.w400,
-                color: p.body,
+              ),
+              errorWidget: (_, __, ___) => ColoredBox(
+                color: p.placeholder,
+                child: Icon(
+                  Icons.broken_image_outlined,
+                  size: 35,
+                  color: p.mutedIcon,
+                ),
               ),
             ),
-          ),
+          Positioned(
+            top: 7.h,
+            right: 7.w,
+            child: TemplateActionPopup(
+              isFavorite: false,
+              onDownload: () => _download(file),
 
+              onDelete: () => _delete(file),
+            ),
+          ),
         ],
       ),
     );
   }
 
-  Widget _buildMasonryGrid(
-      BuildContext context,
-      List<UploadItem> items,
-      UploadProvider provider,
-      AppPalette p,
-      ) {
-    final leftItems = <UploadItem>[];
-    final rightItems = <UploadItem>[];
+  void _message(ScaffoldMessengerState messenger, String text) {
+    messenger.showSnackBar(SnackBar(content: Text(text)));
+  }
 
-    for (int i = 0; i < items.length; i++) {
-      if (i.isEven) {
-        leftItems.add(items[i]);
-      } else {
-        rightItems.add(items[i]);
+  Future<void> _download(UploadFile file) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final client = HttpClient();
+    File? temp;
+
+    try {
+      if (!await Gal.hasAccess() && !await Gal.requestAccess()) {
+        _message(messenger, 'Storage permission denied');
+        return;
       }
+      _message(messenger, 'Downloading...');
+
+      final request = await client.getUrl(Uri.parse(file.url));
+      final response = await request.close();
+      if (response.statusCode != 200) {
+        throw Exception('Download failed (${response.statusCode})');
+      }
+      final bytes = await consolidateHttpClientResponseBytes(response);
+
+      final path = file.url.split('?').first;
+      final dot = path.lastIndexOf('.');
+      final ext = dot > path.lastIndexOf('/')
+          ? path.substring(dot + 1)
+          : (file.isVideo ? 'mp4' : 'jpg');
+      final dir = await getTemporaryDirectory();
+      temp = File(
+        '${dir.path}/upload_${DateTime.now().millisecondsSinceEpoch}.$ext',
+      );
+      await temp.writeAsBytes(bytes);
+
+      if (file.isVideo) {
+        await Gal.putVideo(temp.path, album: 'MMB');
+      } else {
+        await Gal.putImage(temp.path, album: 'MMB');
+      }
+      _message(messenger, 'Saved to gallery');
+    } catch (e) {
+      debugPrint('❌ Download error: $e');
+      _message(messenger, 'Download failed');
+    } finally {
+      client.close();
+      try {
+        await temp?.delete();
+      } catch (_) {}
     }
+  }
 
-    return SingleChildScrollView(
-      physics: const BouncingScrollPhysics(),
+  Future<void> _delete(UploadFile file) async {
+    final provider = context.read<ProjectProvider>();
+    final messenger = ScaffoldMessenger.of(context);
 
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(
-            child: Column(
-              children: leftItems.map((item) {
-                return _buildUploadItem(context, item, provider, p);
-              }).toList(),
-            ),
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Delete this upload?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('CANCEL'),
           ),
-
-          const SizedBox(width: 14),
-
-          Expanded(
-            child: Column(
-              children: rightItems.map((item) {
-                return _buildUploadItem(context, item, provider, p);
-              }).toList(),
-            ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('DELETE'),
           ),
         ],
       ),
     );
-  }
+    if (confirm != true) return;
 
-  Widget _buildUploadItem(
-      BuildContext context,
-      UploadItem item,
-      UploadProvider provider,
-      AppPalette p,
-      ) {
-    return Container(
-      width: double.infinity,
-      margin: const EdgeInsets.only(bottom: 8),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(8),
-        child: Stack(
-          children: [
-            if (item.isVideo)
-              Container(
-                width: double.infinity,
-                height: 180,
-                color: p.isDark ? const Color(0xFF1E1E1E) : Colors.black,
-                alignment: Alignment.center,
-                child: const Icon(
-                  Icons.play_circle_outline,
-                  color: Colors.white,
-                  size: 42,
-                ),
-              )
-            else
-              Image.file(
-                File(item.path),
-                width: double.infinity,
-                fit: BoxFit.fitWidth,
-              ),
-
-            Positioned(
-              top: 8,
-              right: 8,
-              child: PopupMenuButton<String>(
-                padding: EdgeInsets.zero,
-                iconSize: 22,
-                color: p.isDark ? const Color(0xFF242424) : Colors.white,
-                elevation: 5,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                icon: Container(
-                  width: 27,
-                  height: 27,
-                  decoration: BoxDecoration(
-                    color: Colors.black.withValues(alpha: 0.55),
-                    borderRadius: BorderRadius.circular(7),
-                  ),
-                  child: const Icon(
-                    Icons.more_horiz,
-                    color: Colors.white,
-                    size: 20,
-                  ),
-                ),
-                onSelected: (value) {
-                  if (value == "download") {
-                  } else if (value == "delete") {
-                    provider.deleteUpload(item.id);
-                  }
-                },
-                itemBuilder: (context) => [
-                  PopupMenuItem<String>(
-                    value: "download",
-                    height: 38,
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.file_download_outlined,
-                          size: 17,
-                          color: p.icon,
-                        ),
-                        const SizedBox(width: 8),
-                        AppText(
-                          "DOWNLOAD",
-                          style: TextStyle(
-                            fontSize: AppFontSize.fontSize12,
-                            fontWeight: FontWeight.w500,
-                            color: p.icon,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  PopupMenuItem<String>(
-                    value: "delete",
-                    height: 38,
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(Icons.delete_outline, size: 17, color: p.icon),
-                        const SizedBox(width: 8),
-                        AppText(
-                          "DELETE",
-                          style: TextStyle(
-                            fontSize: AppFontSize.fontSize12,
-                            fontWeight: FontWeight.w500,
-                            color: p.icon,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
+    final ok = await provider.deleteUploadFile(file.id);
+    _message(messenger, ok ? 'Deleted' : 'Failed to delete');
   }
 
   Widget _tab(String title, UploadProvider provider, AppPalette p) {
@@ -591,12 +469,11 @@ class _MyUploadsView extends StatelessWidget {
           title,
           style: TextStyle(
             fontSize: AppFontSize.fontSize14,
-            fontWeight: FontWeight.w500,
+            fontWeight: FontWeight.w600,
             color: selected ? p.tabActive : p.tabInactive,
           ),
         ),
       ),
     );
   }
-
 }
