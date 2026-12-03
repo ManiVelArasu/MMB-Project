@@ -9,7 +9,6 @@ enum ImageSource { camera, gallery }
 class ImagePicker {
   static const MethodChannel _channel = MethodChannel('mmb_app/image_picker');
 
-  /// Returns null when the user cancels. Throws PlatformException on error.
   Future<XFile?> pickImage({
     required ImageSource source,
     int imageQuality = 100,
@@ -19,6 +18,19 @@ class ImagePicker {
       'quality': imageQuality,
     });
     return path == null ? null : XFile(path);
+  }
+
+  /// Gallery multi-select. Returns an empty list when the user cancels.
+  /// [limit] is clamped natively to 2..100.
+  Future<List<XFile>> pickMultiImage({
+    int imageQuality = 100,
+    int limit = 10,
+  }) async {
+    final paths = await _channel.invokeListMethod<String>('pickMultiImage', {
+      'quality': imageQuality,
+      'limit': limit,
+    });
+    return (paths ?? const <String>[]).map((p) => XFile(p)).toList();
   }
 
   /// Gallery only.

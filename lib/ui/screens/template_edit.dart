@@ -3215,25 +3215,27 @@ class _EditorViewState extends State<EditorView> {
                       const SizedBox(width: 12),
                       GestureDetector(
                         onTap: () async {
-                          final image = await ImagePicker().pickImage(
-                            source: ImageSource.gallery,
-                          );
-                          if (image == null || !sheetOpen) return;
-                          // Start upload without waiting so the bottom sheet
-                          // rebuilds immediately and shows local preview + loader.
-                          final uploadFuture = provider.uploadPickedMediaImage(
-                            File(image.path),
-                          );
+                          final images = await ImagePicker().pickMultiImage();
+                          if (images.isEmpty || !sheetOpen) return;
+                          final files =
+                              images.map((x) => File(x.path)).toList();
+                          // Start uploads without waiting so the bottom sheet
+                          // rebuilds immediately and shows local previews + loaders.
+                          final uploadFuture =
+                              provider.uploadPickedMediaImages(files);
                           if (sheetContext.mounted && sheetOpen) {
                             setSheetState(() {});
                           }
-                          final ok = await uploadFuture;
+                          final okCount = await uploadFuture;
                           if (!sheetContext.mounted || !sheetOpen) return;
                           setSheetState(() {});
+                          final failed = files.length - okCount;
                           ScaffoldMessenger.of(context).showSnackBar(
                             SnackBar(
                               content: AppText(
-                                ok ? 'Image uploaded' : 'Image upload failed',
+                                failed == 0
+                                    ? '$okCount image${okCount == 1 ? '' : 's'} uploaded'
+                                    : '$okCount uploaded, $failed failed',
                               ),
                             ),
                           );

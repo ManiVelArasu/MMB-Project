@@ -1052,8 +1052,6 @@ class HomeScreenProvider extends ChangeNotifier {
     currentLeadBannerIndex = 0;
 
     notifyListeners();
-
-    debugPrint("✅ HomeScreenProvider user data cleared");
   }
 
   void updateVideoCategoryIndex(int index) {

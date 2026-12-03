@@ -235,7 +235,7 @@ class MainActivity : FlutterActivity() {
 
     private fun bitmapToByteArray(bitmap: Bitmap): ByteArray {
         val stream = ByteArrayOutputStream()
-        bitmap.compress(Bitmap.CompressFormat.PNG, 95, stream) // Faster encoding
+        bitmap.compress(Bitmap.CompressFormat.PNG, 95, stream)
         return stream.toByteArray()
     }
 

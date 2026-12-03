@@ -75,7 +75,8 @@ class EditorProvider extends ChangeNotifier with MyNotifier {
   final List<Map<String, String>> uploadedMediaImages = <Map<String, String>>[];
   String? lastUploadedS3Key;
   String? selectedMediaS3Key;
-  bool isUploadingMediaImage = false;
+  int _activeMediaUploads = 0;
+  bool get isUploadingMediaImage => _activeMediaUploads > 0;
   bool isLoadingMyUploads = false;
   bool hasFetchedMyUploads = false;
   String? myUploadsError;
@@ -290,10 +291,10 @@ class EditorProvider extends ChangeNotifier with MyNotifier {
     }
   }
 
-  /// Computes the pixel dimensions and uploads a picked image to Media.
+  /// Computes the pixel dimensions and uploads one picked image to Media.
+  /// Safe to call for many files at once (multi-select).
   Future<bool> uploadPickedMediaImage(File imageFile) async {
-    if (isUploadingMediaImage) return false;
-    isUploadingMediaImage = true;
+    _activeMediaUploads++;
     // Show the picked image immediately while presign/S3/confirm runs.
     uploadedMediaImages.removeWhere(
           (item) => item['localPath'] == imageFile.path,
@@ -328,9 +329,6 @@ class EditorProvider extends ChangeNotifier with MyNotifier {
       );
       return result.when(success: (_) => true, failure: (_) => false);
     } catch (e) {
-      uploadedMediaImages.removeWhere(
-            (item) => item['localPath'] == imageFile.path,
-      );
       return false;
     } finally {
       // Remove the temporary tile on failure; successful uploads have already
@@ -344,9 +342,31 @@ class EditorProvider extends ChangeNotifier with MyNotifier {
               (item) => item['localPath'] == imageFile.path,
         );
       }
-      isUploadingMediaImage = false;
+      _activeMediaUploads--;
       notifyListeners();
     }
+  }
+
+  /// Uploads many images, [concurrency] at a time.
+  /// Returns how many uploads succeeded.
+  Future<int> uploadPickedMediaImages(
+      List<File> files, {
+        int concurrency = 3,
+      }) async {
+    if (files.isEmpty) return 0;
+    var success = 0;
+    var next = 0;
+    Future<void> worker() async {
+      while (next < files.length) {
+        final file = files[next++];
+        if (await uploadPickedMediaImage(file)) success++;
+      }
+    }
+
+    await Future.wait(
+      List.generate(concurrency.clamp(1, files.length), (_) => worker()),
+    );
+    return success;
   }
 
   final List<EditorItem> _items = [];

@@ -10,6 +10,7 @@ import android.net.Uri
 import android.provider.MediaStore
 import android.webkit.MimeTypeMap
 import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts.PickMultipleVisualMedia
 import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
 import androidx.core.content.FileProvider
 import androidx.exifinterface.media.ExifInterface
@@ -24,6 +25,7 @@ class MmbFileProvider : FileProvider()
 
 class NativeImagePicker(private val activity: Activity, messenger: BinaryMessenger) {
     private val contract = PickVisualMedia()
+    private var multiContract: PickMultipleVisualMedia? = null
     private var pending: MethodChannel.Result? = null
     private var cameraFile: File? = null
     private var quality = 100
@@ -34,7 +36,10 @@ class NativeImagePicker(private val activity: Activity, messenger: BinaryMesseng
     }
 
     private fun handle(call: MethodCall, result: MethodChannel.Result) {
-        if (call.method != "pickImage" && call.method != "pickVideo") {
+        if (call.method != "pickImage" &&
+            call.method != "pickVideo" &&
+            call.method != "pickMultiImage"
+        ) {
             result.notImplemented()
             return
         }
@@ -45,18 +50,37 @@ class NativeImagePicker(private val activity: Activity, messenger: BinaryMesseng
         pending = result
         quality = (call.argument<Int>("quality") ?: 100).coerceIn(1, 100)
         cameraFile = null
+        multiContract = null
 
+        launch(call)
+    }
+
+    private fun isCamera(call: MethodCall) =
+        call.method == "pickImage" && call.argument<String>("source") == "camera"
+
+    private fun launch(call: MethodCall) {
         try {
-            if (call.argument<String>("source") == "camera") {
-                openCamera()
-            } else {
-                val type = if (call.method == "pickVideo") {
-                    PickVisualMedia.VideoOnly
-                } else {
-                    PickVisualMedia.ImageOnly
+            when {
+                call.method == "pickMultiImage" -> {
+                    // PickMultipleVisualMedia requires maxItems >= 2
+                    val limit = (call.argument<Int>("limit") ?: 10).coerceIn(2, 100)
+                    val c = PickMultipleVisualMedia(limit)
+                    multiContract = c
+                    val intent = c.createIntent(
+                        activity, PickVisualMediaRequest(PickVisualMedia.ImageOnly)
+                    )
+                    activity.startActivityForResult(intent, MULTI)
                 }
-                val intent = contract.createIntent(activity, PickVisualMediaRequest(type))
-                activity.startActivityForResult(intent, GALLERY)
+                isCamera(call) -> openCamera()
+                else -> {
+                    val type = if (call.method == "pickVideo") {
+                        PickVisualMedia.VideoOnly
+                    } else {
+                        PickVisualMedia.ImageOnly
+                    }
+                    val intent = contract.createIntent(activity, PickVisualMediaRequest(type))
+                    activity.startActivityForResult(intent, GALLERY)
+                }
             }
         } catch (e: ActivityNotFoundException) {
             fail("unavailable", "No app found to pick the file")
@@ -75,24 +99,34 @@ class NativeImagePicker(private val activity: Activity, messenger: BinaryMesseng
             .putExtra(MediaStore.EXTRA_OUTPUT, uri)
             .addFlags(
                 Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
-                    Intent.FLAG_GRANT_READ_URI_PERMISSION
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION
             )
         activity.startActivityForResult(intent, CAMERA)
     }
 
     /** Returns true if the result belonged to this picker. */
     fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?): Boolean {
-        if (requestCode != GALLERY && requestCode != CAMERA) return false
+        if (requestCode != GALLERY && requestCode != CAMERA && requestCode != MULTI) {
+            return false
+        }
 
-        if (requestCode == GALLERY) {
-            val uri = contract.parseResult(resultCode, data)
-            if (uri == null) succeed(null) else process { copy(uri) }
-        } else {
-            val file = cameraFile
-            if (resultCode != Activity.RESULT_OK || file == null) {
-                succeed(null)
-            } else {
-                process { file }
+        when (requestCode) {
+            MULTI -> {
+                val uris = multiContract?.parseResult(resultCode, data) ?: emptyList()
+                multiContract = null
+                if (uris.isEmpty()) succeedMulti(emptyList()) else processMulti(uris)
+            }
+            GALLERY -> {
+                val uri = contract.parseResult(resultCode, data)
+                if (uri == null) succeed(null) else process { copy(uri) }
+            }
+            else -> {
+                val file = cameraFile
+                if (resultCode != Activity.RESULT_OK || file == null) {
+                    succeed(null)
+                } else {
+                    process { file }
+                }
             }
         }
         return true
@@ -106,6 +140,27 @@ class NativeImagePicker(private val activity: Activity, messenger: BinaryMesseng
                 activity.runOnUiThread { succeed(path) }
             } catch (e: Throwable) {
                 activity.runOnUiThread { fail("read_failed", e.message ?: "Unable to read file") }
+            }
+        }
+    }
+
+    private fun processMulti(uris: List<Uri>) {
+        val q = quality
+        thread {
+            val paths = ArrayList<String>()
+            for (uri in uris) {
+                try {
+                    paths.add(compress(copy(uri), q).absolutePath)
+                } catch (e: Throwable) {
+                    // Skip an unreadable file, keep the rest.
+                }
+            }
+            activity.runOnUiThread {
+                if (paths.isEmpty()) {
+                    fail("read_failed", "Unable to read selected files")
+                } else {
+                    succeedMulti(paths)
+                }
             }
         }
     }
@@ -149,13 +204,20 @@ class NativeImagePicker(private val activity: Activity, messenger: BinaryMesseng
         pending = null
     }
 
+    private fun succeedMulti(paths: List<String>) {
+        pending?.success(paths)
+        pending = null
+    }
+
     private fun fail(code: String, message: String) {
         pending?.error(code, message, null)
         pending = null
+        multiContract = null
     }
 
     private companion object {
         const val GALLERY = 7301
         const val CAMERA = 7302
+        const val MULTI = 7303
     }
 }
