@@ -1,5 +1,21 @@
+import 'dart:io';
+
+import 'package:dio/dio.dart';
+import 'package:ffmpeg_kit_flutter_new/ffmpeg_kit.dart';
+import 'package:ffmpeg_kit_flutter_new/return_code.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:mmb_app/ui/industry/widgets/animation.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:video_player/video_player.dart';
+
+/// Every on-screen video registers here; the exporter (template_edit.dart)
+/// calls each one per frame with the timeline time in ms.
+final Set<Future<void> Function(double ms)> kExportVideoSeekers = {};
+
+/// Length (ms) of every loaded video. MP4 / GIF export of a design that has a
+/// video is exactly as long as its longest video.
+final Map<int, int> kExportVideoLengthsMs = {};
 
 class EditorVideoWidget extends StatefulWidget {
   final String videoUrl;
@@ -17,9 +33,23 @@ class _EditorVideoWidgetState extends State<EditorVideoWidget> {
   // widget was disposed (or the url changed) sees an old number and stops.
   int _generation = 0;
 
+  // Export: the video texture can NOT be captured by RepaintBoundary.toImage
+  // (black frames), so while exporting the exact frame is taken from the file
+  // and drawn as a normal image instead of the VideoPlayer texture.
+  ImageProvider? _exportFrame;
+  String? _exportFilePath;
+  Future<String?>? _exportFileFuture;
+
+  // All frames of the clip (JPEG, extracted ONCE per export with ffmpeg).
+  static const int _extractFps = 15;
+  Future<List<String>>? _framesFuture;
+  Directory? _framesDir;
+
   @override
   void initState() {
     super.initState();
+    kExportVideoSeekers.add(_seekForExport);
+    kExportClockMs.addListener(_onExportClockChanged);
     _initVideo();
   }
 
@@ -28,9 +58,120 @@ class _EditorVideoWidgetState extends State<EditorVideoWidget> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.videoUrl != widget.videoUrl) {
       _releaseController();
+      _exportFilePath = null;
+      _exportFileFuture = null;
+      _clearExportFrames();
       _isInitialized = false;
       _initVideo();
     }
+  }
+
+  /// Export finished (clock back to null): show the live video again.
+  void _onExportClockChanged() {
+    if (kExportClockMs.value != null) return;
+    if (_exportFrame != null && mounted) {
+      setState(() => _exportFrame = null);
+    }
+    _clearExportFrames();
+    final c = _controller;
+    if (c != null && _isInitialized && !c.value.isPlaying) {
+      c.seekTo(Duration.zero);
+      c.play();
+    }
+  }
+
+  /// Local file for frame extraction (network videos are downloaded once).
+  Future<String?> _prepareExportFile() {
+    return _exportFileFuture ??= () async {
+      try {
+        final url = widget.videoUrl.trim();
+        if (!url.startsWith('http://') && !url.startsWith('https://')) {
+          return url.startsWith('file://') ? Uri.parse(url).toFilePath() : url;
+        }
+        final dir = await getTemporaryDirectory();
+        final file = File('${dir.path}/mmb_vid_${url.hashCode}.mp4');
+        if (!await file.exists() || await file.length() == 0) {
+          await Dio().download(
+            url,
+            file.path,
+            options: Options(
+              headers: {'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)'},
+            ),
+          );
+        }
+        return file.path;
+      } catch (e) {
+        debugPrint('Export video download error: $e');
+        return null;
+      }
+    }();
+  }
+
+  void _clearExportFrames() {
+    final dir = _framesDir;
+    _framesFuture = null;
+    _framesDir = null;
+    if (dir != null) {
+      dir.delete(recursive: true).catchError((_) => dir);
+    }
+  }
+
+  /// Extracts every frame of the clip once (ffmpeg) and returns the paths.
+  Future<List<String>> _extractFrames(String videoPath) async {
+    try {
+      final tmp = await getTemporaryDirectory();
+      final dir = await Directory(
+        '${tmp.path}/mmb_vframes_${DateTime.now().millisecondsSinceEpoch}',
+      ).create(recursive: true);
+      _framesDir = dir;
+      final cmd =
+          '-y -i "$videoPath" -vf "fps=$_extractFps,scale=1080:-2" -q:v 3 '
+          '"${dir.path}/f_%05d.jpg"';
+      final session = await FFmpegKit.execute(cmd);
+      final rc = await session.getReturnCode();
+      if (!ReturnCode.isSuccess(rc)) return const [];
+      final files = dir
+          .listSync()
+          .whereType<File>()
+          .where((f) => f.path.endsWith('.jpg'))
+          .map((f) => f.path)
+          .toList()
+        ..sort();
+      return files;
+    } catch (e) {
+      debugPrint('Export frame extract error: $e');
+      return const [];
+    }
+  }
+
+  /// Called by the exporter for every frame with the timeline time in ms.
+  Future<void> _seekForExport(double ms) async {
+    final c = _controller;
+    if (c == null || !_isInitialized || !c.value.isInitialized) return;
+    final total = c.value.duration.inMilliseconds;
+    if (total <= 0) return;
+    if (c.value.isPlaying) await c.pause();
+    final pos = (ms * c.value.playbackSpeed).round() % total; // loops like editor
+
+    _exportFilePath ??= await _prepareExportFile();
+    final path = _exportFilePath;
+    if (path != null) {
+      final frames = await (_framesFuture ??= _extractFrames(path));
+      if (frames.isNotEmpty && mounted) {
+        final index = (pos * _extractFps / 1000).floor().clamp(
+          0,
+          frames.length - 1,
+        );
+        final image = FileImage(File(frames[index]));
+        await precacheImage(image, context);
+        if (!mounted) return;
+        setState(() => _exportFrame = image);
+        return;
+      }
+    }
+    // Fallback: seek the texture (may be black on some devices).
+    await c.seekTo(Duration(milliseconds: pos));
+    await Future<void>.delayed(const Duration(milliseconds: 40));
   }
 
   /// ALWAYS disposes the player, even while initialize() is still running.
@@ -42,6 +183,7 @@ class _EditorVideoWidgetState extends State<EditorVideoWidget> {
     final c = _controller;
     _controller = null;
     _isInitialized = false;
+    kExportVideoLengthsMs.remove(hashCode);
     c?.dispose();
   }
 
@@ -68,6 +210,7 @@ class _EditorVideoWidgetState extends State<EditorVideoWidget> {
       await controller.setLooping(true);
       await controller.play(); // auto-play like a background video
       if (!mounted || gen != _generation) return;
+      kExportVideoLengthsMs[hashCode] = controller.value.duration.inMilliseconds;
       setState(() => _isInitialized = true);
     } catch (e) {
       debugPrint('Editor Video Init Error: $e');
@@ -81,6 +224,9 @@ class _EditorVideoWidgetState extends State<EditorVideoWidget> {
 
   @override
   void dispose() {
+    kExportVideoSeekers.remove(_seekForExport);
+    kExportClockMs.removeListener(_onExportClockChanged);
+    _clearExportFrames();
     _releaseController();
     super.dispose();
   }
@@ -94,6 +240,12 @@ class _EditorVideoWidgetState extends State<EditorVideoWidget> {
         child: const Center(
           child: CircularProgressIndicator(color: Colors.red, strokeWidth: 2),
         ),
+      );
+    }
+    final frame = _exportFrame;
+    if (frame != null) {
+      return SizedBox.expand(
+        child: Image(image: frame, fit: BoxFit.cover, gaplessPlayback: true),
       );
     }
     final size = controller.value.size;

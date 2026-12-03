@@ -1,6 +1,5 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/cupertino.dart';
-
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api_endpoints.dart';
@@ -16,7 +15,7 @@ class TokenRefreshInterceptor extends Interceptor {
   TokenRefreshInterceptor(this.dio);
 
   // ============================================================
-  // ON ERROR
+  // ON ERROR (401 fallback)
   // ============================================================
 
   @override
@@ -24,72 +23,33 @@ class TokenRefreshInterceptor extends Interceptor {
       DioException err,
       ErrorInterceptorHandler handler,
       ) async {
-    // ==========================================================
-    // ONLY HANDLE 401
-    // ==========================================================
-
     if (err.response?.statusCode != 401) {
       return handler.next(err);
     }
 
     final request = err.requestOptions;
 
-    // ==========================================================
-    // PREVENT INFINITE RETRY
-    // ==========================================================
-
+    // Infinite retry thadukka
     if (request.extra['tokenRefreshRetried'] == true) {
-      debugPrint(
-        '❌ Request still returned 401 after token refresh',
-      );
-
+      debugPrint('❌ Request still returned 401 after token refresh');
       return handler.next(err);
     }
 
-    // ==========================================================
-    // NEVER INTERCEPT REFRESH API ITSELF
-    // ==========================================================
-
-    if (request.path.contains(
-      ApiEndpoints.refreshToken,
-    )) {
-      debugPrint(
-        '❌ Refresh token API itself returned 401',
-      );
-
+    // Refresh API ye intercept panna koodathu
+    if (request.path.contains(ApiEndpoints.refreshToken)) {
+      debugPrint('❌ Refresh token API itself returned 401');
       return handler.next(err);
     }
 
-    // ==========================================================
-    // GET REFRESH TOKEN
-    // ==========================================================
+    final prefs = await SharedPreferences.getInstance();
+    final refreshToken = prefs.getString('refresh_token');
 
-    final prefs =
-    await SharedPreferences.getInstance();
-
-    final refreshToken =
-    prefs.getString('refresh_token');
-
-    // ==========================================================
-    // REFRESH TOKEN MISSING
-    // ==========================================================
-
-    if (refreshToken == null ||
-        refreshToken.trim().isEmpty) {
-      debugPrint(
-        '❌ Refresh token missing',
-      );
-
+    if (refreshToken == null || refreshToken.trim().isEmpty) {
+      debugPrint('❌ Refresh token missing');
       return handler.next(err);
     }
 
-    // ==========================================================
-    // TOKEN ALREADY REFRESHED BY ANOTHER REQUEST
-    // ==========================================================
-    // If this request was sent with an older token than the one now stored,
-    // another request already refreshed it. Just retry with the latest token
-    // instead of burning a second refresh call.
-
+    // Vera request already token refresh pannirundha, latest token oda retry
     final sentAuth = request.headers['Authorization']?.toString();
     final storedAccess =
         prefs.getString('access_token') ?? prefs.getString('auth_token');
@@ -109,175 +69,48 @@ class TokenRefreshInterceptor extends Interceptor {
     }
 
     try {
-      RefreshResult refreshResult;
+      // Already running na adhe future ah wait pannum, illa na puthusa start
+      final RefreshResult refreshResult = await refreshAccessTokenOnAppStart();
 
-      // ========================================================
-      // ANOTHER REQUEST ALREADY REFRESHING
-      // ========================================================
+      debugPrint('🔑 Token refresh result: $refreshResult');
 
-      if (_isRefreshing &&
-          _refreshFuture != null) {
-        debugPrint(
-          '⏳ Token refresh already running → waiting...',
-        );
-
-        refreshResult = await _refreshFuture!;
+      if (refreshResult == RefreshResult.success) {
+        debugPrint('✅ Token refresh successful');
+      } else if (refreshResult == RefreshResult.networkError) {
+        debugPrint('🌐 Refresh API network error → keeping session');
+        return handler.next(err);
+      } else if (refreshResult == RefreshResult.invalidRefreshToken) {
+        debugPrint('🔐 Refresh token is invalid/expired');
+        // Session clear panradhu session layer decision.
+        return handler.next(err);
       } else {
-        // ======================================================
-        // START TOKEN REFRESH
-        // ======================================================
-
-        _isRefreshing = true;
-
-        final Future<RefreshResult> future =
-        _performRefresh(refreshToken);
-
-        _refreshFuture = future;
-
-        try {
-          refreshResult = await future;
-        } finally {
-          _isRefreshing = false;
-          _refreshFuture = null;
-        }
-      }
-
-      // ========================================================
-      // REFRESH RESULT
-      // ========================================================
-
-      debugPrint(
-        '🔑 Token refresh result: $refreshResult',
-      );
-
-      // ========================================================
-      // REFRESH SUCCESS
-      // ========================================================
-
-      if (refreshResult ==
-          RefreshResult.success) {
-        debugPrint(
-          '✅ Token refresh successful',
-        );
-      }
-
-      // ========================================================
-      // NETWORK ERROR
-      // ========================================================
-
-      else if (refreshResult ==
-          RefreshResult.networkError) {
-        debugPrint(
-          '🌐 Refresh API network error',
-        );
-
-        debugPrint(
-          '⚠️ Keeping existing session/tokens',
-        );
-
-        // IMPORTANT:
-        // Do NOT clear tokens.
-        // Do NOT logout.
-        // Do NOT navigate to LoginScreen.
-
+        debugPrint('⚠️ Token refresh failed');
         return handler.next(err);
       }
 
-      // ========================================================
-      // INVALID REFRESH TOKEN
-      // ========================================================
-
-      else if (refreshResult ==
-          RefreshResult.invalidRefreshToken) {
-        debugPrint(
-          '🔐 Refresh token is invalid/expired',
-        );
-
-        // IMPORTANT:
-        // Do not clear session directly here.
-        // Let the authentication/session layer decide.
-
-        return handler.next(err);
-      }
-
-      // ========================================================
-      // OTHER REFRESH FAILURE
-      // ========================================================
-
-      else {
-        debugPrint(
-          '⚠️ Token refresh failed',
-        );
-
-        // Keep existing tokens.
-        // Do not logout because of unknown/network errors.
-
-        return handler.next(err);
-      }
-
-      // ========================================================
-      // GET NEW ACCESS TOKEN
-      // ========================================================
-
-      final latestPrefs =
-      await SharedPreferences.getInstance();
-
+      final latestPrefs = await SharedPreferences.getInstance();
       final String? newAccessToken =
           latestPrefs.getString('access_token') ??
               latestPrefs.getString('auth_token');
 
-      if (newAccessToken == null ||
-          newAccessToken.trim().isEmpty) {
-        debugPrint(
-          '❌ New access token not found after refresh',
-        );
-
+      if (newAccessToken == null || newAccessToken.trim().isEmpty) {
+        debugPrint('❌ New access token not found after refresh');
         return handler.next(err);
       }
 
-      // ========================================================
-      // UPDATE ORIGINAL REQUEST
-      // ========================================================
+      debugPrint('🔄 Retrying original request with new access token');
 
-      debugPrint(
-        '🔄 Retrying original request with new access token',
-      );
+      final Response response = await _retryRequest(request, newAccessToken);
 
-      // ========================================================
-      // RETRY ORIGINAL REQUEST
-      // ========================================================
-
-      final Response response =
-      await _retryRequest(request, newAccessToken);
-
-      debugPrint(
-        '✅ Original request succeeded after token refresh',
-      );
-
+      debugPrint('✅ Original request succeeded after token refresh');
       return handler.resolve(response);
     } on DioException catch (e) {
-      // The refresh worked and the retry reached the server, but the retry
-      // itself failed (e.g. 402 quota/plan limit, 400, 500). Surface THAT
-      // error. Returning the original 401 here hid the real reason and made
-      // the app show "Invalid or expired token" even though the token was fine.
-      debugPrint(
-        '❌ Retry after refresh failed: ${e.response?.statusCode}',
-      );
-
+      // Refresh success, retry la vera error (402, 400, 500) - adhaiye kaattanum
+      debugPrint('❌ Retry after refresh failed: ${e.response?.statusCode}');
       return handler.next(e);
     } catch (e, stackTrace) {
-      debugPrint(
-        '❌ Token refresh/retry exception: $e',
-      );
-
-      debugPrintStack(
-        stackTrace: stackTrace,
-      );
-
-      // IMPORTANT:
-      // Never clear session because of network/
-      // connection/timeout exceptions.
-
+      debugPrint('❌ Token refresh/retry exception: $e');
+      debugPrintStack(stackTrace: stackTrace);
       return handler.next(err);
     }
   }
@@ -294,7 +127,7 @@ class TokenRefreshInterceptor extends Interceptor {
       ..removeWhere((k, _) => k.toLowerCase() == 'authorization');
     headers['Authorization'] = 'Bearer $accessToken';
 
-    // A FormData body is single-use; it must be cloned to be sent again.
+    // FormData single-use, so clone pannanum
     Object? data = request.data;
     if (data is FormData) data = data.clone();
 
@@ -308,40 +141,61 @@ class TokenRefreshInterceptor extends Interceptor {
   }
 
   // ============================================================
+  // SINGLE REFRESH ENTRY POINT
+  // (app start, pre-request check, 401 fallback - ellam idhu vazhiya thaan)
+  // ============================================================
+
+  Future<RefreshResult> refreshAccessTokenOnAppStart() async {
+    // Already running na adhe future ah wait pannum.
+    // Check -> assign idaiyila await illa, so race illa.
+    if (_refreshFuture != null) {
+      debugPrint('⏳ Refresh already running → waiting...');
+      return _refreshFuture!;
+    }
+
+    final future = _runRefresh();
+    _refreshFuture = future;
+    _isRefreshing = true;
+
+    try {
+      final result = await future;
+      debugPrint('🔑 Refresh result: $result');
+      return result;
+    } finally {
+      _isRefreshing = false;
+      _refreshFuture = null;
+    }
+  }
+
+  Future<RefreshResult> _runRefresh() async {
+    final prefs = await SharedPreferences.getInstance();
+    final refreshToken = prefs.getString('refresh_token');
+
+    if (refreshToken == null || refreshToken.trim().isEmpty) {
+      debugPrint('❌ No refresh token');
+      return RefreshResult.invalidRefreshToken;
+    }
+    return _performRefresh(refreshToken);
+  }
+
+  // ============================================================
   // PERFORM REFRESH
   // ============================================================
 
-  Future<RefreshResult> _performRefresh(
-      String refreshToken,
-      ) async {
+  Future<RefreshResult> _performRefresh(String refreshToken) async {
     try {
-      debugPrint('');
-      debugPrint(
-        '==============================================',
-      );
-      debugPrint(
-        '🔄 ACCESS TOKEN EXPIRED',
-      );
-      debugPrint(
-        '📡 Calling Refresh Token API...',
-      );
-      debugPrint(
-        '==============================================',
-      );
+      debugPrint('==============================================');
+      debugPrint('🔄 ACCESS TOKEN EXPIRED');
+      debugPrint('📡 Calling Refresh Token API...');
+      debugPrint('==============================================');
 
-      // ========================================================
-      // SEPARATE DIO
-      // ========================================================
-
+      // Separate Dio (interceptor recursion varaama irukka)
       final Dio refreshDio = Dio(
         BaseOptions(
           baseUrl: dio.options.baseUrl,
-          connectTimeout:
-          const Duration(seconds: 30),
-          sendTimeout:
-          const Duration(seconds: 30),
-          receiveTimeout:
-          const Duration(seconds: 30),
+          connectTimeout: const Duration(seconds: 30),
+          sendTimeout: const Duration(seconds: 30),
+          receiveTimeout: const Duration(seconds: 30),
           headers: const {
             'Accept': 'application/json',
             'Content-Type': 'application/json',
@@ -349,311 +203,87 @@ class TokenRefreshInterceptor extends Interceptor {
         ),
       );
 
-      // ========================================================
-      // REFRESH API
-      // ========================================================
-
-      final Response response =
-      await refreshDio.post(
+      final Response response = await refreshDio.post(
         ApiEndpoints.refreshToken,
-        data: {
-          'refresh_token': refreshToken,
-        },
+        data: {'refresh_token': refreshToken},
       );
 
-      debugPrint(
-        '🔑 Refresh API status: ${response.statusCode}',
-      );
+      debugPrint('🔑 Refresh API status: ${response.statusCode}');
 
-      debugPrint(
-        '🔑 Refresh API response received (body hidden, contains tokens)',
-      );
-
-      // ========================================================
-      // INVALID REFRESH TOKEN
-      // ========================================================
-
-      if (response.statusCode == 401 ||
-          response.statusCode == 403) {
-        debugPrint(
-          '❌ REFRESH TOKEN INVALID / EXPIRED',
-        );
-
+      if (response.statusCode == 401 || response.statusCode == 403) {
+        debugPrint('❌ REFRESH TOKEN INVALID / EXPIRED');
         return RefreshResult.invalidRefreshToken;
       }
 
-      // ========================================================
-      // OTHER HTTP FAILURE
-      // ========================================================
-
-      if (response.statusCode != 200 &&
-          response.statusCode != 201) {
-        debugPrint(
-          '❌ Refresh API failed: '
-              '${response.statusCode}',
-        );
-
+      if (response.statusCode != 200 && response.statusCode != 201) {
+        debugPrint('❌ Refresh API failed: ${response.statusCode}');
         return RefreshResult.failed;
       }
-
-      // ========================================================
-      // VALIDATE RESPONSE
-      // ========================================================
 
       final dynamic body = response.data;
 
       if (body is! Map) {
-        debugPrint(
-          '❌ Invalid refresh response',
-        );
-
+        debugPrint('❌ Invalid refresh response');
         return RefreshResult.failed;
       }
 
-      // ========================================================
-      // TOKEN DATA
-      // ========================================================
-
-      final dynamic rawData =
-      body['data'];
-
-      final Map<dynamic, dynamic> tokenData =
-      rawData is Map
-          ? rawData
-          : body;
-
-      // ========================================================
-      // ACCESS TOKEN
-      // ========================================================
+      final dynamic rawData = body['data'];
+      final Map<dynamic, dynamic> tokenData = rawData is Map ? rawData : body;
 
       final dynamic accessToken =
           tokenData['access_token'] ??
               tokenData['accessToken'] ??
               tokenData['token'];
 
-      // ========================================================
-      // REFRESH TOKEN
-      // ========================================================
-
       final dynamic newRefreshToken =
           tokenData['refresh_token'] ??
               tokenData['refreshToken'] ??
               refreshToken;
 
-      // ========================================================
-      // ACCESS TOKEN VALIDATION
-      // ========================================================
-
-      if (accessToken == null ||
-          accessToken.toString().trim().isEmpty) {
-        debugPrint(
-          '❌ Refresh API did not return access token',
-        );
-
+      if (accessToken == null || accessToken.toString().trim().isEmpty) {
+        debugPrint('❌ Refresh API did not return access token');
         return RefreshResult.failed;
       }
 
-      // ========================================================
-      // SAVE TOKENS TO API HANDLER
-      // ========================================================
-
+      // ApiHandler.setTokens ye auth_token + refresh_token save pannum
       await ApiHandler.instance.setTokens(
         token: accessToken.toString(),
-        refreshToken:
-        newRefreshToken.toString(),
+        refreshToken: newRefreshToken.toString(),
       );
 
-      // ========================================================
-      // SAVE TOKENS TO SHARED PREFERENCES
-      // ========================================================
+      // access_token key um save pannanum (interceptor idha padikkum)
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('access_token', accessToken.toString());
+      await prefs.setString('auth_token', accessToken.toString());
+      await prefs.setString('refresh_token', newRefreshToken.toString());
 
-      final prefs =
-      await SharedPreferences.getInstance();
-
-      await prefs.setString(
-        'access_token',
-        accessToken.toString(),
-      );
-
-      await prefs.setString(
-        'auth_token',
-        accessToken.toString(),
-      );
-
-      await prefs.setString(
-        'refresh_token',
-        newRefreshToken.toString(),
-      );
-
-      // ========================================================
-      // SUCCESS LOG
-      // ========================================================
-
-      debugPrint('');
-      debugPrint(
-        '==============================================',
-      );
-      debugPrint(
-        '✅ NEW ACCESS TOKEN GENERATED',
-      );
-      debugPrint(
-        '✅ NEW REFRESH TOKEN SAVED',
-      );
-      debugPrint(
-        '==============================================',
-      );
-      debugPrint('');
+      debugPrint('✅ NEW ACCESS TOKEN GENERATED');
+      debugPrint('✅ NEW REFRESH TOKEN SAVED');
 
       return RefreshResult.success;
     } on DioException catch (e) {
-      // ========================================================
-      // DIO ERROR
-      // ========================================================
+      debugPrint('❌ Refresh API DioException');
+      debugPrint('Type: ${e.type}');
+      debugPrint('Status: ${e.response?.statusCode}');
+      debugPrint('Response: ${e.response?.data}');
 
-      debugPrint(
-        '❌ Refresh API DioException',
-      );
-
-      debugPrint(
-        'Type: ${e.type}',
-      );
-
-      debugPrint(
-        'Status: ${e.response?.statusCode}',
-      );
-
-      debugPrint(
-        'Response: ${e.response?.data}',
-      );
-
-      // ========================================================
-      // NO RESPONSE
-      // ========================================================
-      //
-      // Means request did not get a server response.
-      //
-      // Examples:
-      // - No internet
-      // - DNS failure
-      // - Failed host lookup
-      // - Connection refused
-      // - Timeout
-      // ========================================================
-
+      // Response illa = network problem
       if (e.response == null) {
-        debugPrint(
-          '🌐 REFRESH API NETWORK ERROR',
-        );
-
-        debugPrint(
-          '⚠️ KEEPING EXISTING SESSION',
-        );
-
+        debugPrint('🌐 REFRESH API NETWORK ERROR → KEEPING SESSION');
         return RefreshResult.networkError;
       }
 
-      // ========================================================
-      // INVALID REFRESH TOKEN
-      // ========================================================
-
-      if (e.response?.statusCode == 401 ||
-          e.response?.statusCode == 403) {
-        debugPrint(
-          '❌ REFRESH TOKEN INVALID / EXPIRED',
-        );
-
+      if (e.response?.statusCode == 401 || e.response?.statusCode == 403) {
+        debugPrint('❌ REFRESH TOKEN INVALID / EXPIRED');
         return RefreshResult.invalidRefreshToken;
       }
 
-      // ========================================================
-      // OTHER SERVER ERROR
-      // ========================================================
-
-      debugPrint(
-        '⚠️ REFRESH API SERVER ERROR',
-      );
-
+      debugPrint('⚠️ REFRESH API SERVER ERROR');
       return RefreshResult.failed;
     } catch (e, stackTrace) {
-      debugPrint(
-        '❌ Refresh API Exception: $e',
-      );
-
-      debugPrintStack(
-        stackTrace: stackTrace,
-      );
-
-      // Do not clear session.
-
+      debugPrint('❌ Refresh API Exception: $e');
+      debugPrintStack(stackTrace: stackTrace);
       return RefreshResult.failed;
-    }
-  }
-
-  // ============================================================
-  // REFRESH ACCESS TOKEN ON APP START
-  // ============================================================
-
-  Future<RefreshResult>
-  refreshAccessTokenOnAppStart() async {
-    // ==========================================================
-    // ALREADY REFRESHING
-    // ==========================================================
-
-    if (_isRefreshing &&
-        _refreshFuture != null) {
-      debugPrint(
-        '⏳ Startup refresh already running → waiting...',
-      );
-
-      return await _refreshFuture!;
-    }
-
-    // ==========================================================
-    // GET REFRESH TOKEN
-    // ==========================================================
-
-    final prefs =
-    await SharedPreferences.getInstance();
-
-    final String? refreshToken =
-    prefs.getString('refresh_token');
-
-    // ==========================================================
-    // NO REFRESH TOKEN
-    // ==========================================================
-
-    if (refreshToken == null ||
-        refreshToken.trim().isEmpty) {
-      debugPrint(
-        '❌ No refresh token on app start',
-      );
-
-      return RefreshResult.invalidRefreshToken;
-    }
-
-    // ==========================================================
-    // START REFRESH
-    // ==========================================================
-
-    _isRefreshing = true;
-
-    final Future<RefreshResult> future =
-    _performRefresh(refreshToken);
-
-    _refreshFuture = future;
-
-    try {
-      final RefreshResult result =
-      await future;
-
-      debugPrint(
-        '🔑 Startup refresh result: $result',
-      );
-
-      return result;
-    } finally {
-      _isRefreshing = false;
-      _refreshFuture = null;
     }
   }
 }

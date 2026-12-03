@@ -11,7 +11,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'package:webview_flutter_android/webview_flutter_android.dart';
 
-import 'Repository/refresh_token.dart';
 import 'core/api/api_endpoints.dart';
 import 'core/api/api_handler.dart';
 import 'core/api/api_interceptor.dart';
@@ -30,7 +29,7 @@ const Duration _kStartupTimeout = Duration(seconds: 8);
 
 void main() {
   runZonedGuarded(
-    () async {
+        () async {
       WidgetsFlutterBinding.ensureInitialized();
 
       FlutterError.onError = (details) {
@@ -73,18 +72,19 @@ void main() {
 
       runApp(const MyApp());
     },
-    (error, stackTrace) {
+        (error, stackTrace) {
       debugPrint('❌ Uncaught error: $error');
       debugPrintStack(stackTrace: stackTrace);
     },
   );
 }
 
-/// ApiHandler init + stored tokens load + ore oru thadavai token refresh.
-/// (Munnadi _initApi and _initializeApp rendum refresh call pannichu,
-/// ippo onnaaga merge pannirukken.)
+/// ApiHandler init + stored tokens load + token refresh.
+/// Refresh ellam TokenRefreshInterceptor.refreshAccessTokenOnAppStart() vazhiya
+/// mattum nadakkum, so rendu refresh same time-la poagaadhu.
 Future<void> _initApi() async {
   final dioForInterceptor = Dio(BaseOptions(baseUrl: ApiEndpoints.baseUrl));
+  final tokenInterceptor = TokenRefreshInterceptor(dioForInterceptor);
 
   ApiHandler.init(
     baseUrl: ApiEndpoints.baseUrl,
@@ -94,13 +94,16 @@ Future<void> _initApi() async {
     rethrowExceptions: false,
     showToastOnError: true,
     defaultToastPosition: ApiToastPosition.bottom,
-    interceptor: TokenRefreshInterceptor(dioForInterceptor),
+    interceptor: tokenInterceptor,
+    // Request munnaadi token expire aagirundha ApiHandler idhai call pannum
+    tokenRefresher: () async {
+      await tokenInterceptor.refreshAccessTokenOnAppStart();
+    },
   );
 
   final prefs = await SharedPreferences.getInstance();
 
   // Login 'access_token' nu save pannudhu, main 'auth_token' nu padikkudhu.
-  // Rendaiyum check pannurom.
   final accessToken =
       prefs.getString('auth_token') ?? prefs.getString('access_token');
   final refreshToken = prefs.getString('refresh_token');
@@ -115,45 +118,15 @@ Future<void> _initApi() async {
     );
   } else {
     debugPrint('✅ No stored session');
-  }
-
-  // Refresh token illana (first install / logout) -> direct-a app open.
-  if (refreshToken == null || refreshToken.isEmpty) {
     return;
   }
 
-  try {
-    // Separate Dio: 401 interceptor recursion varaama irukka.
-    final refreshDio = Dio(
-      BaseOptions(
-        baseUrl: ApiEndpoints.baseUrl,
-        connectTimeout: const Duration(seconds: 6),
-        receiveTimeout: const Duration(seconds: 6),
-        headers: const {
-          'Content-Type': 'application/json',
-          'Accept': 'application/json',
-        },
-      ),
-    );
+  // Refresh token illana (first install / logout) -> direct-a app open.
+  if (refreshToken == null || refreshToken.isEmpty) return;
 
-    final repository = RefreshRepository(refreshDio);
-    final result = await repository.refreshToken(refreshToken: refreshToken);
-
-    if (result == null) {
-      debugPrint('❌ Startup refresh failed; keeping stored access token');
-      return;
-    }
-
-    await ApiHandler.instance.setTokens(
-      token: result.accessToken,
-      refreshToken: result.refreshToken,
-    );
-
-    debugPrint('✅ Startup token refresh completed');
-  } catch (e, stackTrace) {
-    debugPrint('❌ Startup refresh error: $e');
-    debugPrintStack(stackTrace: stackTrace);
-  }
+  // Same refresh path. Startup timeout aanalum background la mudiyum,
+  // appo API call vandha adhe in-flight refresh ah wait pannum.
+  await tokenInterceptor.refreshAccessTokenOnAppStart();
 }
 
 class MyApp extends StatefulWidget {

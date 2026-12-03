@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:dio/dio.dart';
@@ -17,40 +18,10 @@ import 'models/api_request_config.dart';
 import 'models/api_result.dart';
 import 'models/multipart_file_entry.dart';
 
-// ─────────────────────────────────────────────────────────────────────────────
-// ApiHandler
-// ─────────────────────────────────────────────────────────────────────────────
-
 /// Singleton HTTP handler.
 ///
-/// ### Initialisation (call once in `main`)
-/// ```dart
-/// ApiHandler.init(
-///   baseUrl: 'https://api.example.com',
-///   defaultContentType: ApiContentType.json,
-///   rethrowExceptions: false,
-///   showToastOnError: true,
-/// );
-/// ```
-///
-/// ### Setting tokens after authentication
-/// ```dart
-/// ApiHandler.instance.setTokens(
-///   token: 'eyJ...',
-///   refreshToken: 'eyJ...',
-/// );
-/// ```
-///
-/// ### Making a request (via [ApiRepository])
-/// ```dart
-/// final result = await ApiRepository.instance.request<Map<String, dynamic>>(
-///   config: ApiRequestConfig(
-///     endpoint: '/auth/login',
-///     method: ApiMethod.post,
-///     body: {'username': 'john', 'password': '1234'},
-///   ),
-/// );
-/// ```
+/// Token expire aagirundha request anuppurathukku munnadiye refresh pannum.
+/// Refresh mudiyura varai request future mudiyadhu, so screen loader thodarum.
 class ApiHandler {
   ApiHandler._();
 
@@ -58,8 +29,8 @@ class ApiHandler {
 
   static ApiHandler get instance {
     assert(
-      _instance != null,
-      'ApiHandler.init() must be called before accessing ApiHandler.instance.',
+    _instance != null,
+    'ApiHandler.init() must be called before accessing ApiHandler.instance.',
     );
     return _instance!;
   }
@@ -67,6 +38,9 @@ class ApiHandler {
   late Dio _dio;
   String? _token;
   String? _refreshToken;
+
+  /// Token refresh panna main.dart la irundhu pass pannura callback.
+  Future<void> Function()? _tokenRefresher;
 
   late ApiContentType _defaultContentType;
   late int _defaultConnectTimeoutMs;
@@ -86,9 +60,11 @@ class ApiHandler {
     ApiToastPosition defaultToastPosition = ApiToastPosition.bottom,
     Map<String, String> extraDefaultHeaders = const {},
     Interceptor? interceptor,
+    Future<void> Function()? tokenRefresher,
   }) {
     _instance = ApiHandler._();
 
+    _instance!._tokenRefresher = tokenRefresher;
     _instance!._defaultContentType = defaultContentType;
     _instance!._defaultConnectTimeoutMs = connectTimeoutMs;
     _instance!._defaultReceiveTimeoutMs = receiveTimeoutMs;
@@ -118,7 +94,6 @@ class ApiHandler {
       );
     }
 
-    // Add your custom interceptor AFTER refresh interceptor.
     if (interceptor != null) {
       _instance!._dio.interceptors.add(interceptor);
     }
@@ -126,9 +101,6 @@ class ApiHandler {
 
   String get baseUrl => _dio.options.baseUrl;
 
-  /// Exposes the single Dio instance used by the app.
-  /// The refresh interceptor must use this instance so refreshed tokens
-  /// and retried requests stay on the same client.
   Dio get dio => _dio;
 
   void updateBaseUrl(String newBaseUrl) {
@@ -170,6 +142,50 @@ class ApiHandler {
   String? get token => _token;
   String? get refreshToken => _refreshToken;
 
+  // ───────────────────────────────────────────────────────────────
+  // TOKEN PRE-CHECK
+  // ───────────────────────────────────────────────────────────────
+
+  /// Token expire aagirundha (or 30s la expire aagum na) refresh mudiyura
+  /// varai wait pannum. Refresh mudinjathum _token update aagidum.
+  Future<void> _ensureFreshToken() async {
+    final current = _token;
+    if (current == null || current.isEmpty) return;
+    if (!_isJwtExpired(current)) return;
+
+    final refresher = _tokenRefresher;
+    if (refresher == null) return;
+
+    try {
+      debugPrint('⏳ Access token expired → refreshing before request');
+      await refresher();
+    } catch (e) {
+      debugPrint('❌ Pre-request refresh error: $e');
+    }
+  }
+
+  bool _isJwtExpired(String token, {int skewSeconds = 30}) {
+    try {
+      final parts = token.split('.');
+      if (parts.length != 3) return false; // JWT illa -> 401 fallback
+      final payload = utf8.decode(
+        base64Url.decode(base64Url.normalize(parts[1])),
+      );
+      final exp = (jsonDecode(payload) as Map)['exp'];
+      if (exp is! num) return false;
+      final expiry = DateTime.fromMillisecondsSinceEpoch(exp.toInt() * 1000);
+      return DateTime.now().isAfter(
+        expiry.subtract(Duration(seconds: skewSeconds)),
+      );
+    } catch (_) {
+      return false;
+    }
+  }
+
+  // ───────────────────────────────────────────────────────────────
+  // REQUEST
+  // ───────────────────────────────────────────────────────────────
+
   Future<ApiResult<T>> request<T>({
     required ApiRequestConfig config,
     T Function(dynamic json)? fromJson,
@@ -179,6 +195,7 @@ class ApiHandler {
     final toastPos = config.toastPosition ?? defaultToastPosition;
 
     try {
+      await _ensureFreshToken();
       final response = await _executeRequest(config);
       return _parseResponse<T>(response, fromJson);
     } on DioException catch (e) {
@@ -253,9 +270,9 @@ class ApiHandler {
   }
 
   Map<String, String> _buildHeaders(
-    ApiContentType contentType,
-    Map<String, String>? extra,
-  ) {
+      ApiContentType contentType,
+      Map<String, String>? extra,
+      ) {
     final headers = <String, String>{};
     if (_token != null) {
       headers[ApiHeaderKey.authorization.value] = 'Bearer $_token';
@@ -281,9 +298,9 @@ class ApiHandler {
   }
 
   ApiResult<T> _parseResponse<T>(
-    Response<dynamic> response,
-    T Function(dynamic json)? fromJson,
-  ) {
+      Response<dynamic> response,
+      T Function(dynamic json)? fromJson,
+      ) {
     final statusCode = response.statusCode ?? 0;
     if (statusCode >= 200 && statusCode < 300) {
       try {
@@ -307,7 +324,7 @@ class ApiHandler {
       ApiError(
         type: ApiErrorType.serverError,
         message:
-            _extractServerMessage(response.data) ??
+        _extractServerMessage(response.data) ??
             'Server error ($statusCode)',
         statusCode: statusCode,
         serverData: response.data,
@@ -320,6 +337,7 @@ class ApiHandler {
       case DioExceptionType.connectionTimeout:
       case DioExceptionType.sendTimeout:
       case DioExceptionType.receiveTimeout:
+      case DioExceptionType.transformTimeout:
         return ApiError(
           type: ApiErrorType.timeout,
           message: 'Request timed out. Please try again.',
@@ -343,7 +361,7 @@ class ApiHandler {
         return ApiError(
           type: ApiErrorType.serverError,
           message:
-              _extractServerMessage(e.response?.data) ??
+          _extractServerMessage(e.response?.data) ??
               'Server error (${statusCode ?? 'unknown'})',
           statusCode: statusCode,
           serverData: e.response?.data,
@@ -361,9 +379,6 @@ class ApiHandler {
           statusCode: e.response?.statusCode,
           serverData: e.response?.data,
         );
-      case DioExceptionType.transformTimeout:
-        // TODO: Handle this case.
-        throw UnimplementedError();
     }
   }
 
@@ -371,7 +386,6 @@ class ApiHandler {
     if (data == null) return null;
     if (data is String && data.isNotEmpty) return data;
     if (data is Map) {
-      // 1. சாதாரண கீ-க்களை செக் செய்வது
       for (final key in const [
         'message',
         'error',
@@ -382,7 +396,7 @@ class ApiHandler {
         final val = data[key];
         if (val is String && val.isNotEmpty) return val;
 
-        // 🚀 2. 'error' ஒரு ம্যাপ-ஆக (Nested Map) இருந்தால் அதனுள் உள்ள 'message'-ஐ எடுப்பது
+        // 'error' oru Map ah irundha ulla irukkura 'message' edukkum
         if (key == 'error' && val is Map) {
           final nestedMsg = val['message'];
           if (nestedMsg is String && nestedMsg.isNotEmpty) return nestedMsg;

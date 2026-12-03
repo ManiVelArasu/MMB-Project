@@ -2,8 +2,8 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-/// Length of the exported MP4 / GIF.
-const int kExportDurationMs = 6000;
+/// Length of the exported MP4 / GIF (5 - 10 s, set by the export sheet).
+int kExportDurationMs = 5000;
 
 /// When non-null the export renderer is driving time: every animated item
 /// renders the frame for this timestamp (ms) instead of its own preview clock.
@@ -235,12 +235,15 @@ class ItemAnimationTimeline {
 
   /// Video / GIF timeline: entrance starts after the delay, the item rests,
   /// and the exit (if any) finishes exactly at the end of the clip.
+  /// [totalMs] defaults to the current [kExportDurationMs] (5 - 10 s).
   static ({double progress, bool entering}) atExport(
       ItemAnimationMode mode,
       double tMs,
       double delayMs, {
-        int totalMs = kExportDurationMs,
+        int? totalMs,
       }) {
+    final endMs = totalMs ?? kExportDurationMs;
+
     double entrance(double ms) =>
         Curves.easeOutCubic.transform((ms / _effectMs).clamp(0.0, 1.0));
     double exit(double ms) =>
@@ -248,7 +251,7 @@ class ItemAnimationTimeline {
 
     final hasEntrance = mode != ItemAnimationMode.exit;
     final hasExit = mode != ItemAnimationMode.entrance;
-    final exitStart = (totalMs - _effectMs).toDouble();
+    final exitStart = (endMs - _effectMs).toDouble();
     final entranceEnd = delayMs + (hasEntrance ? _effectMs : 0);
 
     if (hasExit && tMs >= exitStart && tMs >= entranceEnd) {

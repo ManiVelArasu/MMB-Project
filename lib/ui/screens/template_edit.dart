@@ -21,6 +21,7 @@ import 'package:mmb_app/global/native_picker.dart';
 import 'package:mmb_app/ui/screens/widget/canva_color_picker.dart';
 import 'package:mmb_app/ui/screens/widget/dwonload_widget.dart';
 import 'package:mmb_app/ui/screens/widget/empty_state.dart';
+import 'package:mmb_app/ui/screens/video_widget/editor_video.dart' show kExportVideoSeekers, kExportVideoLengthsMs;
 import 'package:mmb_app/utils/theme/app.colors.dart';
 import 'package:mmb_app/utils/theme/app.fonts.dart';
 import 'package:path_provider/path_provider.dart';
@@ -206,6 +207,11 @@ class _EditorViewState extends State<EditorView> {
 
   /// 0 = Effects (text only), 1 = Animate.
   int _animatePanelTab = 1;
+
+  /// MP4 / GIF length in seconds. Default 5, user can raise it up to 10.
+  static const int _kMinExportSeconds = 5;
+  static const int _kMaxExportSeconds = 10;
+  int _exportSeconds = _kMinExportSeconds;
   // Compact docked panel so the canvas stays big while an animation plays.
   bool _animatePanelCollapsed = false;
 
@@ -12793,6 +12799,7 @@ class _EditorViewState extends State<EditorView> {
   }
 
   Future<void> _exportCurrentPageZip(BuildContext context) async {
+    if (_blockIfLocked(context)) return;
     final provider = context.read<EditorProvider>();
     try {
       final pngFile = await _renderCurrentPagePng(provider);
@@ -12853,6 +12860,237 @@ class _EditorViewState extends State<EditorView> {
     } catch (e) {
       Fluttertoast.showToast(msg: 'Unable to create ZIP');
     }
+  }
+
+  // ================= DOWNLOAD LOCK + ANIMATION CHECK =================
+
+  /// Same flag that draws the watermark: template `is_locked == true`
+  /// (or a saved project made from a premium template).
+  bool _isDownloadLocked(EditorProvider provider) => _isFreeTemplate(provider);
+
+  /// MP4 / GIF only make sense when something moves on the current page:
+  /// an item animation, a text effect, a video (or video background) or a GIF.
+  bool _hasAnimatedContent(EditorProvider provider) {
+    for (final item in provider.items) {
+      final id = item.id;
+      if (id == null) continue;
+      if (item.type == 'video') return true;
+      if (!provider.itemAnimation(id).isNone) return true;
+      if (item.type == 'text' && !provider.textEffect(id).isNone) return true;
+      final url = (item.contentUrl ?? '').toLowerCase().split('?').first;
+      if (url.endsWith('.gif')) return true;
+    }
+    return false;
+  }
+
+  bool _hasVideoContent(EditorProvider provider) =>
+      provider.items.any((e) => e.type == 'video');
+
+  /// Design with a video: the export is exactly as long as the video.
+  /// Animation-only design: the length chosen with the slider (5 - 10 s).
+  int _exportLengthMs(EditorProvider provider) {
+    if (_hasVideoContent(provider) && kExportVideoLengthsMs.isNotEmpty) {
+      return kExportVideoLengthsMs.values.reduce(math.max);
+    }
+    return _exportSeconds * 1000;
+  }
+
+  /// Design that is ONLY one video filling the whole canvas (no text, image,
+  /// shape, mask...): the original file can be saved as it is, with its own
+  /// sound and quality, and no frame rendering. Returns its url / path, or
+  /// null when the design has anything else on it.
+  String? _directVideoSource(EditorProvider provider) {
+    final items = provider.items;
+    final videos = items.where((e) => e.type == 'video').toList();
+    if (videos.length != 1 || items.length != 1) return null;
+    final v = videos.first;
+    final url = (v.contentUrl ?? '').trim();
+    if (url.isEmpty) return null;
+    final id = v.id ?? '';
+    if ((provider.imageMaskUrl(id) ?? '').trim().isNotEmpty) return null;
+    if (!provider.itemAnimation(id).isNone) return null;
+    final w = v.width * v.scale;
+    final h = v.height * v.scale;
+    final fillsCanvas =
+        w >= provider.canvasWidth - 2 && h >= provider.canvasHeight - 2;
+    final sameRatio =
+        ((w / h) - (provider.canvasWidth / provider.canvasHeight)).abs() < 0.01;
+    return (fillsCanvas && sameRatio) ? url : null;
+  }
+
+  /// Saves the original video file to the gallery (sound included).
+  Future<void> _saveOriginalVideo(String source) async {
+    final tmp = await getTemporaryDirectory();
+    String path = source;
+    var downloaded = false;
+    if (source.startsWith('http://') || source.startsWith('https://')) {
+      path = '${tmp.path}/MMB_${DateTime.now().millisecondsSinceEpoch}.mp4';
+      await Dio().download(source, path);
+      downloaded = true;
+    } else if (source.startsWith('file://')) {
+      path = Uri.parse(source).toFilePath();
+    }
+    await Gal.putVideo(path, album: 'MMB');
+    if (downloaded) {
+      try {
+        await File(path).delete();
+      } catch (_) {}
+    }
+  }
+
+  /// Returns true (and shows the unlock dialog) when the download must stop.
+  bool _blockIfLocked(BuildContext context) {
+    final provider = context.read<EditorProvider>();
+    if (!_isDownloadLocked(provider)) return false;
+    _showUnlockDialog(context);
+    return true;
+  }
+
+  Future<void> _showUnlockDialog(BuildContext context) {
+    const red = Color(0xFFED1C24);
+
+    Widget perk(String title, String sub) => Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Icon(Icons.check_circle_rounded, color: red, size: 18),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                AppText(
+                  title,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w600,
+                    fontSize: 13,
+                  ),
+                ),
+                AppText(
+                  sub,
+                  style: const TextStyle(fontSize: 11, color: Colors.black54),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+
+    return showDialog<void>(
+      context: context,
+      useRootNavigator: true,
+      builder: (dialogContext) => Dialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  const Expanded(
+                    child: AppText(
+                      'Unlock & Download',
+                      style: TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                  InkWell(
+                    onTap: () => Navigator.of(dialogContext).pop(),
+                    child: const Icon(Icons.close_rounded, color: red),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              const AppText(
+                "You've created it. Now make it yours - get Premium and "
+                'export your finished design.',
+                style: TextStyle(fontSize: 12, color: Colors.black54),
+              ),
+              const SizedBox(height: 14),
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  border: Border.all(color: Colors.black12),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const AppText(
+                      'YOUR PREMIUM INCLUDES',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: Colors.black54,
+                      ),
+                    ),
+                    perk('Premium Templates', '1000 Templates & 1000 AI Credits'),
+                    perk('AI Creative Tools',
+                        'Create images, content, logos and more with AI.'),
+                    perk('More Design Options',
+                        'More assets, elements and creative possibilities.'),
+                    perk('Download & Publish',
+                        'Export your design, watermark-free, ready to share.'),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 16),
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: red,
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                  onPressed: () async {
+                    // Dialog stays open: plan screen opens on top of it.
+                    final planProvider = PlanProvider();
+                    final hasActivePlan = await planProvider
+                        .fetchMySubscription();
+                    if (!dialogContext.mounted) return;
+                    if (hasActivePlan) {
+                      await Navigator.pushNamed(
+                        dialogContext,
+                        '/MySubscriptionScreen',
+                      );
+                    } else {
+                      await Navigator.pushNamed(
+                        dialogContext,
+                        '/FreePlanScreen',
+                        arguments: {'showSkip': true},
+                      );
+                    }
+                  },
+                  child: const AppText(
+                    'UNLOCK PREMIUM & DOWNLOAD',
+                    style: TextStyle(fontWeight: FontWeight.w800),
+                  ),
+                ),
+              ),
+              Center(
+                child: TextButton(
+                  onPressed: () => Navigator.of(dialogContext).pop(),
+                  child: const AppText(
+                    'CONTINUE EDITING',
+                    style: TextStyle(color: red, fontWeight: FontWeight.w700),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   void _showExportSheet(BuildContext context, EditorProvider provider) {
@@ -12951,17 +13189,65 @@ class _EditorViewState extends State<EditorView> {
                   'PNG 2x',
                   () => run(() => _downloadProjectExport(context, scale: 2.0)),
                 ),
-                divider(),
-                row(
-                  Icons.movie_creation_outlined,
-                  'MP4 · 6s',
-                  () => run(() => _exportAnimated(context, gif: false)),
-                ),
-                row(
-                  Icons.gif_box_outlined,
-                  'GIF · 6s',
-                  () => run(() => _exportAnimated(context, gif: true)),
-                ),
+                if (_hasAnimatedContent(provider)) ...[
+                  divider(),
+                  StatefulBuilder(
+                    builder: (_, setSheetState) => Column(
+                      children: [
+                        if (!_hasVideoContent(provider))
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
+                          child: Row(
+                            children: [
+                              AppText(
+                                'Duration',
+                                style: TextStyle(
+                                  color: fg,
+                                  fontSize: AppFontSize.fontSize14,
+                                ),
+                              ),
+                              Expanded(
+                                child: Slider(
+                                  value: _exportSeconds.toDouble(),
+                                  min: _kMinExportSeconds.toDouble(),
+                                  max: _kMaxExportSeconds.toDouble(),
+                                  divisions:
+                                      _kMaxExportSeconds - _kMinExportSeconds,
+                                  label: '${_exportSeconds}s',
+                                  activeColor: const Color(0xFFED1C24),
+                                  onChanged: (v) => setSheetState(
+                                    () => _exportSeconds = v.round(),
+                                  ),
+                                ),
+                              ),
+                              AppText(
+                                '${_exportSeconds}s',
+                                style: TextStyle(
+                                  color: fg,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        row(
+                          Icons.movie_creation_outlined,
+                          'MP4 · ${(_exportLengthMs(provider) / 1000).round()}s',
+                          () => run(
+                            () => _exportAnimated(context, gif: false),
+                          ),
+                        ),
+                        row(
+                          Icons.gif_box_outlined,
+                          'GIF · ${(_exportLengthMs(provider) / 1000).round()}s',
+                          () => run(
+                            () => _exportAnimated(context, gif: true),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
                 divider(),
                 row(
                   Icons.data_object_rounded,
@@ -13002,7 +13288,12 @@ class _EditorViewState extends State<EditorView> {
     BuildContext context, {
     required bool gif,
   }) async {
+    if (_blockIfLocked(context)) return;
     final provider = context.read<EditorProvider>();
+    if (!_hasAnimatedContent(provider)) {
+      Fluttertoast.showToast(msg: 'Add an animation or video first');
+      return;
+    }
     final messenger = ScaffoldMessenger.of(context);
     final rootNavigator = Navigator.of(context, rootNavigator: true);
 
@@ -13064,6 +13355,20 @@ class _EditorViewState extends State<EditorView> {
         return;
       }
 
+      // Video only (no overlay, no music to add): no rendering at all, the
+      // original video file is saved with its own sound.
+      if (!gif && provider.selectedMusicPath == null) {
+        final direct = _directVideoSource(provider);
+        if (direct != null) {
+          label.value = 'Downloading video…';
+          await _saveOriginalVideo(direct);
+          messenger.showSnackBar(
+            const SnackBar(content: AppText('MP4 saved to Gallery')),
+          );
+          return;
+        }
+      }
+
       final object = _canvasKey.currentContext?.findRenderObject();
       if (object is! RenderRepaintBoundary) {
         messenger.showSnackBar(
@@ -13076,8 +13381,15 @@ class _EditorViewState extends State<EditorView> {
       if (mounted) setState(() => _isCapturingThumbnail = true);
       await WidgetsBinding.instance.endOfFrame;
 
-      final fps = gif ? 12 : 24;
-      final frames = kExportDurationMs ~/ 1000 * fps;
+      // Fewer frames = much faster export. Video designs: 15 fps, GIF: 12,
+      // animation-only MP4: 24 (smooth item animations).
+      final fps = gif ? 12 : (_hasVideoContent(provider) ? 15 : 24);
+      // Timeline length chosen in the export sheet (5 - 10 s). Item
+      // animations read kExportDurationMs (animation.dart: must be `int`,
+      // not `const`).
+      final lengthMs = _exportLengthMs(provider);
+      kExportDurationMs = lengthMs;
+      final frames = (lengthMs * fps / 1000).round();
       // MP4: full design size. GIF: half size (keeps the file small).
       final pixelRatio = _exportPixelRatio(object, gif ? 0.5 : 1.0);
 
@@ -13086,9 +13398,26 @@ class _EditorViewState extends State<EditorView> {
       workDir = await Directory('${tmp.path}/mmb_export_$stamp').create();
 
       final paths = <String>[];
+      final pending = <Future<void>>[];
+      Future<void> saveFrame(ui.Image image, String path) async {
+        try {
+          final data = await image.toByteData(format: ui.ImageByteFormat.png);
+          if (data == null) throw Exception('Frame capture failed');
+          await File(path).writeAsBytes(data.buffer.asUint8List());
+        } finally {
+          image.dispose();
+        }
+      }
+
       label.value = 'Rendering frames…';
       for (var i = 0; i < frames; i++) {
-        kExportClockMs.value = i * 1000.0 / fps;
+        final clockMs = i * 1000.0 / fps;
+        kExportClockMs.value = clockMs;
+        // Videos / video background: jump to the exact frame of this moment,
+        // so the clip runs at its own real speed in the MP4 / GIF.
+        for (final seek in kExportVideoSeekers.toList()) {
+          await seek(clockMs);
+        }
         await WidgetsBinding.instance.endOfFrame;
 
         final boundary =
@@ -13097,15 +13426,20 @@ class _EditorViewState extends State<EditorView> {
         if (boundary == null) throw Exception('Canvas disappeared');
 
         final image = await boundary.toImage(pixelRatio: pixelRatio);
-        final data = await image.toByteData(format: ui.ImageByteFormat.png);
-        image.dispose();
-        if (data == null) throw Exception('Frame capture failed');
 
         final path = '${workDir.path}/f_${i.toString().padLeft(4, '0')}.png';
-        await File(path).writeAsBytes(data.buffer.asUint8List(), flush: true);
+        // PNG encode + disk write run in the background while the next
+        // frame is already being rendered (max 4 in flight).
+        pending.add(saveFrame(image, path));
         paths.add(path);
+        if (pending.length >= 4) {
+          await Future.wait(pending);
+          pending.clear();
+        }
         progress.value = (i + 1) / frames * 0.8;
       }
+      await Future.wait(pending);
+      pending.clear();
       kExportClockMs.value = null;
 
       label.value = gif ? 'Creating GIF…' : 'Creating MP4…';
@@ -13179,6 +13513,8 @@ class _EditorViewState extends State<EditorView> {
     BuildContext context, {
     double scale = 1.0,
   }) async {
+    if (_blockIfLocked(context)) return;
+
     final projectProvider = context.read<ProjectProvider>();
 
     final projectUid = projectProvider.projectUid?.trim() ?? '';

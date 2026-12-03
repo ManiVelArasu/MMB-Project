@@ -290,7 +290,7 @@ class BusinessProfileView extends StatelessWidget {
                                   ),
                                   child: InkWell(
                                     onTap: (){
-                                      Navigator.pushNamed(context, "/BusinessFramesScreen");
+                                      Navigator.pushNamed(context, "/BusinessFrameScreen");
                                     },
                                     child: Icon(
                                       Icons.add_rounded,
@@ -868,19 +868,24 @@ class BusinessProfileView extends StatelessWidget {
 
                               ],
                             ),
-                            Container(
-                              height: 30.w,
-                              width: 30.w,
-                              decoration: BoxDecoration(
-                                color: isDark
-                                    ? const Color(0xFF3A2022)
-                                    : const Color(0xFFFFE1E4),
-                                shape: BoxShape.circle,
-                              ),
-                              child: Icon(
-                                Icons.add_rounded,
-                                color: const Color(0xFFE53935),
-                                size: 20.sp,
+                            InkWell(
+                              onTap: (){
+                                Navigator.pushNamed(context, "/BusinessFrameScreen");
+                              },
+                              child: Container(
+                                height: 30.w,
+                                width: 30.w,
+                                decoration: BoxDecoration(
+                                  color: isDark
+                                      ? const Color(0xFF3A2022)
+                                      : const Color(0xFFFFE1E4),
+                                  shape: BoxShape.circle,
+                                ),
+                                child: Icon(
+                                  Icons.add_rounded,
+                                  color: const Color(0xFFE53935),
+                                  size: 20.sp,
+                                ),
                               ),
                             ),
                           ],

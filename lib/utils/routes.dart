@@ -106,7 +106,9 @@ class RouteGenerator {
             : (args is String ? args : '');
         return MaterialPageRoute(
           settings: settings,
-          builder: (context) => BusinessFramesScreen(initialFrameUid: frameUid),
+          builder: (context) => BusinessFramesScreen(
+            initialFrameUid: "${frameUid.isEmpty ? null : frameUid}",
+          ),
         );
       case "/PlansAndPricingScreen":
         final args = settings.arguments;
