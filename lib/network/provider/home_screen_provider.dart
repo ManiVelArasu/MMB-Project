@@ -71,8 +71,8 @@ class HomeScreenProvider extends ChangeNotifier {
 
       debugPrint(
         "🔑 KEYWORDS CHECK [$i/$maxRetries] "
-            "accountType=$accountType "
-            "categorySlug=$categorySlug",
+        "accountType=$accountType "
+        "categorySlug=$categorySlug",
       );
 
       if (accountType == 'personal') {
@@ -92,7 +92,7 @@ class HomeScreenProvider extends ChangeNotifier {
 
     debugPrint(
       "❌ Keywords API not called. "
-          "CommonProvider data was not ready.",
+      "CommonProvider data was not ready.",
     );
   }
 
@@ -202,7 +202,7 @@ class HomeScreenProvider extends ChangeNotifier {
         for (final keyword in _keyWords) {
           debugPrint(
             "Keyword: ${keyword.name} | "
-                "Slug: ${keyword.slug}",
+            "Slug: ${keyword.slug}",
           );
         }
 
@@ -359,7 +359,7 @@ class HomeScreenProvider extends ChangeNotifier {
 
               final treeCategory =
                   (slug.isNotEmpty ? treeBySlug[slug] : null) ??
-                      (name.isNotEmpty ? treeByName[name] : null);
+                  (name.isNotEmpty ? treeByName[name] : null);
 
               if (treeCategory != null && treeCategory.children.isNotEmpty) {
                 return category.copyWith(children: treeCategory.children);
@@ -372,7 +372,7 @@ class HomeScreenProvider extends ChangeNotifier {
             _templateCategories = homepageCategories;
             debugPrint(
               "⚠️ Tree category API failed: "
-                  "${treeResult.error?.message ?? 'Unknown error'}",
+              "${treeResult.error?.message ?? 'Unknown error'}",
             );
           }
 
@@ -390,8 +390,8 @@ class HomeScreenProvider extends ChangeNotifier {
 
             final bool isSpecialParent =
                 categoryName == 'celebrate moments' ||
-                    categoryName == 'devotional/daily posts' ||
-                    categoryName == 'devotional / daily posts';
+                categoryName == 'devotional/daily posts' ||
+                categoryName == 'devotional / daily posts';
 
             if (isSpecialParent) {
               debugPrint("⭐ SPECIAL CATEGORY: ${category.name}");
@@ -405,7 +405,7 @@ class HomeScreenProvider extends ChangeNotifier {
 
                 debugPrint(
                   "   └── CHILD: ${child.name} "
-                      "[$childSlug]",
+                  "[$childSlug]",
                 );
 
                 await fetchTemplatesByCategory(childSlug);
@@ -519,8 +519,6 @@ class HomeScreenProvider extends ChangeNotifier {
 
     if (fromDate == null || toDate == null) return;
 
-    final currentFrom = DateTime(fromDate.year, fromDate.month, fromDate.day);
-
     final currentTo = DateTime(toDate.year, toDate.month, toDate.day);
 
     late DateTime from;
@@ -543,8 +541,8 @@ class HomeScreenProvider extends ChangeNotifier {
 
   String _formatApiDate(DateTime date) =>
       '${date.year.toString().padLeft(4, '0')}-'
-          '${date.month.toString().padLeft(2, '0')}-'
-          '${date.day.toString().padLeft(2, '0')}';
+      '${date.month.toString().padLeft(2, '0')}-'
+      '${date.day.toString().padLeft(2, '0')}';
 
   Future<void> fetchTemplatesByCategory(String slug) async {
     final categorySlug = slug.trim();
@@ -695,8 +693,8 @@ class HomeScreenProvider extends ChangeNotifier {
       final all = templatesForCategory(slug);
       debugPrint(
         '👤 $slug: total=${all.length} '
-            'free=${all.where(_isFreeTemplate).length} '
-            'error=${templateError(slug)}',
+        'free=${all.where(_isFreeTemplate).length} '
+        'error=${templateError(slug)}',
       );
       for (final template in all) {
         Object key = template;
@@ -917,22 +915,22 @@ class HomeScreenProvider extends ChangeNotifier {
     {
       "thumbnail": "assets/images/bakedcaks.png",
       "videoUrl":
-      "https://flutter.github.io/assets-for-api-docs/assets/videos/bee.mp4",
+          "https://flutter.github.io/assets-for-api-docs/assets/videos/bee.mp4",
     },
     {
       "thumbnail": "assets/images/bakedcaks.png",
       "videoUrl":
-      "https://flutter.github.io/assets-for-api-docs/assets/videos/butterfly.mp4",
+          "https://flutter.github.io/assets-for-api-docs/assets/videos/butterfly.mp4",
     },
     {
       "thumbnail": "assets/images/bakedcaks.png",
       "videoUrl":
-      "https://flutter.github.io/assets-for-api-docs/assets/videos/bee.mp4",
+          "https://flutter.github.io/assets-for-api-docs/assets/videos/bee.mp4",
     },
     {
       "thumbnail": "assets/images/bakedcaks.png",
       "videoUrl":
-      "https://flutter.github.io/assets-for-api-docs/assets/videos/butterfly.mp4",
+          "https://flutter.github.io/assets-for-api-docs/assets/videos/butterfly.mp4",
     },
   ];
 
@@ -985,8 +983,8 @@ class HomeScreenProvider extends ChangeNotifier {
           : 0;
 
       final boundary =
-      _zoneKeys[index]?.currentContext?.findRenderObject()
-      as RenderRepaintBoundary?;
+          _zoneKeys[index]?.currentContext?.findRenderObject()
+              as RenderRepaintBoundary?;
 
       if (boundary == null) return 'Nothing to download';
 
