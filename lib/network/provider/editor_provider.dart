@@ -3445,14 +3445,23 @@ class EditorProvider extends ChangeNotifier with MyNotifier {
             templateUid,
           );
           if (imageUrl.isNotEmpty) {
-            // Only the FIRST (lowest) canvas-sized image is the background.
-            // Later full-canvas images are overlays (rings, frames, textures)
-            // and must stay selectable/editable.
-            // Template images (even canvas-sized ones) stay NORMAL layers so
-            // they can be selected, moved and resized like in the web editor.
-            // Only backgrounds the user sets in the editor (bg_ ids) are
-            // locked canvas backgrounds.
-            const isTemplateBackground = false;
+            // Only the FIRST (lowest) page-filling image is the background,
+            // so the toolbar offers DETACH BG for it. Later full-page images
+            // are overlays (rings, frames, textures) and stay normal layers.
+            final isTemplateBackground =
+                !isVideo &&
+                    _items.every(isPageGradientRect) &&
+                    _fillsPage(
+                      EditorItem(
+                        id: id,
+                        type: 'image',
+                        position: importedPosition,
+                        width: width,
+                        height: importedHeight,
+                        scale: safeScale,
+                        rotation: rotation,
+                      ),
+                    );
 
             final imageItem = EditorItem(
               id: id,
@@ -5090,9 +5099,13 @@ class EditorProvider extends ChangeNotifier with MyNotifier {
           }
           _templateFlipX[id] = m['flipX'] == true;
           _templateFlipY[id] = m['flipY'] == true;
-          // `isBackground` is ignored on purpose: older projects flagged the
-          // template's canvas-sized image as background, which blocked
-          // select / resize. It is a normal layer now.
+          // The saved `isBackground` flag is not trusted (older projects set it
+          // on several layers, or never). Only the lowest page-filling image is
+          // the background; a detached one is skipped by _isBackgroundLayer.
+          if (parsed.take(parsed.length - 1).every(isPageGradientRect) &&
+              _fillsPage(item)) {
+            _templateBackgroundIds.add(id);
+          }
         }
         return parsed;
       }
@@ -5801,6 +5814,26 @@ class EditorProvider extends ChangeNotifier with MyNotifier {
 
     return atOrigin && coversCanvas;
   }
+  /// True when [item] is an unrotated picture that fills the whole page
+  /// (it may overflow the edges equally, like a "cover" fit).
+  bool _fillsPage(EditorItem item) {
+    if (item.type != 'image' || item.rotation.abs() > 0.01) return false;
+    const slack = 12.0;
+    final w = item.width * item.scale;
+    final h = item.height * item.scale;
+    final left = item.position.dx;
+    final top = item.position.dy;
+    final right = left + w - canvasWidth;
+    final bottom = top + h - canvasHeight;
+
+    final covers =
+        left <= slack && top <= slack && right >= -slack && bottom >= -slack;
+    // Off-centre pictures are a design choice, not a page background.
+    final centred =
+        (left + right).abs() <= slack * 2 && (top + bottom).abs() <= slack * 2;
+    return covers && centred;
+  }
+
   bool isCanvasBackgroundItem(EditorItem item) {
     return _isBackgroundLayer(item);
   }
@@ -6838,9 +6871,7 @@ class EditorProvider extends ChangeNotifier with MyNotifier {
 
     notifyListeners();
   }
-
-  // Call this when user finished panning/scaling/rotating
-  // so the final state is committed to history for Undo/Redo.
+  
   String? _lastMovedId;
 
   void commitTransform() {
