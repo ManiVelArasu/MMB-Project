@@ -2090,12 +2090,12 @@ class _EditorViewState extends State<EditorView> {
                       child: AppText(
                         chips[index].name,
                         maxLines: 1,
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
+                        style:TextStyle(
                           color: selected
                               ? Colors.redAccent
-                              : (isDark ? Colors.white70 : Colors.black87),
+                              :  isDark ? Colors.white70 : Colors.black87,
+                          fontSize: AppFontSize.fontSize14,
+                          fontWeight: FontWeight.w400,
                         ),
                       ),
                     ),
@@ -9930,11 +9930,83 @@ class _EditorViewState extends State<EditorView> {
     );
   }
 
+  // ---- Colours of the docked shape / outline panel (same as the sheets) ----
+  bool _panelDark = false;
+
+  Color get _panelBg => _panelDark ? const Color(0xFF17191E) : Colors.white;
+  Color get _panelTile => _panelDark ? const Color(0xFF24262B) : Colors.white;
+  Color get _panelBorder =>
+      _panelDark ? Colors.white24 : const Color(0xFFE2E2E2);
+  Color get _panelText => _panelDark ? Colors.white : const Color(0xFF1B1B1B);
+  Color get _panelSelected =>
+      _panelDark ? const Color(0xFF4A2024) : const Color(0xFFFFE3E3);
+
+  BoxDecoration _panelBox(double radius, {bool selected = false}) {
+    return BoxDecoration(
+      color: selected ? _panelSelected : _panelTile,
+      borderRadius: BorderRadius.circular(radius),
+      border: Border.all(color: selected ? AppColors.appRed : _panelBorder),
+    );
+  }
+
+  BoxDecoration get _panelDecoration => BoxDecoration(
+    color: _panelBg,
+    borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
+    boxShadow: const [BoxShadow(blurRadius: 10, color: Color(0x1F000000))],
+  );
+
+  /// Drag handle, title and round red close button, like the bottom sheets.
+  Widget _panelHeader(String title, VoidCallback onClose) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 36,
+          height: 4,
+          decoration: BoxDecoration(
+            color: _panelDark ? Colors.white24 : const Color(0xFFD6D6D6),
+            borderRadius: BorderRadius.circular(10),
+          ),
+        ),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            Expanded(
+              child: AppText(
+                title,
+                style: TextStyle(
+                  color: _panelText,
+                  fontSize: AppFontSize.fontSize16,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            InkWell(
+              onTap: onClose,
+              customBorder: const CircleBorder(),
+              child: Container(
+                width: 28,
+                height: 28,
+                decoration: BoxDecoration(
+                  color: _panelSelected,
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(Icons.close, color: Colors.red, size: 17),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+      ],
+    );
+  }
+
   Widget _buildShapeEditorToolbar(
     BuildContext context,
     EditorProvider provider,
     bool isDark,
   ) {
+    _panelDark = isDark;
     final id = provider.selectedItemId;
     if (id == null) return const SizedBox.shrink();
 
@@ -10022,16 +10094,14 @@ class _EditorViewState extends State<EditorView> {
     }
 
     return Container(
-      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-      decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF1A1A1A) : Colors.black,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
-      ),
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+      decoration: _panelDecoration,
       child: SafeArea(
         top: false,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            _panelHeader('Shape', provider.clearSelection),
             if (!_showImageFilters)
               SizedBox(
                 height: 60,
@@ -10084,11 +10154,6 @@ class _EditorViewState extends State<EditorView> {
                       () => provider.removeItem(id),
                       danger: true,
                     ),
-                    _shapeTile(
-                      Icons.close_rounded,
-                      'CLOSE',
-                      provider.clearSelection,
-                    ),
                   ],
                 ),
               ),
@@ -10107,18 +10172,16 @@ class _EditorViewState extends State<EditorView> {
                           duration: const Duration(milliseconds: 160),
                           padding: const EdgeInsets.symmetric(horizontal: 14),
                           alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            color: activeTab == t[0]
-                                ? AppColors.appRed
-                                : const Color(0xFF1F232C),
-                            borderRadius: BorderRadius.circular(16),
+                          decoration: _panelBox(
+                            16,
+                            selected: activeTab == t[0],
                           ),
                           child: AppText(
                             t[1],
                             style: TextStyle(
                               color: activeTab == t[0]
-                                  ? AppColors.appWhite
-                                  : AppColors.appWhite,
+                                  ? AppColors.appRed
+                                  : _panelText,
                               fontSize: AppFontSize.fontSize10,
                               fontWeight: FontWeight.w600,
                             ),
@@ -10134,11 +10197,7 @@ class _EditorViewState extends State<EditorView> {
               height: 74,
               width: double.infinity,
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-              decoration: BoxDecoration(
-                color: const Color(0xFF14171D),
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: Colors.white10),
-              ),
+              decoration: _panelBox(16),
               child: panel,
             ),
           ],
@@ -10154,7 +10213,7 @@ class _EditorViewState extends State<EditorView> {
     VoidCallback onTap, {
     bool danger = false,
   }) {
-    final c = danger ? const Color(0xFFFF5A5A) : Colors.white;
+    final c = danger ? AppColors.appRed : _panelText;
     return Padding(
       padding: const EdgeInsets.only(right: 8),
       child: InkWell(
@@ -10162,11 +10221,7 @@ class _EditorViewState extends State<EditorView> {
         borderRadius: BorderRadius.circular(14),
         child: Container(
           width: 64,
-          decoration: BoxDecoration(
-            color: const Color(0xFF1F232C),
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: Colors.white10),
-          ),
+          decoration: _panelBox(14),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
@@ -10198,11 +10253,7 @@ class _EditorViewState extends State<EditorView> {
         borderRadius: BorderRadius.circular(14),
         child: Container(
           width: 64,
-          decoration: BoxDecoration(
-            color: const Color(0xFF1F232C),
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: Colors.white10),
-          ),
+          decoration: _panelBox(14),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
@@ -10212,7 +10263,7 @@ class _EditorViewState extends State<EditorView> {
                 decoration: BoxDecoration(
                   color: color,
                   borderRadius: BorderRadius.circular(7),
-                  border: Border.all(color: Colors.white70, width: 1.2),
+                  border: Border.all(color: Colors.grey.shade400, width: 1.2),
                 ),
               ),
               const SizedBox(height: 5),
@@ -10221,7 +10272,7 @@ class _EditorViewState extends State<EditorView> {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  color: Colors.white,
+                  color: _panelText,
                   fontSize: AppFontSize.fontSize8,
                   fontWeight: FontWeight.w600,
                 ),
@@ -10252,11 +10303,7 @@ class _EditorViewState extends State<EditorView> {
         child: Container(
           width: 36,
           height: 36,
-          decoration: BoxDecoration(
-            color: const Color(0xFF252A34),
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: Colors.white10),
-          ),
+          decoration: _panelBox(10),
           child: Icon(icon, size: 20, color: AppColors.appRed),
         ),
       );
@@ -10270,7 +10317,7 @@ class _EditorViewState extends State<EditorView> {
             data: SliderTheme.of(context).copyWith(
               trackHeight: 4,
               activeTrackColor: AppColors.appRed,
-              inactiveTrackColor: Colors.white24,
+              inactiveTrackColor: AppColors.appRed.withValues(alpha: .2),
               thumbColor: AppColors.appRed,
               overlayShape: const RoundSliderOverlayShape(overlayRadius: 14),
             ),
@@ -10284,7 +10331,7 @@ class _EditorViewState extends State<EditorView> {
           child: AppText(
             valueText,
             style: TextStyle(
-              color: AppColors.appWhite,
+              color: _panelText,
               fontSize: AppFontSize.fontSize14,
               fontWeight: FontWeight.w600,
             ),
@@ -10307,25 +10354,22 @@ class _EditorViewState extends State<EditorView> {
               onTap: () => onChanged(styles[i]),
               borderRadius: BorderRadius.circular(10),
               child: Container(
-                decoration: BoxDecoration(
-                  color: active ? AppColors.appRed : const Color(0xFF252A34),
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(
-                    color: active ? AppColors.appRed : AppColors.appWhite,
-                  ),
-                ),
+                decoration: _panelBox(10, selected: active),
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     CustomPaint(
                       size: const Size(34, 14),
-                      painter: _OutlineStylePreviewPainter(styles[i]),
+                      painter: _OutlineStylePreviewPainter(
+                        styles[i],
+                        color: _panelText,
+                      ),
                     ),
                     const SizedBox(height: 4),
                     AppText(
                       labels[i],
                       style: TextStyle(
-                        color: active ? AppColors.appWhite : AppColors.appWhite,
+                        color: active ? AppColors.appRed : _panelText,
                         fontSize: AppFontSize.fontSize8,
                         fontWeight: FontWeight.w600,
                       ),
@@ -10343,11 +10387,6 @@ class _EditorViewState extends State<EditorView> {
   Widget _shapeJoinPanel(String selected, ValueChanged<String> onChanged) {
     const joins = <String>['miter', 'bevel', 'round'];
     const labels = <String>['MITER', 'BEVEL', 'ROUND'];
-    IconData iconFor(String v) => v == 'round'
-        ? Icons.rounded_corner
-        : v == 'bevel'
-        ? Icons.change_history_rounded
-        : Icons.crop_square_rounded;
     return Row(
       children: List.generate(joins.length, (i) {
         final active = selected == joins[i];
@@ -10358,26 +10397,22 @@ class _EditorViewState extends State<EditorView> {
               onTap: () => onChanged(joins[i]),
               borderRadius: BorderRadius.circular(10),
               child: Container(
-                decoration: BoxDecoration(
-                  color: active ? AppColors.appRed : const Color(0xFF252A34),
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(
-                    color: active ? AppColors.appRed : Colors.white10,
-                  ),
-                ),
+                decoration: _panelBox(10, selected: active),
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Icon(
-                      iconFor(joins[i]),
-                      size: 20,
-                      color: active ? AppColors.appWhite : Colors.white70,
+                    Image.asset(
+                      'assets/images/${joins[i]}.png',
+                      width: 20,
+                      height: 20,
+                      fit: BoxFit.contain,
+                      color: active ? AppColors.appRed : _panelText,
                     ),
                     const SizedBox(height: 4),
                     AppText(
                       labels[i],
                       style: TextStyle(
-                        color: active ? AppColors.appWhite : Colors.white60,
+                        color: active ? AppColors.appRed : _panelText,
                         fontSize: AppFontSize.fontSize8,
                         fontWeight: FontWeight.w700,
                       ),
@@ -11133,6 +11168,7 @@ class _EditorViewState extends State<EditorView> {
     EditorProvider provider,
     bool isDark,
   ) {
+    _panelDark = isDark;
     final id = provider.selectedItemId;
     if (id == null) return const SizedBox.shrink();
     final matches = provider.items.where((e) => e.id == id);
@@ -11182,16 +11218,14 @@ class _EditorViewState extends State<EditorView> {
     }
 
     return Container(
-      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-      decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF1A1A1A) : Colors.black,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
-      ),
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+      decoration: _panelDecoration,
       child: SafeArea(
         top: false,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            _panelHeader('Outline', _closeImageOutline),
             SizedBox(
               height: 60,
               child: ListView(
@@ -11233,18 +11267,16 @@ class _EditorViewState extends State<EditorView> {
                           duration: const Duration(milliseconds: 160),
                           padding: const EdgeInsets.symmetric(horizontal: 14),
                           alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            color: activeTab == t[0]
-                                ? AppColors.appRed
-                                : const Color(0xFF1F232C),
-                            borderRadius: BorderRadius.circular(16),
+                          decoration: _panelBox(
+                            16,
+                            selected: activeTab == t[0],
                           ),
                           child: AppText(
                             t[1],
                             style: TextStyle(
                               color: activeTab == t[0]
-                                  ? AppColors.appWhite
-                                  : Colors.white70,
+                                  ? AppColors.appRed
+                                  : _panelText,
                               fontSize: AppFontSize.fontSize11,
                               fontWeight: FontWeight.w700,
                             ),
@@ -11260,11 +11292,7 @@ class _EditorViewState extends State<EditorView> {
               height: 74,
               width: double.infinity,
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-              decoration: BoxDecoration(
-                color: const Color(0xFF14171D),
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: Colors.white10),
-              ),
+              decoration: _panelBox(16),
               child: panel,
             ),
           ],
@@ -15350,8 +15378,9 @@ class _ResizeHandleVisual extends StatelessWidget {
 
 class _OutlineStylePreviewPainter extends CustomPainter {
   final String style;
+  final Color color;
 
-  const _OutlineStylePreviewPainter(this.style);
+  const _OutlineStylePreviewPainter(this.style, {this.color = Colors.black});
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -15374,7 +15403,7 @@ class _OutlineStylePreviewPainter extends CustomPainter {
     }
 
     final paint = Paint()
-      ..color = Colors.black
+      ..color = color
       ..style = PaintingStyle.stroke
       ..strokeCap = style == 'dotted' || style == 'fine_dotted'
           ? StrokeCap.round
@@ -15415,7 +15444,7 @@ class _OutlineStylePreviewPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _OutlineStylePreviewPainter oldDelegate) =>
-      oldDelegate.style != style;
+      oldDelegate.style != style || oldDelegate.color != color;
 }
 
 class _ImageSelectionPainter extends CustomPainter {
