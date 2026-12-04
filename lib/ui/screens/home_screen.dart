@@ -84,12 +84,7 @@ class _HomeScreenView extends StatelessWidget {
     final searchProvider = context.watch<SearchProvider>();
     final me = commonProvider.me;
 
-    final bool isInitialLoading =
-        (homeProvider.isLoadingCategories || homeProvider.isKeyWordsLoading) &&
-            homeProvider.templateCategories.isEmpty &&
-            homeProvider.keyWords.isEmpty;
-
-    if (isInitialLoading) {
+    if (homeProvider.isInitialLoading) {
       return Scaffold(
         backgroundColor: isDark ? const Color(0xFF121212) : Colors.white,
         appBar: const HomeCustomAppBar(),
@@ -524,10 +519,35 @@ class _HomeScreenView extends StatelessWidget {
         _buildDateContainer(provider, dates, month),
         SizedBox(height: 12.h),
         if (provider.isLoadingSpecialDays)
-          _miniLoader()
+          _buildRowShimmer(
+            isDark: context.read<CustomThemeProvider>().isDarkMode,
+            height: 180.h,
+            itemWidth: 145.w,
+          )
         else
           _buildSpecialDaysApiList(context, provider),
       ],
+    );
+  }
+
+  /// Horizontal shimmer cards for a section that is waiting for its API.
+  Widget _buildRowShimmer({
+    required bool isDark,
+    required double height,
+    required double itemWidth,
+  }) {
+    return AppShimmer(
+      isDark: isDark,
+      child: SizedBox(
+        height: height,
+        child: ListView.separated(
+          scrollDirection: Axis.horizontal,
+          physics: const NeverScrollableScrollPhysics(),
+          itemCount: 3,
+          separatorBuilder: (_, __) => SizedBox(width: 12.w),
+          itemBuilder: (_, __) => ShimmerBox(width: itemWidth, radius: 16.r),
+        ),
+      ),
     );
   }
 
@@ -1029,9 +1049,7 @@ class _HomeScreenView extends StatelessWidget {
       bool isDark,
       ) {
     if (provider.isLoadingPopularTemplates) {
-      return const Center(
-        child: CircularProgressIndicator(color: _kRed, strokeWidth: 2),
-      );
+      return _buildRowShimmer(isDark: isDark, height: 190.h, itemWidth: 145.w);
     }
 
     if (provider.popularTemplates.isEmpty) {
@@ -1438,6 +1456,10 @@ class _HomeScreenView extends StatelessWidget {
   Widget _buildMyZoneSlider(HomeScreenProvider provider, bool isDark) {
     final popularTemplates = provider.popularTemplates.take(4).toList();
     final cardColor = isDark ? const Color(0xFF1E1E1E) : Colors.grey.shade100;
+
+    if (provider.isLoadingPopularTemplates) {
+      return _buildRowShimmer(isDark: isDark, height: 360.h, itemWidth: 310.w);
+    }
 
     return SizedBox(
       height: 360.h,

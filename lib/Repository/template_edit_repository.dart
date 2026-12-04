@@ -22,7 +22,9 @@ class TemplateRepository {
     );
   }
 
-  Future<ApiResult<TemplatesResponseModel>> templateApi({String? category}) async {
+  Future<ApiResult<TemplatesResponseModel>> templateApi({
+    String? category,
+  }) async {
     final Map<String, dynamic> queryParams = {};
 
     if (category != null && category.trim().isNotEmpty) {

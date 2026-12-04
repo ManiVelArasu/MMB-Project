@@ -20,6 +20,11 @@ class HomeScreenProvider extends ChangeNotifier {
   bool _initialized = false;
   bool _isSilentRefresh = false;
 
+  /// True until every first-load API has finished (full screen shimmer).
+  bool _isInitialLoading = true;
+
+  bool get isInitialLoading => _isInitialLoading;
+
   HomeScreenProvider({bool loadSpecialDaysOnInit = true}) {
     initialize(loadSpecialDaysOnInit: loadSpecialDaysOnInit);
   }
@@ -51,12 +56,14 @@ class HomeScreenProvider extends ChangeNotifier {
         loadSavedBusinessData(),
         fetchTemplatesByPopular(),
         if (loadSpecialDaysOnInit) fetchSpecialDays(range: 'month'),
-      ]);
-
-      await _waitAndLoadKeywords();
+        _waitAndLoadKeywords(),
+      ]).timeout(const Duration(seconds: 30));
     } catch (e, stackTrace) {
       debugPrint("❌ Home initialization error: $e");
       debugPrintStack(stackTrace: stackTrace);
+    } finally {
+      _isInitialLoading = false;
+      notifyListeners();
     }
   }
 
@@ -378,6 +385,8 @@ class HomeScreenProvider extends ChangeNotifier {
 
           debugPrint("✅ Homepage Categories: ${_templateCategories.length}");
 
+          final templateRequests = <Future<void>>[];
+
           for (final category in _templateCategories) {
             final categoryName = category.name?.trim().toLowerCase() ?? '';
 
@@ -408,7 +417,7 @@ class HomeScreenProvider extends ChangeNotifier {
                   "[$childSlug]",
                 );
 
-                await fetchTemplatesByCategory(childSlug);
+                templateRequests.add(fetchTemplatesByCategory(childSlug));
               }
 
               continue;
@@ -419,9 +428,11 @@ class HomeScreenProvider extends ChangeNotifier {
             // =====================================================
 
             if (categorySlug.isNotEmpty) {
-              await fetchTemplatesByCategory(categorySlug);
+              templateRequests.add(fetchTemplatesByCategory(categorySlug));
             }
           }
+
+          await Future.wait(templateRequests);
 
           _categoryErrorMessage = null;
         } else {
@@ -558,6 +569,7 @@ class HomeScreenProvider extends ChangeNotifier {
     try {
       final result = await HomeRepository.instance.templatesByCategory(
         categorySlug,
+        '',
       );
 
       if (result.isSuccess && result.data != null) {

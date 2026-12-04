@@ -759,7 +759,7 @@ class _SplashScreenState extends State<SplashScreen> {
       body: SizedBox.expand(
         child: Center(
           child: Image.asset(
-            'assets/images/splash.png',
+            'assets/images/app_icon.png',
             width: 120.w,
             height: 120.h,
             fit: BoxFit.contain,

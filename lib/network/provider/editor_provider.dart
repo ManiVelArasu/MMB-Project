@@ -1,6 +1,7 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter_colorpicker/flutter_colorpicker.dart';
 import 'package:mmb_app/Repository/get_me_repository.dart';
+import 'package:mmb_app/network/provider/common_provider.dart';
 import 'package:mmb_app/ui/industry/widgets/editable.dart';
 
 import '../../Api Model/template_edit_model.dart';
@@ -80,7 +81,7 @@ class EditorProvider extends ChangeNotifier with MyNotifier {
   bool isLoadingMyUploads = false;
   bool hasFetchedMyUploads = false;
   String? myUploadsError;
-
+  final CommonProvider provider = CommonProvider.instance;
   /// Loads the user's previously uploaded Media Library images from the API.
   /// Keeps any in-progress local preview tiles already shown in the grid.
   Future<void> loadMyUploads({bool forceRefresh = false}) async {
@@ -6237,6 +6238,7 @@ class EditorProvider extends ChangeNotifier with MyNotifier {
     try {
       final result = await HomeRepository.instance.templatesByCategory(
         categorySlug,
+        provider.business?.businessCategory?.parent?.slug?.trim() ?? '',
       );
 
       if (result.isSuccess && result.data != null) {

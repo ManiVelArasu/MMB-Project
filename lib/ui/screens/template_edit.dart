@@ -54,6 +54,56 @@ import 'package:mmb_app/ui/industry/widgets/frame_content.dart';
 import 'package:mmb_app/ui/industry/widgets/brand_profile_resolver.dart';
 import 'package:mmb_app/network/provider/business_provider.dart';
 
+/// Height of every editor bottom sheet (fraction of the screen).
+/// Change this one value to make all sheets taller or shorter.
+/// The image mask picker is a docked panel and does not use it.
+const double _kSheetHeightFactor = 0.5;
+
+/// [showModalBottomSheet] with the common editor sheet height.
+Future<T?> _showEditorSheet<T>({
+  required BuildContext context,
+  required WidgetBuilder builder,
+  bool isScrollControlled = true,
+  Color? backgroundColor,
+  Color? barrierColor,
+}) {
+  return showModalBottomSheet<T>(
+    context: context,
+    // Needed so the sheet can take the height we give it.
+    isScrollControlled: true,
+    backgroundColor: backgroundColor,
+    barrierColor: barrierColor,
+    builder: (_) => _FixedHeightSheet(child: Builder(builder: builder)),
+  );
+}
+
+class _FixedHeightSheet extends StatelessWidget {
+  final Widget child;
+
+  const _FixedHeightSheet({required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    final mq = MediaQuery.of(context);
+    final keyboard = mq.viewInsets.bottom;
+    final available = mq.size.height - keyboard - mq.viewPadding.top;
+
+    // The sheet moves above the keyboard, so search fields stay visible.
+    return Padding(
+      padding: EdgeInsets.only(bottom: keyboard),
+      child: SizedBox(
+        width: double.infinity,
+        height: math.min(mq.size.height * _kSheetHeightFactor, available),
+        child: MediaQuery.removeViewInsets(
+          context: context,
+          removeBottom: true,
+          child: child,
+        ),
+      ),
+    );
+  }
+}
+
 class TemplateEditScreen extends StatelessWidget {
   final String? resizeSize;
   final String? templateUid;
@@ -1768,7 +1818,7 @@ class _EditorViewState extends State<EditorView> {
     bp.loadMyFrames();
     bp.loadSavedBusinessName(); // phone / website / logo for the slots
 
-    showModalBottomSheet<void>(
+    _showEditorSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
@@ -1989,8 +2039,9 @@ class _EditorViewState extends State<EditorView> {
     // Chips + templates all come from the API through EditorProvider.
     provider.fetchEditorTemplateCategories();
     final chipScroll = ScrollController();
+    final searchQuery = ValueNotifier<String>('');
 
-    showModalBottomSheet(
+    _showEditorSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
@@ -2145,7 +2196,7 @@ class _EditorViewState extends State<EditorView> {
                   );
                 }
 
-                Widget body() {
+                Widget body(String query) {
                   if (chips.isEmpty) {
                     if (p.isLoadingEditorTemplateCategories) {
                       return Center(child: _templatesLoadingLabel(mutedColor));
@@ -2233,7 +2284,27 @@ class _EditorViewState extends State<EditorView> {
                     );
                   }
 
+                  final needle = query.trim().toLowerCase();
+                  final visible = needle.isEmpty
+                      ? templates
+                      : templates
+                            .where(
+                              (t) => _templateSearchText(t).contains(needle),
+                            )
+                            .toList();
+
+                  if (visible.isEmpty) {
+                    return Center(
+                      child: AppText(
+                        'No templates found',
+                        style: TextStyle(fontSize: 13, color: mutedColor),
+                      ),
+                    );
+                  }
+
                   return GridView.builder(
+                    keyboardDismissBehavior:
+                        ScrollViewKeyboardDismissBehavior.onDrag,
                     physics: const BouncingScrollPhysics(),
                     padding: const EdgeInsets.only(bottom: 18),
                     gridDelegate:
@@ -2243,13 +2314,12 @@ class _EditorViewState extends State<EditorView> {
                           mainAxisSpacing: 10,
                           childAspectRatio: .8,
                         ),
-                    itemCount: templates.length,
-                    itemBuilder: (_, index) => templateCard(templates[index]),
+                    itemCount: visible.length,
+                    itemBuilder: (_, index) => templateCard(visible[index]),
                   );
                 }
 
                 return Container(
-                  height: MediaQuery.of(modalContext).size.height * 0.72,
                   padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
                   decoration: BoxDecoration(
                     color: isDark ? const Color(0xFF17191E) : Colors.white,
@@ -2307,7 +2377,40 @@ class _EditorViewState extends State<EditorView> {
                         'Choose a template to replace the current design',
                         style: TextStyle(fontSize: 12, color: mutedColor),
                       ),
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 10),
+                      SizedBox(
+                        height: 42,
+                        child: TextField(
+                          onChanged: (value) => searchQuery.value = value,
+                          textInputAction: TextInputAction.search,
+                          textAlignVertical: TextAlignVertical.center,
+                          cursorColor: fg,
+                          style: TextStyle(fontSize: 13, color: fg),
+                          decoration: InputDecoration(
+                            isDense: true,
+                            contentPadding: EdgeInsets.zero,
+                            hintText: 'Search templates',
+                            hintStyle: TextStyle(
+                              fontSize: 13,
+                              color: mutedColor,
+                            ),
+                            prefixIcon: Icon(
+                              Icons.search_rounded,
+                              size: 20,
+                              color: mutedColor,
+                            ),
+                            filled: true,
+                            fillColor: isDark
+                                ? Colors.white12
+                                : Colors.grey.shade100,
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12),
+                              borderSide: BorderSide.none,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 10),
                       if (chips.isNotEmpty)
                         Row(
                           children: [
@@ -2329,7 +2432,12 @@ class _EditorViewState extends State<EditorView> {
                           ],
                         ),
                       if (chips.isNotEmpty) const SizedBox(height: 12),
-                      Expanded(child: body()),
+                      Expanded(
+                        child: ValueListenableBuilder<String>(
+                          valueListenable: searchQuery,
+                          builder: (_, query, __) => body(query),
+                        ),
+                      ),
                     ],
                   ),
                 );
@@ -2339,6 +2447,22 @@ class _EditorViewState extends State<EditorView> {
         );
       },
     ).whenComplete(chipScroll.dispose);
+  }
+
+  /// Lower-case text of a template that the search box matches against.
+  String _templateSearchText(dynamic template) {
+    final parts = <String>[];
+    for (final read in <dynamic Function()>[
+      () => template.name,
+      () => template.title,
+      () => template.slug,
+    ]) {
+      try {
+        final value = read()?.toString() ?? '';
+        if (value.isNotEmpty) parts.add(value);
+      } catch (_) {}
+    }
+    return parts.join(' ').toLowerCase();
   }
 
   Widget _templatesLoadingLabel(Color color) {
@@ -2440,7 +2564,7 @@ class _EditorViewState extends State<EditorView> {
     EditorProvider provider,
     bool isDark,
   ) {
-    showModalBottomSheet(
+    _showEditorSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
@@ -2454,7 +2578,7 @@ class _EditorViewState extends State<EditorView> {
                 top: Radius.circular(28),
               ),
             ),
-            child: Column(
+            child: SingleChildScrollView(child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -2540,7 +2664,7 @@ class _EditorViewState extends State<EditorView> {
                   },
                 ),
               ],
-            ),
+            )),
           ),
         );
       },
@@ -2713,7 +2837,7 @@ class _EditorViewState extends State<EditorView> {
       setState(() {});
     }
 
-    showModalBottomSheet(
+    _showEditorSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
@@ -3462,12 +3586,10 @@ class _EditorViewState extends State<EditorView> {
                     ),
                     child: AppText(
                       title,
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: selected
-                            ? Colors.redAccent
-                            : (isDark ? Colors.white : Colors.black87),
+                      style:TextStyle(
+                        color: isDark ? Colors.white70 : Colors.black87,
+                        fontSize: AppFontSize.fontSize14,
+                        fontWeight: FontWeight.w400,
                       ),
                     ),
                   ),
@@ -3648,11 +3770,9 @@ class _EditorViewState extends State<EditorView> {
                     child: AppText(
                       title,
                       style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: selected
-                            ? Colors.redAccent
-                            : (isDark ? Colors.white : Colors.black87),
+                        color: isDark ? Colors.white70 : Colors.black87,
+                        fontSize: AppFontSize.fontSize14,
+                        fontWeight: FontWeight.w400,
                       ),
                     ),
                   ),
@@ -3847,7 +3967,6 @@ class _EditorViewState extends State<EditorView> {
             }
 
             return Container(
-              height: MediaQuery.of(sheetContext).size.height * .72,
               decoration: BoxDecoration(
                 color: isDark ? const Color(0xFF17191E) : Colors.white,
                 borderRadius: const BorderRadius.vertical(
@@ -4061,7 +4180,7 @@ class _EditorViewState extends State<EditorView> {
       });
     }
 
-    showModalBottomSheet(
+    _showEditorSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
@@ -4168,11 +4287,9 @@ class _EditorViewState extends State<EditorView> {
                   child: AppText(
                     title,
                     style: TextStyle(
-                      fontSize: AppFontSize.fontSize11,
-                      fontWeight: FontWeight.w600,
-                      color: selected
-                          ? Colors.red
-                          : (isDark ? Colors.white70 : const Color(0xFF444444)),
+                      color: isDark ? Colors.white70 : Colors.black87,
+                      fontSize: AppFontSize.fontSize14,
+                      fontWeight: FontWeight.w400,
                     ),
                   ),
                 ),
@@ -4209,11 +4326,9 @@ class _EditorViewState extends State<EditorView> {
                   child: AppText(
                     title,
                     style: TextStyle(
-                      fontSize: AppFontSize.fontSize11,
-                      fontWeight: FontWeight.w600,
-                      color: selected
-                          ? Colors.red
-                          : (isDark ? Colors.white70 : const Color(0xFF444444)),
+                      color: isDark ? Colors.white70 : Colors.black87,
+                      fontSize: AppFontSize.fontSize14,
+                      fontWeight: FontWeight.w400,
                     ),
                   ),
                 ),
@@ -4457,7 +4572,6 @@ class _EditorViewState extends State<EditorView> {
             }
 
             return Container(
-              height: MediaQuery.of(sheetContext).size.height * .86,
               decoration: BoxDecoration(
                 color: isDark ? const Color(0xFF17191E) : Colors.white,
                 borderRadius: const BorderRadius.vertical(
@@ -8942,7 +9056,7 @@ class _EditorViewState extends State<EditorView> {
   ) {
     void alignTo(String where) => _alignItemToPage(provider, id, where);
 
-    showModalBottomSheet<void>(
+    _showEditorSheet<void>(
       context: context,
       backgroundColor: Colors.transparent,
       builder: (ctx) {
@@ -8961,7 +9075,6 @@ class _EditorViewState extends State<EditorView> {
           child: _sheetShell(
             isDark: isDark,
             title: 'Align to page',
-            height: 230,
             child: GridView.count(
               crossAxisCount: 3,
               childAspectRatio: 2.3,
@@ -9093,7 +9206,7 @@ class _EditorViewState extends State<EditorView> {
       {'icon': Icons.format_align_justify_rounded, 'value': TextAlign.justify},
     ];
     final sheetKey = GlobalKey();
-    showModalBottomSheet<void>(
+    _showEditorSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
@@ -9219,7 +9332,7 @@ class _EditorViewState extends State<EditorView> {
             ),
             child: SafeArea(
               top: false,
-              child: Column(
+              child: SingleChildScrollView(child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Container(
@@ -9343,7 +9456,7 @@ class _EditorViewState extends State<EditorView> {
                     (v) => provider.updateOpacity(id, v / 100),
                   ),
                 ],
-              ),
+              )),
             ),
           );
         },
@@ -9369,7 +9482,7 @@ class _EditorViewState extends State<EditorView> {
       }
     }
 
-    showModalBottomSheet<void>(
+    _showEditorSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
@@ -9390,7 +9503,7 @@ class _EditorViewState extends State<EditorView> {
     String id,
     bool isDark,
   ) {
-    showModalBottomSheet<void>(
+    _showEditorSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
@@ -9579,7 +9692,7 @@ class _EditorViewState extends State<EditorView> {
     String id,
     bool isDark,
   ) {
-    showModalBottomSheet<void>(
+    _showEditorSheet<void>(
       context: context,
       builder: (sheetContext) => SafeArea(
         child: Column(
@@ -11184,10 +11297,8 @@ class _EditorViewState extends State<EditorView> {
     required bool isDark,
     required String title,
     required Widget child,
-    double height = 250,
   }) {
     return Container(
-      height: height,
       padding: const EdgeInsets.fromLTRB(14, 8, 14, 12),
       decoration: BoxDecoration(
         color: isDark ? const Color(0xFF1E1E1E) : Colors.white,
@@ -11257,7 +11368,7 @@ class _EditorViewState extends State<EditorView> {
       'fine_dotted': 'Fine',
     };
 
-    showModalBottomSheet<void>(
+    _showEditorSheet<void>(
       context: context,
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
@@ -11282,7 +11393,6 @@ class _EditorViewState extends State<EditorView> {
               return _sheetShell(
                 isDark: isDark,
                 title: 'Outline',
-                height: 330,
                 child: SingleChildScrollView(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -11428,7 +11538,7 @@ class _EditorViewState extends State<EditorView> {
     String id,
     bool isDark,
   ) {
-    showModalBottomSheet<void>(
+    _showEditorSheet<void>(
       context: context,
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
@@ -11516,7 +11626,22 @@ class _EditorViewState extends State<EditorView> {
           ),
         ),
         Expanded(
-          child: Slider(min: min, max: max, value: shown, onChanged: onChanged),
+          child: SliderTheme(
+            data: label == 'Opacity' || label == 'Rotate'
+                ? SliderTheme.of(context).copyWith(
+                    activeTrackColor: AppColors.appRed,
+                    inactiveTrackColor: AppColors.appRed.withValues(alpha: .2),
+                    thumbColor: AppColors.appRed,
+                    overlayColor: AppColors.appRed.withValues(alpha: .12),
+                  )
+                : SliderTheme.of(context),
+            child: Slider(
+              min: min,
+              max: max,
+              value: shown,
+              onChanged: onChanged,
+            ),
+          ),
         ),
         SizedBox(
           width: 35,
@@ -11820,7 +11945,7 @@ class _EditorViewState extends State<EditorView> {
       'summer',
       'retro',
     ];
-    showModalBottomSheet<void>(
+    _showEditorSheet<void>(
       context: context,
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
@@ -11831,7 +11956,6 @@ class _EditorViewState extends State<EditorView> {
             return _sheetShell(
               isDark: isDark,
               title: 'Filters',
-              height: 420,
               child: Column(
                 children: [
                   SizedBox(
@@ -12035,7 +12159,7 @@ class _EditorViewState extends State<EditorView> {
     String id,
     bool isDark,
   ) {
-    showModalBottomSheet<void>(
+    _showEditorSheet<void>(
       context: context,
       backgroundColor: Colors.transparent,
       builder: (ctx) => SafeArea(
@@ -12114,7 +12238,7 @@ class _EditorViewState extends State<EditorView> {
     bool isDark, {
     required VoidCallback onSlideComplete,
   }) {
-    showModalBottomSheet<void>(
+    _showEditorSheet<void>(
       context: context,
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
@@ -12299,7 +12423,7 @@ class _EditorViewState extends State<EditorView> {
       {'title': 'Corporate 12', 'duration': '00.30'},
     ];
 
-    showModalBottomSheet(
+    _showEditorSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
@@ -12313,7 +12437,6 @@ class _EditorViewState extends State<EditorView> {
 
             return SafeArea(
               child: Container(
-                height: MediaQuery.of(context).size.height * .82,
                 decoration: BoxDecoration(
                   color: isDark ? const Color(0xFF171717) : Colors.white,
                   borderRadius: const BorderRadius.vertical(
@@ -12618,7 +12741,7 @@ class _EditorViewState extends State<EditorView> {
     String selectedVoice = 'Female';
     bool isConverting = false;
 
-    showModalBottomSheet(
+    _showEditorSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
@@ -12638,7 +12761,7 @@ class _EditorViewState extends State<EditorView> {
                 ),
                 child: SafeArea(
                   top: false,
-                  child: Column(
+                  child: SingleChildScrollView(child: Column(
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -12864,7 +12987,7 @@ class _EditorViewState extends State<EditorView> {
                         ],
                       ),
                     ],
-                  ),
+                  )),
                 ),
               ),
             );
@@ -13311,7 +13434,7 @@ class _EditorViewState extends State<EditorView> {
 
     Widget divider() => Divider(height: 1, color: fg.withValues(alpha: 0.12));
 
-    showModalBottomSheet(
+    _showEditorSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
@@ -13953,7 +14076,7 @@ class _EditorViewState extends State<EditorView> {
     EditorProvider provider,
     bool isDark,
   ) {
-    showModalBottomSheet(
+    _showEditorSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
@@ -14118,7 +14241,6 @@ class _EditorViewState extends State<EditorView> {
               }
 
               return Container(
-                height: MediaQuery.of(context).size.height * .62,
                 decoration: BoxDecoration(
                   color: isDark ? const Color(0xFF17191E) : Colors.white,
                   borderRadius: const BorderRadius.vertical(
@@ -15798,7 +15920,6 @@ class _FontPickerSheetState extends State<_FontPickerSheet> {
       padding: EdgeInsets.only(bottom: mq.viewInsets.bottom),
       child: SafeArea(
         child: Container(
-          height: mq.size.height * 0.65,
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
           decoration: BoxDecoration(
             color: isDark ? const Color(0xFF1E1E1E) : Colors.white,

@@ -40,12 +40,13 @@ class HomeRepository {
 
   Future<ApiResult<TemplatesResponseModel>> templatesByCategory(
     String categorySlug,
+      String industry,
   ) async {
     final result = await ApiRepository.instance.request<TemplatesResponseModel>(
       config: ApiRequestConfig(
         endpoint: ApiEndpoints.templates,
         method: ApiMethod.get,
-        queryParams: {'category': categorySlug},
+        queryParams: {'category': categorySlug,'industry':industry},
       ),
       fromJson: (json) {
         return TemplatesResponseModel.fromJson(json as Map<String, dynamic>);
