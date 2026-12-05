@@ -6346,6 +6346,13 @@ class _EditorViewState extends State<EditorView> {
   /// wins over the lock of the project / template the editor was opened with.
   bool? _pickedTemplateLocked;
 
+  /// Fresh `is_locked` from the template API (checked after a purchase and
+  /// right before a download). Wins over every cached value.
+  bool? _lockOverride;
+
+  /// Uid of the template picked from the Templates sheet.
+  String _pickedTemplateUid = '';
+
   /// A template picked from the bottom sheet replaced the canvas: update the
   /// watermark flag and the metadata saved inside the project.
   void _onTemplatePicked(EditorProvider provider, String uid) {
@@ -6369,6 +6376,8 @@ class _EditorViewState extends State<EditorView> {
     } catch (_) {}
 
     _pickedTemplateLocked = locked;
+    _pickedTemplateUid = uid;
+    _lockOverride = null; // new template -> forget the old fresh value
     _projectMeta = {
       ...?_projectMeta,
       'premium': premium,
@@ -6377,6 +6386,65 @@ class _EditorViewState extends State<EditorView> {
     _wmLog('WATERMARK picked template $uid locked=$locked');
     // Save again so reopening the project gets the new template's lock.
     provider.markEdited();
+  }
+
+  /// Template uid of what is on the canvas right now.
+  String _currentTemplateUid() {
+    if (_pickedTemplateUid.isNotEmpty) return _pickedTemplateUid;
+    final w = widget.templateUid?.trim() ?? '';
+    if (w.isNotEmpty) return w;
+    final tpl = _projectMeta?['template'];
+    return (tpl is Map ? tpl['uid'] : null)?.toString().trim() ?? '';
+  }
+
+  /// Asks the template API for the CURRENT `is_locked` (it changes after the
+  /// user buys a plan). Updates the watermark and the download lock at once.
+  Future<void> _refreshLockNow() async {
+    final uid = _currentTemplateUid();
+    if (uid.isEmpty) return;
+    try {
+      final result = await TemplateRepository.instance.getTemplateByUid(
+        uid: uid,
+      );
+      final detail = result.data;
+      if (detail == null || detail.data.items.isEmpty) return;
+
+      final dynamic item = detail.data.items.first;
+      bool truthy(dynamic v) =>
+          v == true || v == 1 || v?.toString().toLowerCase() == 'true';
+      var locked = false;
+      try {
+        locked = truthy(item.isLocked);
+      } catch (_) {}
+
+      if (!mounted) return;
+      setState(() {
+        _lockOverride = locked;
+        _projectLockedFresh = locked;
+        _wmProjectCache = null;
+      });
+      _wmLog('LOCK refreshed uid=$uid locked=$locked');
+    } catch (e) {
+      _wmLog('LOCK refresh failed: $e');
+    }
+  }
+
+  /// Plan screen closed: re-check and close the unlock dialog if unlocked.
+  Future<void> _afterPlanScreen(BuildContext dialogContext) async {
+    await _refreshLockNow();
+    if (!mounted) return;
+    final provider = context.read<EditorProvider>();
+    var unlocked = !_isDownloadLocked(provider);
+    if (unlocked && _isBlankDesign) {
+      try {
+        unlocked = await PlanProvider().fetchMySubscription();
+      } catch (_) {
+        unlocked = false;
+      }
+    }
+    if (unlocked && dialogContext.mounted) {
+      Navigator.of(dialogContext).pop();
+    }
   }
 
   /// Saved project (Download screen -> Edit): the project API does not say
@@ -6473,6 +6541,10 @@ class _EditorViewState extends State<EditorView> {
 
   bool _isFreeTemplate(EditorProvider provider) {
     try {
+      // Fresh answer from the template API wins over everything cached.
+      final fresh = _lockOverride;
+      if (fresh != null) return fresh;
+
       // Template picked inside this editor: its lock is the current one.
       final picked = _pickedTemplateLocked;
       if (picked != null) return picked;
@@ -13306,6 +13378,14 @@ class _EditorViewState extends State<EditorView> {
   /// a locked template, or a blank design without an active subscription.
   Future<bool> _blockIfLocked(BuildContext context) async {
     final provider = context.read<EditorProvider>();
+
+    // Looks locked? Ask the API again first: the user may have just bought
+    // a plan, and the cached value is old.
+    if (_isDownloadLocked(provider)) {
+      await _refreshLockNow();
+      if (!mounted || !context.mounted) return true;
+    }
+
     if (!_isDownloadLocked(provider)) {
       if (!_isBlankDesign) return false;
 
@@ -13458,6 +13538,9 @@ class _EditorViewState extends State<EditorView> {
                         arguments: {'showSkip': true},
                       );
                     }
+                    // Back from the plan screen: re-check the lock and close
+                    // this dialog when the template is unlocked.
+                    await _afterPlanScreen(dialogContext);
                   },
                   child: const AppText(
                     'UNLOCK PREMIUM & DOWNLOAD',
