@@ -2,7 +2,7 @@
 
 class FaqContentModel {
   final bool success;
-  final List<Datum> data;
+  final List<FaqContent> data;
 
   FaqContentModel({
     required this.success,
@@ -11,7 +11,7 @@ class FaqContentModel {
 
   factory FaqContentModel.fromJson(Map<String, dynamic> json) => FaqContentModel(
     success: json["success"],
-    data:json["data"]==null?[]: List<Datum>.from(json["data"].map((x) => Datum.fromJson(x))),
+    data:json["data"]==null?[]: List<FaqContent>.from(json["data"].map((x) => FaqContent.fromJson(x))),
   );
 
   Map<String, dynamic> toJson() => {
@@ -20,7 +20,7 @@ class FaqContentModel {
   };
 }
 
-class Datum {
+class FaqContent {
   final String? id;
   final String? uid;
   final String? name;
@@ -31,7 +31,7 @@ class Datum {
   final DateTime? updatedAt;
   final List<Faq> faqs;
 
-  Datum({
+  FaqContent({
     required this.id,
     required this.uid,
     required this.name,
@@ -43,7 +43,7 @@ class Datum {
     required this.faqs,
   });
 
-  factory Datum.fromJson(Map<String, dynamic> json) => Datum(
+  factory FaqContent.fromJson(Map<String, dynamic> json) => FaqContent(
     id: json["id"]?.toString(),
     uid: json["uid"]?.toString(),
     name: json["name"]?.toString(),

@@ -18,9 +18,15 @@ class BusinessCategoryCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final String cleanCategory = category.trim();
+    final String cleanSubCategories = subCategories.trim();
+
+    final bool hasCategory = cleanCategory.isNotEmpty;
+    final bool hasSubCategories = cleanSubCategories.isNotEmpty;
+
     return Container(
       width: double.infinity,
-      padding: EdgeInsets.only(left: 10, right: 10, top: 10, bottom: 10),
+      padding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 10.h),
       decoration: BoxDecoration(
         color: const Color(0xFFF8F8F8),
         borderRadius: BorderRadius.circular(12.r),
@@ -57,29 +63,33 @@ class BusinessCategoryCard extends StatelessWidget {
             ],
           ),
 
-          SizedBox(height: 14.h),
+          // Main Category (only shown when non-empty)
+          if (hasCategory) ...[
+            SizedBox(height: 10.h),
+            AppText(
+              cleanCategory,
+              style: TextStyle(
+                fontSize: AppFontSize.fontSize22,
+                fontWeight: FontWeight.w500,
+                color: const Color(0xFFFF252D),
+                height: 1.15,
+              ),
+            ),
+          ],
 
-          // Main Category
-          AppText(
-            category,
-            style: TextStyle(
-              fontSize: AppFontSize.fontSize22,
-              fontWeight: FontWeight.w500,
-              color: const Color(0xFFFF252D),
-              height: 1.15,
+          // Subcategories (only shown when non-empty)
+          if (hasSubCategories) ...[
+            SizedBox(height: hasCategory ? 4.h : 10.h),
+            AppText(
+              cleanSubCategories,
+              style: TextStyle(
+                fontSize: AppFontSize.fontSize18,
+                fontWeight: FontWeight.w400,
+                color: AppColors.lightedGrey,
+                height: 1.15,
+              ),
             ),
-          ),
-          SizedBox(height: 4.h),
-          // Subcategories
-          AppText(
-            subCategories,
-            style: TextStyle(
-              fontSize: AppFontSize.fontSize18,
-              fontWeight: FontWeight.w400,
-              color: AppColors.lightedGrey,
-              height: 1.15,
-            ),
-          ),
+          ],
         ],
       ),
     );

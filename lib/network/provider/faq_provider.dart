@@ -1,45 +1,86 @@
 import 'package:flutter/material.dart';
-import '../../model/faq_model.dart';
-
+import 'package:mmb_app/Api%20Model/faq_content.dart';
+import 'package:mmb_app/Repository/faq_repository.dart';
 
 class FaqProvider extends ChangeNotifier {
-  final List<FaqModel> _faqList = [
-    FaqModel(
-      question: "How Make My Brand Helps Your Business?",
-      answer:
-      "1. Ready-Made Social Media Content: Access daily posts, festival templates, and trending designs.\n\n"
-          "2. Brand Customization: Personalize every post with your logo, contact details, and brand identity.\n\n"
-          "3. Social Media Management: Schedule content, track performance, and run effective ad campaigns.\n\n"
-          "4. Business Growth Tools: Get a one-page website and essential branding materials.\n\n"
-          "5. Community Marketplace: Connect with customers, collaborators, and influencers.\n\n"
-          "6. Virtual Events & Gamification: Engage in online networking activities.\n\n"
-          "7. Customer Support & Automation: Simplify operations with AI-driven tools.",
-      isExpanded: true,
-    ),
+  /// Flat list of the API's `Faq` items (all categories together).
+  final List<Faq> _faqList = [];
 
-    FaqModel(
-      question: "Why Facebook and Instagram ads important for your business?",
-      answer:
-      "Facebook and Instagram ads help you reach more customers, increase brand awareness, generate leads, and improve sales.",
-    ),
+  /// Keys (uid) of the FAQs that are currently open.
+  final Set<String> _expanded = {};
 
-    FaqModel(
-      question: "How can I get access to ready-made social media content?",
-      answer:
-      "You can access daily social media templates through the Make My Brand application after logging in.",
-    ),
+  bool _isLoading = false;
+  String? _error;
 
-    FaqModel(
-      question: "What is the Community Marketplace?",
-      answer:
-      "Community Marketplace helps you connect with customers, business owners, and influencers.",
-    ),
-  ];
+  List<Faq> get faqList => _faqList;
+  bool get isLoading => _isLoading;
+  String? get error => _error;
 
-  List<FaqModel> get faqList => _faqList;
+  String _key(Faq f, int index) => f.uid ?? f.id ?? 'faq_$index';
+
+  bool isExpanded(int index) {
+    if (index < 0 || index >= _faqList.length) return false;
+    return _expanded.contains(_key(_faqList[index], index));
+  }
 
   void toggleExpansion(int index) {
-    _faqList[index].isExpanded = !_faqList[index].isExpanded;
+    if (index < 0 || index >= _faqList.length) return;
+    final key = _key(_faqList[index], index);
+    if (!_expanded.remove(key)) _expanded.add(key);
     notifyListeners();
+  }
+
+  /// Loads the FAQs from the API (FaqRepository).
+  Future<void> fetchFaqs() async {
+    if (_isLoading) return;
+    _isLoading = true;
+    _error = null;
+    notifyListeners();
+
+    try {
+      final result = await FaqRepository.instance.getFaqs();
+
+      result.when(
+        success: (FaqContentModel content) {
+          _faqList
+            ..clear()
+            ..addAll(_flatten(content));
+          _expanded.clear();
+        },
+        failure: (_) {
+          _error = 'Unable to load FAQs. Please try again.';
+        },
+      );
+    } catch (_) {
+      _error = 'Unable to load FAQs. Please try again.';
+    }
+
+    _isLoading = false;
+    notifyListeners();
+  }
+
+  /// Categories -> one flat list of active FAQs, sorted by `display_order`.
+  List<Faq> _flatten(FaqContentModel content) {
+    int order(String? v) => int.tryParse(v ?? '') ?? 1 << 30;
+    bool active(String? s) => (s ?? 'active').toLowerCase() == 'active';
+
+    final categories = content.data.where((c) => active(c.status)).toList()
+      ..sort((a, b) => order(a.displayOrder).compareTo(order(b.displayOrder)));
+
+    final out = <Faq>[];
+    for (final category in categories) {
+      final faqs =
+      category.faqs
+          .where(
+            (f) =>
+        active(f.status) && (f.question ?? '').trim().isNotEmpty,
+      )
+          .toList()
+        ..sort(
+              (a, b) => order(a.displayOrder).compareTo(order(b.displayOrder)),
+        );
+      out.addAll(faqs);
+    }
+    return out;
   }
 }

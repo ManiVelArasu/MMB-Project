@@ -54,6 +54,38 @@ class _EditProfileViewState extends State<_EditProfileView> {
     });
   }
 
+  String _getFirstLetter(String? rawValue, {String fallback = 'U'}) {
+    final trimmed = rawValue?.trim() ?? '';
+    if (trimmed.isEmpty) return fallback;
+    return trimmed.substring(0, 1).toUpperCase();
+  }
+
+  Widget _buildInitialAvatar(String letter) {
+    return Container(
+      width: double.infinity,
+      height: double.infinity,
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: [
+            AppColors.appRed.withValues(alpha: 0.14),
+            AppColors.appRed.withValues(alpha: 0.28),
+          ],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+      ),
+      alignment: Alignment.center,
+      child: AppText(
+        letter,
+        style: TextStyle(
+          fontSize: 30.sp,
+          fontWeight: FontWeight.w700,
+          color: AppColors.appRed,
+        ),
+      ),
+    );
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -82,9 +114,8 @@ class _EditProfileViewState extends State<_EditProfileView> {
       }
     }
   }
-  Future<void> _confirmRemoveBusinessLogo(
-      EditPhotoProvider provider,
-      ) async {
+
+  Future<void> _confirmRemoveBusinessLogo(EditPhotoProvider provider) async {
     if (provider.logoS3Key.isEmpty) return;
 
     final confirm = await showDialog<bool>(
@@ -92,22 +123,15 @@ class _EditProfileViewState extends State<_EditProfileView> {
       builder: (dialogContext) {
         return AlertDialog(
           title: const Text('Remove logo?'),
-          content: const Text(
-            'Are you sure you want to remove your logo?',
-          ),
+          content: const Text('Are you sure you want to remove your logo?'),
           actions: [
             TextButton(
-              onPressed: () =>
-                  Navigator.pop(dialogContext, false),
+              onPressed: () => Navigator.pop(dialogContext, false),
               child: const Text('Cancel'),
             ),
             TextButton(
-              onPressed: () =>
-                  Navigator.pop(dialogContext, true),
-              child: const Text(
-                'Remove',
-                style: TextStyle(color: Colors.red),
-              ),
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('Remove', style: TextStyle(color: Colors.red)),
             ),
           ],
         );
@@ -128,6 +152,7 @@ class _EditProfileViewState extends State<_EditProfileView> {
       type: success ? ToastType.success : ToastType.error,
     );
   }
+
   Future<void> _saveProfile() async {
     final provider = context.read<EditPhotoProvider>();
 
@@ -171,7 +196,7 @@ class _EditProfileViewState extends State<_EditProfileView> {
     } else {
       debugPrint(
         "❌ Profile update failed: "
-            "${provider.saveError}",
+        "${provider.saveError}",
       );
 
       AppToast.show(
@@ -223,7 +248,6 @@ class _EditProfileViewState extends State<_EditProfileView> {
           style: TextStyle(
             fontSize: AppFontSize.fontSize16,
             fontWeight: FontWeight.w400,
-
           ),
         ),
         SizedBox(height: 16.h),
@@ -319,6 +343,16 @@ class _EditProfileViewState extends State<_EditProfileView> {
   }
 
   Widget _buildPersonalPhotoSection(EditPhotoProvider provider) {
+    final meData = provider.provider.me?.data;
+    final String personalNameSource =
+        (meData?.toJson()['fullName'] as String?) ??
+        (meData?.toJson()['name'] as String?) ??
+        provider.emailController.text.trim();
+    final String initialLetter = _getFirstLetter(
+      personalNameSource,
+      fallback: 'P',
+    );
+
     return Stack(
       clipBehavior: Clip.none,
       children: [
@@ -335,56 +369,32 @@ class _EditProfileViewState extends State<_EditProfileView> {
             ),
             child: provider.isUploadingImage
                 ? Center(
-              child: SizedBox(
-                height: 24.h,
-                width: 24.w,
-                child: const CircularProgressIndicator(strokeWidth: 2.5),
-              ),
-            )
-            // =========================
-            // NEW SELECTED IMAGE
-            // =========================
+                    child: SizedBox(
+                      height: 24.h,
+                      width: 24.w,
+                      child: const CircularProgressIndicator(strokeWidth: 2.5),
+                    ),
+                  )
                 : provider.selectedImage != null &&
-                provider.selectedImage!.existsSync()
+                      provider.selectedImage!.existsSync()
                 ? Image.file(
-              provider.selectedImage!,
-              width: double.infinity,
-              height: double.infinity,
-              fit: BoxFit.cover,
-            )
-            // =========================
-            // EXISTING PROFILE IMAGE
-            // =========================
+                    provider.selectedImage!,
+                    width: double.infinity,
+                    height: double.infinity,
+                    fit: BoxFit.cover,
+                  )
                 : provider.profilePhotoS3Key.isNotEmpty
                 ? Image.network(
-              getS3ImageUrl(provider.profilePhotoS3Key),
-              width: double.infinity,
-              height: double.infinity,
-              fit: BoxFit.cover,
-              errorBuilder: (_, __, ___) {
-                return Image.asset(
-                  "assets/images/BName.png",
-                  width: double.infinity,
-                  height: double.infinity,
-                  fit: BoxFit.cover,
-                );
-              },
-            )
-            // =========================
-            // DEFAULT IMAGE
-            // =========================
-                : Image.asset(
-              "assets/images/BName.png",
-              width: double.infinity,
-              height: double.infinity,
-              fit: BoxFit.cover,
-            ),
+                    getS3ImageUrl(provider.profilePhotoS3Key),
+                    width: double.infinity,
+                    height: double.infinity,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, __, ___) =>
+                        _buildInitialAvatar(initialLetter),
+                  )
+                : _buildInitialAvatar(initialLetter),
           ),
         ),
-
-        // =========================
-        // CLOSE ICON
-        // =========================
         Positioned(
           top: -6.h,
           right: -6.w,
@@ -410,9 +420,9 @@ class _EditProfileViewState extends State<_EditProfileView> {
   }
 
   Widget _buildPersonalMobileField(
-      EditPhotoProvider provider,
-      BuildContext context,
-      ) {
+    EditPhotoProvider provider,
+    BuildContext context,
+  ) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -558,7 +568,6 @@ class _EditProfileViewState extends State<_EditProfileView> {
           style: TextStyle(
             fontSize: AppFontSize.fontSize16,
             fontWeight: FontWeight.w400,
-
           ),
         ),
 
@@ -591,7 +600,6 @@ class _EditProfileViewState extends State<_EditProfileView> {
           style: TextStyle(
             fontSize: AppFontSize.fontSize16,
             fontWeight: FontWeight.w400,
-
           ),
         ),
 
@@ -816,11 +824,19 @@ class _EditProfileViewState extends State<_EditProfileView> {
   }
 
   Widget _buildLogoSection(EditPhotoProvider provider) {
-    // Business → logoS3Key
-    // Personal → profilePhotoS3Key
     final String imageKey = provider.logoS3Key.isNotEmpty
         ? provider.logoS3Key
         : provider.profilePhotoS3Key;
+
+    final String businessNameSource =
+        provider.businessNameController.text.trim().isNotEmpty
+        ? provider.businessNameController.text.trim()
+        : (provider.provider.business?.toJson()['businessName'] as String?) ??
+              '';
+    final String initialLetter = _getFirstLetter(
+      businessNameSource,
+      fallback: 'B',
+    );
 
     return Stack(
       clipBehavior: Clip.none,
@@ -838,56 +854,32 @@ class _EditProfileViewState extends State<_EditProfileView> {
             clipBehavior: Clip.antiAlias,
             child: provider.isUploadingImage
                 ? Center(
-              child: SizedBox(
-                height: 24.h,
-                width: 24.w,
-                child: const CircularProgressIndicator(strokeWidth: 2.5),
-              ),
-            )
-            // =========================
-            // NEW SELECTED IMAGE
-            // =========================
+                    child: SizedBox(
+                      height: 24.h,
+                      width: 24.w,
+                      child: const CircularProgressIndicator(strokeWidth: 2.5),
+                    ),
+                  )
                 : provider.selectedImage != null &&
-                provider.selectedImage!.existsSync()
+                      provider.selectedImage!.existsSync()
                 ? Image.file(
-              provider.selectedImage!,
-              width: double.infinity,
-              height: double.infinity,
-              fit: BoxFit.cover,
-            )
-            // =========================
-            // OLD / API IMAGE
-            // =========================
+                    provider.selectedImage!,
+                    width: double.infinity,
+                    height: double.infinity,
+                    fit: BoxFit.cover,
+                  )
                 : imageKey.isNotEmpty
                 ? Image.network(
-              getS3ImageUrl(imageKey),
-              width: double.infinity,
-              height: double.infinity,
-              fit: BoxFit.cover,
-              errorBuilder: (_, __, ___) {
-                return Image.asset(
-                  "assets/images/BName.png",
-                  width: double.infinity,
-                  height: double.infinity,
-                  fit: BoxFit.cover,
-                );
-              },
-            )
-            // =========================
-            // DEFAULT IMAGE
-            // =========================
-                : Image.asset(
-              "assets/images/BName.png",
-              width: double.infinity,
-              height: double.infinity,
-              fit: BoxFit.cover,
-            ),
+                    getS3ImageUrl(imageKey),
+                    width: double.infinity,
+                    height: double.infinity,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, __, ___) =>
+                        _buildInitialAvatar(initialLetter),
+                  )
+                : _buildInitialAvatar(initialLetter),
           ),
         ),
-
-        // =========================
-        // CLOSE ICON
-        // =========================
         Positioned(
           top: -6.h,
           right: -6.w,

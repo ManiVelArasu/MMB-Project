@@ -17,7 +17,7 @@ class FaqScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ChangeNotifierProvider(
-      create: (_) => FaqProvider(),
+      create: (_) => FaqProvider()..fetchFaqs(),
       child: Consumer2<FaqProvider, CustomThemeProvider>(
         builder: (context, provider, themeProvider, child) {
           final isDark = themeProvider.isDarkMode;
@@ -34,6 +34,7 @@ class FaqScreen extends StatelessWidget {
 
           Widget faqTile(int index) {
             final faq = provider.faqList[index];
+            final expanded = provider.isExpanded(index);
 
             return Padding(
               padding: const EdgeInsets.only(bottom: 10),
@@ -55,7 +56,7 @@ class FaqScreen extends StatelessWidget {
                           children: [
                             Expanded(
                               child: AppText(
-                                faq.question,
+                                faq.question ?? '',
                                 style: TextStyle(
                                   fontSize: AppFontSize.fontSize14,
                                   fontWeight: FontWeight.w600,
@@ -65,7 +66,7 @@ class FaqScreen extends StatelessWidget {
                             ),
                             const SizedBox(width: 10),
                             AnimatedRotation(
-                              turns: faq.isExpanded ? 0.5 : 0,
+                              turns: expanded ? 0.5 : 0,
                               duration: const Duration(milliseconds: 180),
                               child: Icon(
                                 Icons.keyboard_arrow_down_rounded,
@@ -79,11 +80,11 @@ class FaqScreen extends StatelessWidget {
                           duration: const Duration(milliseconds: 180),
                           curve: Curves.easeOut,
                           alignment: Alignment.topCenter,
-                          child: faq.isExpanded
+                          child: expanded
                               ? Padding(
                             padding: const EdgeInsets.only(top: 12),
                             child: AppText(
-                              faq.answer,
+                              faq.answer ?? '',
                               style: TextStyle(
                                 fontSize: AppFontSize.fontSize13,
                                 height: 1.6,
@@ -136,8 +137,36 @@ class FaqScreen extends StatelessWidget {
                     ),
                     const SizedBox(height: 16),
 
-                    for (var i = 0; i < provider.faqList.length; i++)
-                      faqTile(i),
+                    if (provider.isLoading && provider.faqList.isEmpty)
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 40),
+                        child: Center(
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        ),
+                      )
+                    else if (provider.faqList.isEmpty)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 24),
+                        child: Center(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              AppText(
+                                provider.error ?? 'No FAQs available',
+                                textAlign: TextAlign.center,
+                                style: TextStyle(color: mutedColor),
+                              ),
+                              TextButton(
+                                onPressed: provider.fetchFaqs,
+                                child: const AppText('Retry'),
+                              ),
+                            ],
+                          ),
+                        ),
+                      )
+                    else
+                      for (var i = 0; i < provider.faqList.length; i++)
+                        faqTile(i),
 
                     const SizedBox(height: 6),
                     Center(
