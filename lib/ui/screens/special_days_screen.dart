@@ -138,8 +138,8 @@ class _SpecialDaysScreenView extends StatelessWidget {
                               },
                             ),
                           ),
-                          SizedBox(width: 10.w),
-                          _CalendarButton(isDark: isDark),
+                         /* SizedBox(width: 10.w),
+                          _CalendarButton(isDark: isDark),*/
                         ],
                       ),
                       SizedBox(height: 15.h),

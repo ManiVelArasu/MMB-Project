@@ -186,6 +186,7 @@ class ProjectProvider extends ChangeNotifier {
     }
     _errorMessage = null;
     try {
+
       debugPrint('========================================');
       debugPrint('📂 GET PROJECT LIST');
       debugPrint('Endpoint: ${ApiEndpoints.project}');
@@ -200,12 +201,19 @@ class ProjectProvider extends ChangeNotifier {
         debugPrint('Project count: ${_plansData!.data.length}');
 
         for (final project in _plansData!.data) {
+          try {
+            debugPrint('RAW PROJECT: ${(project as dynamic).toJson()}');
+          } catch (_) {
+            debugPrint('RAW PROJECT: toJson illa -> $project');
+          }
           debugPrint(
             'Project: uid=${project.uid}, '
             'name=${project.name}, '
             'thumbnail=${project.thumbnailS3Key}',
+
           );
         }
+
       } else {
         _errorMessage = result.error?.message ?? 'Unable to load projects';
 
@@ -219,6 +227,7 @@ class ProjectProvider extends ChangeNotifier {
       debugPrint(stackTrace.toString());
     } finally {
       if (!silent) _isLoadingPlans = false;
+
       notifyListeners();
     }
   }
@@ -548,4 +557,5 @@ class ProjectProvider extends ChangeNotifier {
       _projectName ??= fallbackName;
     }
   }
+
 }

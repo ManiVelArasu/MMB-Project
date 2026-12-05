@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:mmb_app/component/app_toast.dart';
+import 'package:mmb_app/ui/screens/browse_category_grid.dart';
 import 'package:mmb_app/ui/screens/widget/search_filter.dart';
 import 'package:mmb_app/ui/screens/widget/template_popup.dart';
 import 'package:mmb_app/ui/screens/widget/template_single_view_sheet.dart';
@@ -465,7 +466,7 @@ class _SearchViewState extends State<_SearchView> {
     Color sub,
   ) {
     if (_showCategories) {
-      return _buildCategoryGrid(context, isDark, fg);
+      return BrowseCategoriesGrid(fg: fg);
     }
 
     if (provider.isWaitingForFirstResult && !provider.hasSearched) {
@@ -648,8 +649,6 @@ class _SearchViewState extends State<_SearchView> {
       categoryId: _categoryIdOf(template),
     );
   }
-
-  // TODO: API response-la category id key vera irundha inga maathunga
   int? _categoryIdOf(Map<String, dynamic> template) {
     final raw = template['category_id'] ?? template['categoryId'];
     if (raw is int) return raw;

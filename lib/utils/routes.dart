@@ -437,7 +437,7 @@ class RouteGenerator {
 
         return MaterialPageRoute(
           settings: settings,
-          builder: (context) => TemplateListScreen(type: type, range: range),
+          builder: (context) => TemplateListScreen(type: type??'', range: range??''),
         );
     }
     return null;

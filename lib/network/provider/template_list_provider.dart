@@ -9,6 +9,10 @@ class TemplateListProvider extends ChangeNotifier {
 
   TemplateListProvider({this.selectedDate});
 
+  // Template list screen-ku eppavum indha rendu thaan pogum
+  static const String defaultType = 'festival';
+  static const String defaultRange = 'year';
+
   bool isLoading = false;
 
   // True once data has been loaded successfully at least once.
@@ -48,20 +52,19 @@ class TemplateListProvider extends ChangeNotifier {
           from: fromDate,
           to: toDate,
         );
-      } else if (type == 'festival') {
-        response = await HomeRepository.instance.specialDaysApi(
-          type: type,
-          range: range,
-        );
       } else if (selectedDate != null && selectedDate!.isNotEmpty) {
         response = await HomeRepository.instance.specialDaysApi(
           from: selectedDate!,
           to: selectedDate!,
         );
       } else {
+        // type / range kudukkalana festival + year
+        final t = (type == null || type.isEmpty) ? defaultType : type;
+        final r = (range == null || range.isEmpty) ? defaultRange : range;
+
         response = await HomeRepository.instance.specialDaysApi(
-          type: type,
-          range: range,
+          type: t,
+          range: r,
         );
       }
 

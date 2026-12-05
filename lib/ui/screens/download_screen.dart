@@ -2,8 +2,6 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:cached_network_image/cached_network_image.dart';
-import 'package:flutter/foundation.dart'
-    show consolidateHttpClientResponseBytes;
 import 'package:flutter/material.dart';
 import 'package:gal/gal.dart';
 import 'package:mmb_app/component/app_toast.dart';
@@ -290,22 +288,37 @@ class _MyUploadsView extends StatelessWidget {
     return navigator;
   }
 
-  /// Downloads the project image from the CDN and saves it to the gallery.
+  /// URL / key video file-aa nu extension paathu decide pannum.
+  bool _isVideoUrl(String url) {
+    final path = url.toLowerCase().split('?').first;
+    return RegExp(r'\.(mp4|mov|webm|mkv)$').hasMatch(path);
+  }
+
+  /// Video project-na video-vaiyum, image project-na image-yaiyum
+  /// gallery-la save pannum.
+  /// [imageUrl] = thumbnail_s3_key-oda full URL (video-na .mp4).
   Future<void> _downloadProject(
       BuildContext context,
       ProjectListModel project,
       String imageUrl,
       ) async {
     final overlay = Overlay.of(context, rootOverlay: true);
+    final isVideo = _isVideoUrl(imageUrl);
 
     if (imageUrl.isEmpty) {
-      AppToast.showOn(overlay, 'No image available to download',
-          type: ToastType.error);
+      AppToast.showOn(
+        overlay,
+        isVideo
+            ? 'No video available to download'
+            : 'No image available to download',
+        type: ToastType.error,
+      );
       return;
     }
 
     final isDark = context.read<CustomThemeProvider>().isDarkMode;
     final navigator = _showLoader(context, isDark);
+    final client = HttpClient();
     File? tempFile;
 
     try {
@@ -317,40 +330,59 @@ class _MyUploadsView extends StatelessWidget {
         }
       }
 
-      // Download bytes
-      final client = HttpClient();
       final request = await client.getUrl(Uri.parse(imageUrl));
       final response = await request.close();
 
       if (response.statusCode != 200) {
-        client.close();
         throw Exception('Download failed (${response.statusCode})');
       }
 
-      final bytes = await consolidateHttpClientResponseBytes(response);
-      client.close();
+      final lower = imageUrl.toLowerCase().split('?').first;
+      final String ext;
+      if (isVideo) {
+        ext = lower.endsWith('.mov')
+            ? 'mov'
+            : lower.endsWith('.webm')
+            ? 'webm'
+            : lower.endsWith('.mkv')
+            ? 'mkv'
+            : 'mp4';
+      } else {
+        ext = lower.endsWith('.png')
+            ? 'png'
+            : lower.endsWith('.webp')
+            ? 'webp'
+            : 'jpg';
+      }
 
       final dir = await getTemporaryDirectory();
-      final lower = imageUrl.toLowerCase();
-      final ext = lower.contains('.png')
-          ? 'png'
-          : lower.contains('.webp')
-          ? 'webp'
-          : 'jpg';
       tempFile = File(
         '${dir.path}/${project.uid ?? DateTime.now().millisecondsSinceEpoch}.$ext',
       );
-      await tempFile.writeAsBytes(bytes);
 
-      await Gal.putImage(tempFile.path, album: 'MMB');
+      // File-ku direct-aa stream: periya video-vum memory-la load aagaadhu
+      await response.pipe(tempFile.openWrite());
 
-      AppToast.showOn(overlay, 'Image saved to gallery',
-          type: ToastType.success);
+      if (isVideo) {
+        await Gal.putVideo(tempFile.path, album: 'MMB');
+      } else {
+        await Gal.putImage(tempFile.path, album: 'MMB');
+      }
+
+      AppToast.showOn(
+        overlay,
+        isVideo ? 'Video saved to gallery' : 'Image saved to gallery',
+        type: ToastType.success,
+      );
     } catch (e) {
       debugPrint('❌ Download error: $e');
-      AppToast.showOn(overlay, 'Failed to download image',
-          type: ToastType.error);
+      AppToast.showOn(
+        overlay,
+        isVideo ? 'Failed to download video' : 'Failed to download image',
+        type: ToastType.error,
+      );
     } finally {
+      client.close();
       navigator.pop(); // close loader
       try {
         await tempFile?.delete();
@@ -491,8 +523,11 @@ class _MyUploadsView extends StatelessWidget {
         .read<ProjectProvider>(); // await-ku munnadi eduthukonga
     final uid = project.uid?.trim() ?? '';
     if (uid.isEmpty) {
-      AppToast.show(context, 'Project UID not available',
-          type: ToastType.error);
+      AppToast.show(
+        context,
+        'Project UID not available',
+        type: ToastType.error,
+      );
       return;
     }
 
@@ -546,6 +581,8 @@ class _MyUploadsView extends StatelessWidget {
         ? key
         : '${ApiEndpoints.cdnImageUrl}/$key';
 
+    final isVideo = _isVideoUrl(imageUrl);
+
     return Container(
       decoration: BoxDecoration(
         color: p.surface,
@@ -562,7 +599,7 @@ class _MyUploadsView extends StatelessWidget {
           Expanded(
             child: Stack(
               children: [
-                // Project Image
+                // Project Image / Video preview
                 Positioned.fill(
                   child: imageUrl.isEmpty
                       ? Container(
@@ -571,6 +608,20 @@ class _MyUploadsView extends StatelessWidget {
                       Icons.image_outlined,
                       size: 40,
                       color: p.mutedIcon,
+                    ),
+                  )
+                      : isVideo
+                  // Video file-ah CachedNetworkImage-la kaattina broken
+                  // icon varum, so play icon kaattrom
+                      ? Container(
+                    color: p.isDark
+                        ? const Color(0xFF1E1E1E)
+                        : Colors.black,
+                    alignment: Alignment.center,
+                    child: const Icon(
+                      Icons.play_circle_outline,
+                      color: Colors.white,
+                      size: 42,
                     ),
                   )
                       : CachedNetworkImage(
