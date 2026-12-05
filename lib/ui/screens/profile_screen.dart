@@ -1,3 +1,4 @@
+import 'package:mmb_app/component/app_toast.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
@@ -69,9 +70,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
     // API fail aana (network / timeout / invalid response) -> screen open panna koodathu
     if (planProvider.subscriptionError != null) {
-      ScaffoldMessenger.of(
+      AppToast.show(
         context,
-      ).showSnackBar(SnackBar(content: Text(planProvider.subscriptionError!)));
+        planProvider.subscriptionError!,
+        type: ToastType.error,
+      );
       return;
     }
 
@@ -208,9 +211,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
                                   Row(
                                     mainAxisAlignment:
-                                        MainAxisAlignment.spaceBetween,
+                                    MainAxisAlignment.spaceBetween,
                                     crossAxisAlignment:
-                                        CrossAxisAlignment.center,
+                                    CrossAxisAlignment.center,
                                     children: [
                                       AppText(
                                         'Great News!',
@@ -239,7 +242,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
                                   Row(
                                     crossAxisAlignment:
-                                        CrossAxisAlignment.center,
+                                    CrossAxisAlignment.center,
                                     children: [
                                       AppText(
                                         '20',
@@ -310,7 +313,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                             ),
                                             shape: RoundedRectangleBorder(
                                               borderRadius:
-                                                  BorderRadius.circular(10.r),
+                                              BorderRadius.circular(10.r),
                                             ),
                                           ),
                                           child: AppText(
@@ -338,7 +341,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                           padding: EdgeInsets.zero,
                                           minimumSize: Size.zero,
                                           tapTargetSize:
-                                              MaterialTapTargetSize.shrinkWrap,
+                                          MaterialTapTargetSize.shrinkWrap,
                                         ),
                                         child: AppText(
                                           'CREDIT USAGE',
@@ -466,7 +469,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                   child: _buildActionCard(
                                     title: 'My Downloads',
                                     imagePath:
-                                        "assets/images/document_download.png",
+                                    "assets/images/document_download.png",
                                     background: isDark
                                         ? const Color(0xFF241D32)
                                         : const Color(0xFFF0EAFE),
@@ -541,10 +544,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                         gradient: isDark
                                             ? null
                                             : LinearGradient(
-                                                colors: item.gradientColors,
-                                                begin: Alignment.topLeft,
-                                                end: Alignment.bottomRight,
-                                              ),
+                                          colors: item.gradientColors,
+                                          begin: Alignment.topLeft,
+                                          end: Alignment.bottomRight,
+                                        ),
                                         borderRadius: BorderRadius.circular(
                                           10.r,
                                         ),
@@ -552,13 +555,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                           color: isDark
                                               ? Colors.white10
                                               : Colors.black.withValues(
-                                                  alpha: .05,
-                                                ),
+                                            alpha: .05,
+                                          ),
                                         ),
                                       ),
                                       child: Column(
                                         mainAxisAlignment:
-                                            MainAxisAlignment.center,
+                                        MainAxisAlignment.center,
                                         children: [
                                           Image.asset(
                                             item.iconPath,
@@ -651,7 +654,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                   title: "Preferred Languages",
                                   subtitle: "English, தமிழ், हिंदी",
                                   iconAsset:
-                                      "assets/images/message_favorite.png",
+                                  "assets/images/message_favorite.png",
                                   isDark: isDark,
                                   onTap: () async {
                                     await provider.fetchLanguage();
@@ -791,24 +794,24 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                 onTap: provider.isDeactivateLoading
                                     ? null
                                     : () {
-                                        provider.showDeactivateDialog(context);
-                                      },
+                                  provider.showDeactivateDialog(context);
+                                },
                                 trailingWidget: provider.isDeactivateLoading
                                     ? SizedBox(
-                                        width: 20.w,
-                                        height: 20.w,
-                                        child: const CircularProgressIndicator(
-                                          strokeWidth: 2,
-                                          color: Colors.red,
-                                        ),
-                                      )
+                                  width: 20.w,
+                                  height: 20.w,
+                                  child: const CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: Colors.red,
+                                  ),
+                                )
                                     : Icon(
-                                        Icons.chevron_right_rounded,
-                                        color: isDark
-                                            ? Colors.white70
-                                            : Colors.black87,
-                                        size: 20.sp,
-                                      ),
+                                  Icons.chevron_right_rounded,
+                                  color: isDark
+                                      ? Colors.white70
+                                      : Colors.black87,
+                                  size: 20.sp,
+                                ),
                                 isLast: true,
                               ),
                             ],
@@ -1049,22 +1052,22 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   alignment: Alignment.center,
                   child: iconAsset != null
                       ? Image.asset(
-                          iconAsset,
-                          width: 16.w,
-                          height: 16.w,
-                          errorBuilder: (_, __, ___) {
-                            return Icon(
-                              icon ?? Icons.tune_rounded,
-                              size: 16.sp,
-                              color: iconColor ?? const Color(0xFFE53935),
-                            );
-                          },
-                        )
+                    iconAsset,
+                    width: 16.w,
+                    height: 16.w,
+                    errorBuilder: (_, __, ___) {
+                      return Icon(
+                        icon ?? Icons.tune_rounded,
+                        size: 16.sp,
+                        color: iconColor ?? const Color(0xFFE53935),
+                      );
+                    },
+                  )
                       : Icon(
-                          icon ?? Icons.tune_rounded,
-                          size: 16.sp,
-                          color: iconColor ?? const Color(0xFFE53935),
-                        ),
+                    icon ?? Icons.tune_rounded,
+                    size: 16.sp,
+                    color: iconColor ?? const Color(0xFFE53935),
+                  ),
                 ),
 
                 SizedBox(width: 9.w),
@@ -1142,12 +1145,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
         boxShadow: isDark
             ? null
             : [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: .025),
-                  blurRadius: 5,
-                  offset: const Offset(0, 2),
-                ),
-              ],
+          BoxShadow(
+            color: Colors.black.withValues(alpha: .025),
+            blurRadius: 5,
+            offset: const Offset(0, 2),
+          ),
+        ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1253,10 +1256,10 @@ Future<void> clearUserSession(BuildContext context) async {
 }
 
 void _showLanguagesBottomSheet(
-  BuildContext context,
-  ProfileScreenProvider provider,
-  bool isDark,
-) {
+    BuildContext context,
+    ProfileScreenProvider provider,
+    bool isDark,
+    ) {
   final languages = provider.plansData?.data ?? [];
 
   final List<String> selectedCodes = languages
@@ -1364,8 +1367,8 @@ void _showLanguagesBottomSheet(
                             color: isSelected
                                 ? const Color(0xFFFFD3D3)
                                 : (isDark
-                                      ? const Color(0xFF252525)
-                                      : Colors.white),
+                                ? const Color(0xFF252525)
+                                : Colors.white),
                             borderRadius: BorderRadius.circular(22.r),
                             border: !isSelected
                                 ? Border.all(color: const Color(0xFFFFD3D3))
@@ -1413,51 +1416,52 @@ void _showLanguagesBottomSheet(
                       onPressed: provider.isLanguageSaving
                           ? null
                           : () async {
-                              final List<String> selectedLanguageCodes =
-                                  List<String>.from(selectedCodes);
+                        final List<String> selectedLanguageCodes =
+                        List<String>.from(selectedCodes);
 
-                              debugPrint(
-                                'Selected language codes: '
-                                '$selectedLanguageCodes',
-                              );
+                        debugPrint(
+                          'Selected language codes: '
+                              '$selectedLanguageCodes',
+                        );
 
-                              final prefs =
-                                  await SharedPreferences.getInstance();
+                        final prefs =
+                        await SharedPreferences.getInstance();
 
-                              await prefs.setStringList(
-                                'selected_language_codes',
-                                selectedLanguageCodes,
-                              );
+                        await prefs.setStringList(
+                          'selected_language_codes',
+                          selectedLanguageCodes,
+                        );
 
-                              final success = await provider.saveLanguages(
-                                languages: selectedLanguageCodes,
-                                notifyPush: true,
-                                notifyEmail: false,
-                                notifyWhatsapp: true,
-                              );
+                        final success = await provider.saveLanguages(
+                          languages: selectedLanguageCodes,
+                          notifyPush: true,
+                          notifyEmail: false,
+                          notifyWhatsapp: true,
+                        );
 
-                              if (!sheetContext.mounted) return;
+                        if (!sheetContext.mounted) return;
 
-                              if (success) {
-                                Navigator.pop(sheetContext);
+                        final overlay = Overlay.of(
+                          sheetContext,
+                          rootOverlay: true,
+                        );
 
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(
-                                    content: Text(
-                                      'Language preferences updated successfully',
-                                    ),
-                                  ),
-                                );
-                              } else {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(
-                                    content: Text(
-                                      'Failed to update language preferences',
-                                    ),
-                                  ),
-                                );
-                              }
-                            },
+                        if (success) {
+                          Navigator.pop(sheetContext);
+
+                          AppToast.showOn(
+                            overlay,
+                            'Language preferences updated successfully',
+                            type: ToastType.success,
+                          );
+                        } else {
+                          AppToast.showOn(
+                            overlay,
+                            'Failed to update language preferences',
+                            type: ToastType.error,
+                          );
+                        }
+                      },
                       style: ElevatedButton.styleFrom(
                         backgroundColor: Colors.red,
                         foregroundColor: Colors.white,
@@ -1468,20 +1472,20 @@ void _showLanguagesBottomSheet(
                       ),
                       child: provider.isLanguageSaving
                           ? const SizedBox(
-                              width: 22,
-                              height: 22,
-                              child: CircularProgressIndicator(
-                                color: Colors.white,
-                                strokeWidth: 2,
-                              ),
-                            )
+                        width: 22,
+                        height: 22,
+                        child: CircularProgressIndicator(
+                          color: Colors.white,
+                          strokeWidth: 2,
+                        ),
+                      )
                           : AppText(
-                              'Save',
-                              style: TextStyle(
-                                fontSize: AppFontSize.fontSize16,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
+                        'Save',
+                        style: TextStyle(
+                          fontSize: AppFontSize.fontSize16,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
                     ),
                   ),
 

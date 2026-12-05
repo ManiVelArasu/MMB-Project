@@ -1,6 +1,7 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
+import 'package:mmb_app/component/app_toast.dart';
 import 'package:mmb_app/component/appbar_widget.dart';
 import 'package:mmb_app/component/custom_searchbar.dart';
 import 'package:mmb_app/component/custom_widget.dart';
@@ -145,39 +146,39 @@ class _SpecialDaysScreenView extends StatelessWidget {
                       Expanded(
                         child: templates.isEmpty
                             ? _EmptyState(
-                                isDark: isDark,
-                                message:
-                                    'No special days found for these dates',
-                              )
+                          isDark: isDark,
+                          message:
+                          'No special days found for these dates',
+                        )
                             : RefreshIndicator(
-                                color: _kRed,
-                                // No full screen loader on pull-to-refresh
-                                onRefresh: () =>
-                                    provider.loadSpecialDays(showLoader: false),
-                                child: GridView.builder(
-                                  padding: EdgeInsets.only(bottom: 40.h),
-                                  physics: const AlwaysScrollableScrollPhysics(
-                                    parent: BouncingScrollPhysics(),
-                                  ),
-                                  gridDelegate:
-                                      SliverGridDelegateWithFixedCrossAxisCount(
-                                        crossAxisCount: 2,
-                                        crossAxisSpacing: 10.w,
-                                        mainAxisSpacing: 10.h,
-                                        childAspectRatio: 0.78,
-                                      ),
-                                  itemCount: templates.length,
-                                  itemBuilder: (context, index) {
-                                    final item = templates[index];
+                          color: _kRed,
+                          // No full screen loader on pull-to-refresh
+                          onRefresh: () =>
+                              provider.loadSpecialDays(showLoader: false),
+                          child: GridView.builder(
+                            padding: EdgeInsets.only(bottom: 40.h),
+                            physics: const AlwaysScrollableScrollPhysics(
+                              parent: BouncingScrollPhysics(),
+                            ),
+                            gridDelegate:
+                            SliverGridDelegateWithFixedCrossAxisCount(
+                              crossAxisCount: 2,
+                              crossAxisSpacing: 10.w,
+                              mainAxisSpacing: 10.h,
+                              childAspectRatio: 0.78,
+                            ),
+                            itemCount: templates.length,
+                            itemBuilder: (context, index) {
+                              final item = templates[index];
 
-                                    return _TemplateCard(
-                                      template: item.template,
-                                      specialDayName: item.specialDayName,
-                                      isDark: isDark,
-                                    );
-                                  },
-                                ),
-                              ),
+                              return _TemplateCard(
+                                template: item.template,
+                                specialDayName: item.specialDayName,
+                                isDark: isDark,
+                              );
+                            },
+                          ),
+                        ),
                       ),
                     ],
                   ),
@@ -247,8 +248,8 @@ class _CalendarButton extends StatelessWidget {
 
 String _formatApiDate(DateTime d) =>
     '${d.year.toString().padLeft(4, '0')}-'
-    '${d.month.toString().padLeft(2, '0')}-'
-    '${d.day.toString().padLeft(2, '0')}';
+        '${d.month.toString().padLeft(2, '0')}-'
+        '${d.day.toString().padLeft(2, '0')}';
 
 String _prettyDate(DateTime d) {
   const m = [
@@ -282,9 +283,9 @@ const String _customKey = 'custom';
 /// Rest of this month) + "Pick custom range" that opens the calendar.
 /// Returns the chosen range, or null if dismissed.
 Future<DateTimeRange?> _pickSpecialDaysRange(
-  BuildContext context, {
-  required bool isDark,
-}) async {
+    BuildContext context, {
+      required bool isDark,
+    }) async {
   final today = DateUtils.dateOnly(DateTime.now());
   final monthEnd = DateTime(today.year, today.month + 1, 0);
 
@@ -541,8 +542,10 @@ class _TemplateCard extends StatelessWidget {
   void _customizeTemplate(BuildContext context, dynamic template) {
     final uid = (template.uid as String?)?.trim() ?? '';
     if (uid.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: AppText('Template UID not available')),
+      AppToast.show(
+        context,
+        'Template UID not available',
+        type: ToastType.error,
       );
       return;
     }
@@ -567,8 +570,10 @@ class _TemplateCard extends StatelessWidget {
     final uid = template.uid?.toString().trim() ?? '';
 
     if (uid.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: AppText('Template UID not available')),
+      AppToast.show(
+        context,
+        'Template UID not available',
+        type: ToastType.error,
       );
       return;
     }
@@ -631,38 +636,38 @@ class _TemplateCard extends StatelessWidget {
                     width: double.infinity,
                     child: imageUrl.isEmpty
                         ? Container(
-                            color: const Color(0xFFFFE5E5),
-                            child: Icon(
-                              Icons.image_outlined,
-                              color: _kRed,
-                              size: 38.sp,
-                            ),
-                          )
+                      color: const Color(0xFFFFE5E5),
+                      child: Icon(
+                        Icons.image_outlined,
+                        color: _kRed,
+                        size: 38.sp,
+                      ),
+                    )
                         : CachedNetworkImage(
-                            imageUrl: imageUrl,
-                            width: double.infinity,
-                            height: double.infinity,
-                            fit: BoxFit.cover,
-                            placeholder: (_, __) => Container(
-                              color: isDark
-                                  ? const Color(0xFF292929)
-                                  : const Color(0xFFF3F3F3),
-                              child: const Center(
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  color: _kRed,
-                                ),
-                              ),
-                            ),
-                            errorWidget: (_, __, ___) => Container(
-                              color: const Color(0xFFFFE5E5),
-                              child: Icon(
-                                Icons.image_not_supported_rounded,
-                                color: _kRed,
-                                size: 32.sp,
-                              ),
-                            ),
+                      imageUrl: imageUrl,
+                      width: double.infinity,
+                      height: double.infinity,
+                      fit: BoxFit.cover,
+                      placeholder: (_, __) => Container(
+                        color: isDark
+                            ? const Color(0xFF292929)
+                            : const Color(0xFFF3F3F3),
+                        child: const Center(
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: _kRed,
                           ),
+                        ),
+                      ),
+                      errorWidget: (_, __, ___) => Container(
+                        color: const Color(0xFFFFE5E5),
+                        child: Icon(
+                          Icons.image_not_supported_rounded,
+                          color: _kRed,
+                          size: 32.sp,
+                        ),
+                      ),
+                    ),
                   ),
 
                   // crown (left, locked only) + popup (always right)
@@ -731,8 +736,10 @@ Future<void> toggleFavorite(BuildContext context, String familyUid) async {
   final ok = await context.read<FavoriteProvider>().toggle(familyUid);
 
   if (!ok && context.mounted) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: AppText('Something went wrong. Try again.')),
+    AppToast.show(
+      context,
+      'Something went wrong. Try again.',
+      type: ToastType.error,
     );
   }
 }

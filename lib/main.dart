@@ -11,6 +11,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'package:webview_flutter_android/webview_flutter_android.dart';
 
+import 'component/app_toast.dart';
+
 import 'core/api/api_endpoints.dart';
 import 'core/api/api_handler.dart';
 import 'core/api/api_interceptor.dart';
@@ -161,6 +163,7 @@ class _MyAppState extends State<MyApp> {
           child: Consumer<CustomThemeProvider>(
             builder: (context, themeProvider, child) {
               return MaterialApp(
+                navigatorKey: AppToast.navigatorKey,
                 debugShowCheckedModeBanner: false,
                 title: 'MMB',
                 theme: AppTheme.lightTheme,

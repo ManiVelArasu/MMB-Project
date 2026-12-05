@@ -5,6 +5,7 @@ import 'package:mmb_app/utils/theme/app.fonts.dart';
 import 'package:mmb_app/widgets/button_widget.dart';
 import 'package:provider/provider.dart';
 
+import '../../component/app_toast.dart';
 import '../../component/appbar_widget.dart';
 import '../../component/custom_searchbar.dart';
 import '../../component/custom_widget.dart';
@@ -115,21 +116,23 @@ class _EditProfileViewState extends State<_EditProfileView> {
 
       if (!mounted) return;
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text("Profile updated successfully")),
+      AppToast.show(
+        context,
+        "Profile updated successfully",
+        type: ToastType.success,
       );
 
       Navigator.pop(context, true);
     } else {
       debugPrint(
         "❌ Profile update failed: "
-        "${provider.saveError}",
+            "${provider.saveError}",
       );
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: AppText(provider.saveError ?? "Failed to update profile"),
-        ),
+      AppToast.show(
+        context,
+        provider.saveError ?? "Failed to update profile",
+        type: ToastType.error,
       );
     }
   }
@@ -287,50 +290,50 @@ class _EditProfileViewState extends State<_EditProfileView> {
             ),
             child: provider.isUploadingImage
                 ? Center(
-                    child: SizedBox(
-                      height: 24.h,
-                      width: 24.w,
-                      child: const CircularProgressIndicator(strokeWidth: 2.5),
-                    ),
-                  )
-                // =========================
-                // NEW SELECTED IMAGE
-                // =========================
+              child: SizedBox(
+                height: 24.h,
+                width: 24.w,
+                child: const CircularProgressIndicator(strokeWidth: 2.5),
+              ),
+            )
+            // =========================
+            // NEW SELECTED IMAGE
+            // =========================
                 : provider.selectedImage != null &&
-                      provider.selectedImage!.existsSync()
+                provider.selectedImage!.existsSync()
                 ? Image.file(
-                    provider.selectedImage!,
-                    width: double.infinity,
-                    height: double.infinity,
-                    fit: BoxFit.cover,
-                  )
-                // =========================
-                // EXISTING PROFILE IMAGE
-                // =========================
+              provider.selectedImage!,
+              width: double.infinity,
+              height: double.infinity,
+              fit: BoxFit.cover,
+            )
+            // =========================
+            // EXISTING PROFILE IMAGE
+            // =========================
                 : provider.profilePhotoS3Key.isNotEmpty
                 ? Image.network(
-                    getS3ImageUrl(provider.profilePhotoS3Key),
-                    width: double.infinity,
-                    height: double.infinity,
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, __, ___) {
-                      return Image.asset(
-                        "assets/images/BName.png",
-                        width: double.infinity,
-                        height: double.infinity,
-                        fit: BoxFit.cover,
-                      );
-                    },
-                  )
-                // =========================
-                // DEFAULT IMAGE
-                // =========================
+              getS3ImageUrl(provider.profilePhotoS3Key),
+              width: double.infinity,
+              height: double.infinity,
+              fit: BoxFit.cover,
+              errorBuilder: (_, __, ___) {
+                return Image.asset(
+                  "assets/images/BName.png",
+                  width: double.infinity,
+                  height: double.infinity,
+                  fit: BoxFit.cover,
+                );
+              },
+            )
+            // =========================
+            // DEFAULT IMAGE
+            // =========================
                 : Image.asset(
-                    "assets/images/BName.png",
-                    width: double.infinity,
-                    height: double.infinity,
-                    fit: BoxFit.cover,
-                  ),
+              "assets/images/BName.png",
+              width: double.infinity,
+              height: double.infinity,
+              fit: BoxFit.cover,
+            ),
           ),
         ),
 
@@ -364,9 +367,9 @@ class _EditProfileViewState extends State<_EditProfileView> {
   }
 
   Widget _buildPersonalMobileField(
-    EditPhotoProvider provider,
-    BuildContext context,
-  ) {
+      EditPhotoProvider provider,
+      BuildContext context,
+      ) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -792,50 +795,50 @@ class _EditProfileViewState extends State<_EditProfileView> {
             clipBehavior: Clip.antiAlias,
             child: provider.isUploadingImage
                 ? Center(
-                    child: SizedBox(
-                      height: 24.h,
-                      width: 24.w,
-                      child: const CircularProgressIndicator(strokeWidth: 2.5),
-                    ),
-                  )
-                // =========================
-                // NEW SELECTED IMAGE
-                // =========================
+              child: SizedBox(
+                height: 24.h,
+                width: 24.w,
+                child: const CircularProgressIndicator(strokeWidth: 2.5),
+              ),
+            )
+            // =========================
+            // NEW SELECTED IMAGE
+            // =========================
                 : provider.selectedImage != null &&
-                      provider.selectedImage!.existsSync()
+                provider.selectedImage!.existsSync()
                 ? Image.file(
-                    provider.selectedImage!,
-                    width: double.infinity,
-                    height: double.infinity,
-                    fit: BoxFit.cover,
-                  )
-                // =========================
-                // OLD / API IMAGE
-                // =========================
+              provider.selectedImage!,
+              width: double.infinity,
+              height: double.infinity,
+              fit: BoxFit.cover,
+            )
+            // =========================
+            // OLD / API IMAGE
+            // =========================
                 : imageKey.isNotEmpty
                 ? Image.network(
-                    getS3ImageUrl(imageKey),
-                    width: double.infinity,
-                    height: double.infinity,
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, __, ___) {
-                      return Image.asset(
-                        "assets/images/BName.png",
-                        width: double.infinity,
-                        height: double.infinity,
-                        fit: BoxFit.cover,
-                      );
-                    },
-                  )
-                // =========================
-                // DEFAULT IMAGE
-                // =========================
+              getS3ImageUrl(imageKey),
+              width: double.infinity,
+              height: double.infinity,
+              fit: BoxFit.cover,
+              errorBuilder: (_, __, ___) {
+                return Image.asset(
+                  "assets/images/BName.png",
+                  width: double.infinity,
+                  height: double.infinity,
+                  fit: BoxFit.cover,
+                );
+              },
+            )
+            // =========================
+            // DEFAULT IMAGE
+            // =========================
                 : Image.asset(
-                    "assets/images/BName.png",
-                    width: double.infinity,
-                    height: double.infinity,
-                    fit: BoxFit.cover,
-                  ),
+              "assets/images/BName.png",
+              width: double.infinity,
+              height: double.infinity,
+              fit: BoxFit.cover,
+            ),
           ),
         ),
 

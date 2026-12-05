@@ -1,6 +1,7 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
+import 'package:mmb_app/component/app_toast.dart';
 import 'package:provider/provider.dart';
 
 import '../../Api Model/special_days.dart';
@@ -335,9 +336,8 @@ class _TemplateCard extends StatelessWidget {
     return GestureDetector(
       onTap: () {
         if (specialDay.templates.isEmpty) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('No templates available')),
-          );
+          AppToast.show(context, 'No templates available',type: ToastType.error);
+
           return;
         }
 

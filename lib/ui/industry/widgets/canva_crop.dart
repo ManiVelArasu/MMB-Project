@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart'
     show consolidateHttpClientResponseBytes;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:mmb_app/component/app_toast.dart';
 import 'package:mmb_app/component/custom_widget.dart';
 
 import '../../../utils/theme/app.colors.dart';
@@ -541,11 +542,7 @@ class _CanvaCropScreenState extends State<CanvaCropScreen> {
 
   void _toast(String m) {
     if (!mounted) return;
-    ScaffoldMessenger.maybeOf(context)
-      ?..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(content: Text(m), duration: const Duration(seconds: 1)),
-      );
+    AppToast.show(context, m, duration: const Duration(seconds: 1));
   }
 
   // ----------------------------------------------------------------- apply
@@ -562,10 +559,10 @@ class _CanvaCropScreenState extends State<CanvaCropScreen> {
     );
     final untouched =
         _theta.abs() < 1e-6 &&
-        (_f.left - original.left).abs() < 0.5 &&
-        (_f.top - original.top).abs() < 0.5 &&
-        (_f.right - original.right).abs() < 0.5 &&
-        (_f.bottom - original.bottom).abs() < 0.5;
+            (_f.left - original.left).abs() < 0.5 &&
+            (_f.top - original.top).abs() < 0.5 &&
+            (_f.right - original.right).abs() < 0.5 &&
+            (_f.bottom - original.bottom).abs() < 0.5;
     if (untouched) {
       Navigator.of(context).pop();
       return;
@@ -841,7 +838,7 @@ class _CanvaCropScreenState extends State<CanvaCropScreen> {
           child: Center(
             child: AppText(
               'Drag the corners or edges outside the picture to add empty '
-              'space around it. Tap the tick to apply.',
+                  'space around it. Tap the tick to apply.',
               textAlign: TextAlign.center,
               style: TextStyle(color: Color(0xFF4B5160), fontSize: 14),
             ),
@@ -1128,10 +1125,10 @@ class _CropPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _CropPainter o) =>
       o.image != image ||
-      o.scale != scale ||
-      o.centre != centre ||
-      o.theta != theta ||
-      o.frame != frame ||
-      o.showGrid != showGrid ||
-      o.freeform != freeform;
+          o.scale != scale ||
+          o.centre != centre ||
+          o.theta != theta ||
+          o.frame != frame ||
+          o.showGrid != showGrid ||
+          o.freeform != freeform;
 }

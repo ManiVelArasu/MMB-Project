@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:mmb_app/component/app_toast.dart';
 import 'package:provider/provider.dart';
 
 import '../../../network/provider/favorite_provider.dart';
@@ -48,10 +49,10 @@ class FavoriteButton extends StatelessWidget {
           onTap: () async {
             final ok = await fav.toggle(templateId);
             if (!ok && context.mounted) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text('Something went wrong. Try again.'),
-                ),
+              AppToast.show(
+                context,
+                'Something went wrong. Try again.',
+                type: ToastType.error,
               );
             }
           },

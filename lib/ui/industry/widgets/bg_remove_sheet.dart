@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:mmb_app/component/app_toast.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -171,14 +172,11 @@ class _BgRemoveSheetState extends State<BgRemoveSheet> {
                     if (!context.mounted) return;
 
                     if (!uploaded) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text(
-                            businessProvider.errorMessage ??
-                                "Image upload failed",
-                          ),
-                          backgroundColor: Colors.red,
-                        ),
+                      AppToast.show(
+                        context,
+                        businessProvider.errorMessage ??
+                            "Image upload failed",
+                        type: ToastType.error,
                       );
                       return;
                     }

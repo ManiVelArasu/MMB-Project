@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
+import 'package:mmb_app/component/app_toast.dart';
 import 'package:provider/provider.dart';
 
 import '../../../component/custom_widget.dart';
@@ -59,14 +60,12 @@ class _PaymentDetailsScreenState extends State<PaymentDetailsScreen> {
         MaterialPageRoute(builder: (_) => InvoiceScreen(html: html)),
       );
     } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            isReceipt
-                ? provider.isReceiptError ?? 'Unable to load receipt'
-                : provider.invoiceError ?? 'Unable to load invoice',
-          ),
-        ),
+      AppToast.show(
+        context,
+        isReceipt
+            ? provider.isReceiptError ?? 'Unable to load receipt'
+            : provider.invoiceError ?? 'Unable to load invoice',
+        type: ToastType.error,
       );
     }
   }

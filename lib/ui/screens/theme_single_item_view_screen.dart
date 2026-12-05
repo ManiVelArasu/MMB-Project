@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
+import 'package:mmb_app/component/app_toast.dart';
 import 'package:mmb_app/component/custom_widget.dart';
 import 'package:mmb_app/ui/screens/widget/theme_data_card.dart';
 import 'package:mmb_app/utils/theme/app.colors.dart';
@@ -113,11 +114,11 @@ class ThemeDetailView extends StatelessWidget {
 
         final String description =
             data?.description?.toString() ??
-            brandSeries?.description?.toString() ??
-            "Perfect for brands that want modern, vibrant, and memorable marketing visuals.";
+                brandSeries?.description?.toString() ??
+                "Perfect for brands that want modern, vibrant, and memorable marketing visuals.";
 
         final List<dynamic> tags =
-            (brandSeries?.tags != null && brandSeries!.tags.isNotEmpty)
+        (brandSeries?.tags != null && brandSeries!.tags.isNotEmpty)
             ? brandSeries.tags
             : ["Fresh", "Bright", "Energetic", "Modern", "Friendly"];
 
@@ -182,11 +183,11 @@ class ThemeDetailView extends StatelessWidget {
                             decoration: BoxDecoration(
                               color: provider.isFavorite
                                   ? (isDark
-                                        ? const Color(0xFF2A1A1C)
-                                        : const Color(0xFFFFECEE))
+                                  ? const Color(0xFF2A1A1C)
+                                  : const Color(0xFFFFECEE))
                                   : (isDark
-                                        ? const Color(0xFF1E1E1E)
-                                        : Colors.grey.shade100),
+                                  ? const Color(0xFF1E1E1E)
+                                  : Colors.grey.shade100),
 
                               shape: BoxShape.circle,
                             ),
@@ -199,8 +200,8 @@ class ThemeDetailView extends StatelessWidget {
                               color: provider.isFavorite
                                   ? const Color(0xFFE53935)
                                   : (isDark
-                                        ? Colors.grey.shade500
-                                        : Colors.grey.shade400),
+                                  ? Colors.grey.shade500
+                                  : Colors.grey.shade400),
 
                               size: 20.sp,
                             ),
@@ -409,50 +410,50 @@ class ThemeDetailView extends StatelessWidget {
                       alignment: WrapAlignment.center,
 
                       children:
-                          (businessCategories.isNotEmpty
-                                  ? businessCategories
-                                        .map((bc) => bc.name)
-                                        .toList()
-                                  : [
-                                      "Education & Coaching",
-                                      "Startups & Tech",
-                                      "Marketing & Creative Agencies",
-                                      "Fitness & Wellness",
-                                      "Financial Services",
-                                      "Retail & Product brands",
-                                      "Real Estate",
-                                      "Events & Promotions",
-                                      "Freelancers & Consultants",
-                                      "Logistics & Delivery Services",
-                                    ])
-                              .map((category) {
-                                return Container(
-                                  padding: EdgeInsets.symmetric(
-                                    horizontal: 14.w,
-                                    vertical: 8.h,
-                                  ),
+                      (businessCategories.isNotEmpty
+                          ? businessCategories
+                          .map((bc) => bc.name)
+                          .toList()
+                          : [
+                        "Education & Coaching",
+                        "Startups & Tech",
+                        "Marketing & Creative Agencies",
+                        "Fitness & Wellness",
+                        "Financial Services",
+                        "Retail & Product brands",
+                        "Real Estate",
+                        "Events & Promotions",
+                        "Freelancers & Consultants",
+                        "Logistics & Delivery Services",
+                      ])
+                          .map((category) {
+                        return Container(
+                          padding: EdgeInsets.symmetric(
+                            horizontal: 14.w,
+                            vertical: 8.h,
+                          ),
 
-                                  decoration: BoxDecoration(
-                                    color: isDark
-                                        ? const Color(0xFF2A1A1C)
-                                        : const Color(0xFFFFF0F2),
+                          decoration: BoxDecoration(
+                            color: isDark
+                                ? const Color(0xFF2A1A1C)
+                                : const Color(0xFFFFF0F2),
 
-                                    borderRadius: BorderRadius.circular(15.r),
-                                  ),
+                            borderRadius: BorderRadius.circular(15.r),
+                          ),
 
-                                  child: Text(
-                                    category ?? '',
+                          child: Text(
+                            category ?? '',
 
-                                    style: TextStyle(
-                                      color: const Color(0xFFE53935),
+                            style: TextStyle(
+                              color: const Color(0xFFE53935),
 
-                                      fontSize: AppFontSize.fontSize14,
-                                      fontWeight: FontWeight.w400,
-                                    ),
-                                  ),
-                                );
-                              })
-                              .toList(),
+                              fontSize: AppFontSize.fontSize14,
+                              fontWeight: FontWeight.w400,
+                            ),
+                          ),
+                        );
+                      })
+                          .toList(),
                     ),
 
                     SizedBox(height: 30.h),
@@ -474,8 +475,10 @@ Future<void> _toggleFavorite(BuildContext context, String familyUid) async {
   final ok = await context.read<FavoriteProvider>().toggle(familyUid);
 
   if (!ok && context.mounted) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: AppText('Something went wrong. Try again.')),
+    AppToast.show(
+      context,
+      'Something went wrong. Try again.',
+      type: ToastType.error,
     );
   }
 }
@@ -546,7 +549,7 @@ Widget _buildBrandSeriesSection(BuildContext context, bool isDark) {
                 final thumbnailKey = variant?.thumbnailS3Key;
 
                 final thumbnail =
-                    thumbnailKey != null && thumbnailKey.isNotEmpty
+                thumbnailKey != null && thumbnailKey.isNotEmpty
                     ? "${ApiEndpoints.cdnImageUrl}/$thumbnailKey"
                     : null;
                 return Padding(
@@ -716,8 +719,8 @@ class _MockupSliderWidgetState extends State<MockupSliderWidget> {
                 color: isActive
                     ? Colors.red
                     : (widget.isDark
-                          ? Colors.grey.shade700
-                          : Colors.grey.shade300),
+                    ? Colors.grey.shade700
+                    : Colors.grey.shade300),
 
                 borderRadius: BorderRadius.circular(3.r),
               ),

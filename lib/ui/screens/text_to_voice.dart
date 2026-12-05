@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:mmb_app/component/app_toast.dart';
 import 'package:provider/provider.dart';
 
 import '../../component/appbar_widget.dart';
@@ -268,13 +269,8 @@ class _TextToVoiceView extends StatelessWidget {
                                   await provider.downloadVoice();
                                   if (context.mounted &&
                                       provider.voiceErrorMessage != null) {
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      SnackBar(
-                                        content: AppText(
-                                          provider.voiceErrorMessage!,
-                                        ),
-                                      ),
-                                    );
+                                    AppToast.show(context, provider.voiceErrorMessage!,type:ToastType.error);
+
                                   }
                                 },
                                 style: ElevatedButton.styleFrom(

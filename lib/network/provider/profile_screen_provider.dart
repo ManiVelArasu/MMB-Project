@@ -1,3 +1,4 @@
+import 'package:mmb_app/component/app_toast.dart';
 import 'package:flutter/material.dart';
 import 'package:mmb_app/network/provider/common_provider.dart';
 import 'package:provider/provider.dart';
@@ -259,8 +260,10 @@ class ProfileScreenProvider extends ChangeNotifier {
       notifyListeners();
 
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text("Logout failed. Please try again.")),
+        AppToast.show(
+          context,
+          "Logout failed. Please try again.",
+          type: ToastType.error,
         );
       }
     }
@@ -347,12 +350,10 @@ class ProfileScreenProvider extends ChangeNotifier {
 
       if (!context.mounted) return;
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            "Account deletion requested. Your account will be deleted within 24 hours.",
-          ),
-        ),
+      AppToast.show(
+        context,
+        "Account deletion requested. Your account will be deleted within 24 hours.",
+        type: ToastType.success,
       );
 
       await Future.delayed(const Duration(milliseconds: 800));
@@ -363,10 +364,10 @@ class ProfileScreenProvider extends ChangeNotifier {
         context,
       ).pushNamedAndRemoveUntil("/LoginScreen", (route) => false);
     } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text("Unable to delete account. Please try again."),
-        ),
+      AppToast.show(
+        context,
+        "Unable to delete account. Please try again.",
+        type: ToastType.error,
       );
     }
   }

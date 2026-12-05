@@ -1,3 +1,4 @@
+import 'package:mmb_app/component/app_toast.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:mmb_app/component/appbar_widget.dart';
@@ -46,7 +47,7 @@ class _ConfirmPlanContent extends StatelessWidget {
               billing?.price?.toString() ??
               "0",
         ) ??
-        0;
+            0;
 
     final double gst = price * 0.18;
     final double total = price + gst;
@@ -347,74 +348,72 @@ class _ConfirmPlanContent extends StatelessWidget {
                   onPressed: provider.isCreatingSubscription
                       ? null
                       : () async {
-                          if (billing?.id == null) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text("Billing option not available"),
-                              ),
-                            );
-                            return;
-                          }
+                    if (billing?.id == null) {
+                      AppToast.show(
+                        context,
+                        "Billing option not available",
+                        type: ToastType.error,
+                      );
+                      return;
+                    }
 
-                          final subscription = await context
-                              .read<PlanProvider>()
-                              .createSubscription(
-                                planBillingOptionId: int.parse(billing!.id!),
-                              );
+                    final subscription = await context
+                        .read<PlanProvider>()
+                        .createSubscription(
+                      planBillingOptionId: int.parse(billing!.id!),
+                    );
 
-                          if (!context.mounted) return;
+                    if (!context.mounted) return;
 
-                          if (subscription == null) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: AppText(
-                                  provider.subscriptionError ??
-                                      "Unable to start payment",
-                                ),
-                              ),
-                            );
-                            return;
-                          }
+                    if (subscription == null) {
+                      AppToast.show(
+                        context,
+                        provider.subscriptionError ??
+                            "Unable to start payment",
+                        type: ToastType.error,
+                      );
+                      return;
+                    }
 
-                          debugPrint(
-                            "💳 Razorpay URL: ${subscription.shortUrl}",
-                          );
+                    debugPrint(
+                      "💳 Razorpay URL: ${subscription.shortUrl}",
+                    );
 
-                          debugPrint(
-                            "💳 Subscription ID: ${subscription.subscriptionId}",
-                          );
+                    debugPrint(
+                      "💳 Subscription ID: ${subscription.subscriptionId}",
+                    );
 
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => ChangeNotifierProvider.value(
-                                value: provider,
-                                child: RazorpaySubscriptionScreen(
-                                  url: subscription.shortUrl,
-                                  subscriptionId: subscription.subscriptionId,
-                                ),
-                              ),
-                            ),
-                          );
-                        },
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => ChangeNotifierProvider.value(
+                          value: provider,
+                          child: RazorpaySubscriptionScreen(
+                            url: subscription.shortUrl,
+                            subscriptionId: subscription.subscriptionId,
+                          ),
+                        ),
+                      ),
+                    );
+                  },
 
                   child: provider.isLoadingPlans
                       ? const SizedBox(
-                          width: 22,
-                          height: 22,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: Colors.white,
-                          ),
-                        )
+                    width: 22,
+                    height: 22,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: Colors.white,
+                    ),
+                  )
                       : AppText(
-                          "PROCEED TO PAY ₹${formatAmount(total)}",
-                          style: TextStyle(
-                            fontSize: AppFontSize.fontSize18,
-                            color: Colors.white,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
+                    "PROCEED TO PAY ₹${formatAmount(total)}",
+                    style: TextStyle(
+                      fontSize: AppFontSize.fontSize18,
+                      color: Colors.white,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
                 ),
               ),
 
@@ -422,7 +421,7 @@ class _ConfirmPlanContent extends StatelessWidget {
 
               AppText(
                 "By continuing, you agree to the Terms of Use & Refund Policy. "
-                "Your subscription will renew automatically.",
+                    "Your subscription will renew automatically.",
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: AppFontSize.fontSize11,

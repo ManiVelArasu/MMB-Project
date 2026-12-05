@@ -1,3 +1,4 @@
+import 'package:mmb_app/component/app_toast.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:provider/provider.dart';
@@ -51,11 +52,10 @@ class _SocialCalendarFormBodyState extends State<_SocialCalendarFormBody> {
       } else if (selectedGoals.length < 3) {
         selectedGoals.add(goal);
       } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: AppText('Select up to 3 content goals'),
-            duration: Duration(seconds: 1),
-          ),
+        AppToast.show(
+          context,
+          'Select up to 3 content goals',
+          type: ToastType.info,
         );
       }
     });
@@ -97,7 +97,7 @@ class _SocialCalendarFormBodyState extends State<_SocialCalendarFormBody> {
                       children: [
                         AppText(
                           'Plan your content with AI and get ready-to-use '
-                          'posts tailored to your business.',
+                              'posts tailored to your business.',
                           style: TextStyle(
                             color: AppColors.appGrey,
                             fontSize: AppFontSize.fontSize12,
@@ -261,8 +261,8 @@ class _SocialCalendarFormBodyState extends State<_SocialCalendarFormBody> {
                                 spacing: 4.w,
                                 runSpacing: 4.h,
                                 children: provider.platformsList.map((
-                                  platform,
-                                ) {
+                                    platform,
+                                    ) {
                                   final selected = provider.selectedPlatforms
                                       .contains(platform);
 
@@ -359,23 +359,19 @@ class _SocialCalendarFormBodyState extends State<_SocialCalendarFormBody> {
                       ),
                       onPressed: () async {
                         if (provider.selectedPlatforms.isEmpty) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text(
-                                'Please select at least one platform',
-                              ),
-                            ),
+                          AppToast.show(
+                            context,
+                            'Please select at least one platform',
+                            type: ToastType.info,
                           );
                           return;
                         }
 
                         if (selectedGoals.isEmpty) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: AppText(
-                                'Please select at least one content goal',
-                              ),
-                            ),
+                          AppToast.show(
+                            context,
+                            'Please select at least one content goal',
+                            type: ToastType.info,
                           );
                           return;
                         }
@@ -654,10 +650,10 @@ class _SocialCalendarFormBodyState extends State<_SocialCalendarFormBody> {
   }
 
   Widget _sectionLabel(
-    String title, {
-    String subtitle = '',
-    bool showInfo = false,
-  }) {
+      String title, {
+        String subtitle = '',
+        bool showInfo = false,
+      }) {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [

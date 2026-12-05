@@ -1,11 +1,10 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 import 'package:mmb_app/component/custom_widget.dart';
 import 'package:provider/provider.dart';
-import 'package:path_provider/path_provider.dart';
+import 'package:gal/gal.dart';
 import 'package:http/http.dart' as http;
 
+import '../../component/app_toast.dart';
 import '../../component/home_appbar.dart';
 import '../../network/provider/ai_hub_provider.dart';
 import '../../utils/theme/app.colors.dart';
@@ -171,8 +170,8 @@ class AiImageScreen extends StatelessWidget {
           const SizedBox(height: 8),
           AppText(
             'Generate captions, promotional copy, taglines, '
-            'product descriptions and social content tailored '
-            'to your business.',
+                'product descriptions and social content tailored '
+                'to your business.',
             textAlign: TextAlign.center,
             style: TextStyle(
               fontSize: AppFontSize.fontSize13,
@@ -193,7 +192,7 @@ class AiImageScreen extends StatelessWidget {
           const SizedBox(height: 6),
           AppText(
             'Let AI generate logos, product images, captions, '
-            'videos, and marketing content for your business.',
+                'videos, and marketing content for your business.',
             style: TextStyle(
               fontSize: AppFontSize.fontSize14,
               fontWeight: FontWeight.w400,
@@ -205,29 +204,29 @@ class AiImageScreen extends StatelessWidget {
               .take(2)
               .map(
                 (suggestion) => Padding(
-                  padding: const EdgeInsets.only(bottom: 6),
-                  child: InkWell(
-                    onTap: () {
-                      provider.useImageSuggestion(suggestion);
-                    },
+              padding: const EdgeInsets.only(bottom: 6),
+              child: InkWell(
+                onTap: () {
+                  provider.useImageSuggestion(suggestion);
+                },
+                borderRadius: BorderRadius.circular(18),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 7,
+                  ),
+                  decoration: BoxDecoration(
+                    border: Border.all(color: borderColor),
                     borderRadius: BorderRadius.circular(18),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 7,
-                      ),
-                      decoration: BoxDecoration(
-                        border: Border.all(color: borderColor),
-                        borderRadius: BorderRadius.circular(18),
-                      ),
-                      child: AppText(
-                        suggestion,
-                        style:  TextStyle( fontSize: AppFontSize.fontSize10,),
-                      ),
-                    ),
+                  ),
+                  child: AppText(
+                    suggestion,
+                    style:  TextStyle( fontSize: AppFontSize.fontSize10,),
                   ),
                 ),
               ),
+            ),
+          ),
           const SizedBox(height: 5),
           Container(
             decoration: BoxDecoration(
@@ -287,12 +286,12 @@ class AiImageScreen extends StatelessWidget {
                           ),
                           child: provider.isGeneratingImage
                               ? const Padding(
-                                  padding: EdgeInsets.all(9),
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                    color: Colors.white,
-                                  ),
-                                )
+                            padding: EdgeInsets.all(9),
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
                               : const Icon(Icons.play_arrow_rounded, size: 24),
                         ),
                       ),
@@ -343,9 +342,7 @@ class AiImageScreen extends StatelessWidget {
     if (!context.mounted) return;
 
     if (!success && provider.errorMessage != null) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(provider.errorMessage!)));
+      AppToast.show(context, provider.errorMessage!, type: ToastType.error);
     }
   }
 
@@ -398,34 +395,34 @@ class AiImageScreen extends StatelessWidget {
       ),
       child: provider.isGeneratingImage
           ? const SizedBox(
-              height: 220,
-              child: Center(child: CircularProgressIndicator(color: accent)),
-            )
+        height: 220,
+        child: Center(child: CircularProgressIndicator(color: accent)),
+      )
           : provider.hasGeneratedImage
           ? ClipRRect(
-              borderRadius: BorderRadius.circular(8),
-              child: AspectRatio(
-                aspectRatio: ratio,
-                child: Image.network(
-                  provider.generatedImageUrl!,
-                  fit: BoxFit.cover,
-                  errorBuilder: (_, __, ___) {
-                    return const Center(
-                      child: Icon(Icons.broken_image_outlined, size: 40),
-                    );
-                  },
-                ),
-              ),
-            )
+        borderRadius: BorderRadius.circular(8),
+        child: AspectRatio(
+          aspectRatio: ratio,
+          child: Image.network(
+            provider.generatedImageUrl!,
+            fit: BoxFit.cover,
+            errorBuilder: (_, __, ___) {
+              return const Center(
+                child: Icon(Icons.broken_image_outlined, size: 40),
+              );
+            },
+          ),
+        ),
+      )
           :  SizedBox(
-              height: 200,
-              child: Center(
-                child: AppText(
-                  'Your generated image will appear here.',
-                  style: TextStyle( fontSize: AppFontSize.fontSize10, color: Colors.black38),
-                ),
-              ),
-            ),
+        height: 200,
+        child: Center(
+          child: AppText(
+            'Your generated image will appear here.',
+            style: TextStyle( fontSize: AppFontSize.fontSize10, color: Colors.black38),
+          ),
+        ),
+      ),
     );
   }
 
@@ -502,39 +499,48 @@ class AiImageScreen extends StatelessWidget {
   }
 
   Future<void> _downloadImage(
-    BuildContext context,
-    AiHubProvider provider,
-  ) async {
+      BuildContext context,
+      AiHubProvider provider,
+      ) async {
     final url = provider.generatedImageUrl;
     if (url == null || url.isEmpty) return;
 
+    // keep the overlay, context may be gone after the download
+    final overlay = Overlay.of(context, rootOverlay: true);
+
     try {
+      if (!await Gal.hasAccess(toAlbum: true) &&
+          !await Gal.requestAccess(toAlbum: true)) {
+        AppToast.showOn(
+          overlay,
+          'Gallery permission is required',
+          type: ToastType.error,
+        );
+        return;
+      }
+
+      AppToast.showOn(overlay, 'Downloading image...');
+
       final response = await http.get(Uri.parse(url));
 
       if (response.statusCode != 200) {
         throw Exception('Image download failed');
       }
 
-      final directory = await getApplicationDocumentsDirectory();
-      final file = File(
-        '${directory.path}/ai_hub_${DateTime.now().millisecondsSinceEpoch}.jpg',
+      await Gal.putImageBytes(
+        response.bodyBytes,
+        album: 'MMB',
+        name: 'ai_hub_${DateTime.now().millisecondsSinceEpoch}',
       );
 
-      await file.writeAsBytes(response.bodyBytes);
-
-      if (!context.mounted) return;
-
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Image saved: ${file.path}')));
+      AppToast.showOn(
+        overlay,
+        'Image saved to gallery',
+        type: ToastType.success,
+      );
     } catch (e) {
-      if (!context.mounted) return;
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Download failed. Check your internet connection.'),
-        ),
-      );
+      debugPrint('Download error: $e');
+      AppToast.showOn(overlay, 'Download failed', type: ToastType.error);
     }
   }
 

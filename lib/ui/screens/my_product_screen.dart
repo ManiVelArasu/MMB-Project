@@ -1,3 +1,4 @@
+import 'package:mmb_app/component/app_toast.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:mmb_app/ui/screens/widget/product_card.dart';
@@ -194,29 +195,26 @@ class _ProductsView extends StatelessWidget {
                           final id = item.uid?.toString() ?? '';
 
                           if (id.isEmpty) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text('Product ID not found'),
-                              ),
+                            AppToast.show(
+                              context,
+                              'Product ID not found',
+                              type: ToastType.error,
                             );
                             return;
                           }
 
+                          final overlay = Overlay.of(context, rootOverlay: true);
                           final success = await provider.setProductActive(
                             id: id,
                             isActive: value,
                           );
 
-                          if (!context.mounted) return;
-
                           if (!success) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text(
-                                  provider.errorMessage ??
-                                      'Unable to update status',
-                                ),
-                              ),
+                            AppToast.showOn(
+                              overlay,
+                              provider.errorMessage ??
+                                  'Unable to update status',
+                              type: ToastType.error,
                             );
                           }
                         },
@@ -278,29 +276,26 @@ class _ProductsView extends StatelessWidget {
                           final id = item.id?.toString() ?? '';
 
                           if (id.isEmpty) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text('Product ID not found'),
-                              ),
+                            AppToast.show(
+                              context,
+                              'Product ID not found',
+                              type: ToastType.error,
                             );
                             return;
                           }
 
+                          final overlay = Overlay.of(context, rootOverlay: true);
                           final success = await provider.deleteProduct(
                             id,
                           );
 
-                          if (!context.mounted) return;
-
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(
-                                success
-                                    ? 'Product deleted successfully'
-                                    : provider.errorMessage ??
-                                    'Unable to delete product',
-                              ),
-                            ),
+                          AppToast.showOn(
+                            overlay,
+                            success
+                                ? 'Product deleted successfully'
+                                : provider.errorMessage ??
+                                'Unable to delete product',
+                            type: success ? ToastType.success : ToastType.error,
                           );
                         },
                       );

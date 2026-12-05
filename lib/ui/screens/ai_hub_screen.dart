@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
+import 'package:mmb_app/component/app_toast.dart';
 
 import 'package:mmb_app/component/custom_searchbar.dart';
 import 'package:mmb_app/component/custom_widget.dart';
@@ -415,9 +416,13 @@ class _AiHubView extends StatelessWidget {
                       ClipboardData(text: provider.generatedContent),
                     );
                     if (context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('Content copied')),
+                      AppToast.show(
+                        context,
+                        'Content copied',
+                        type: ToastType.error,
                       );
+
+
                     }
                   },
                   style: ElevatedButton.styleFrom(

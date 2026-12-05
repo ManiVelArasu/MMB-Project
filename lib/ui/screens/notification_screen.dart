@@ -1,3 +1,4 @@
+import 'package:mmb_app/component/app_toast.dart';
 import 'package:flutter/material.dart';
 import 'package:mmb_app/component/appbar_widget.dart';
 
@@ -44,8 +45,10 @@ class NotificationScreen extends StatelessWidget {
                 if (!context.mounted) return;
 
                 if (!success && provider.errorMessage != null) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text(provider.errorMessage!)),
+                  AppToast.show(
+                    context,
+                    provider.errorMessage!,
+                    type: ToastType.error,
                   );
                 }
               },

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:gal/gal.dart';
 import 'package:http/http.dart' as http;
+import 'package:mmb_app/component/app_toast.dart';
 import 'package:mmb_app/component/custom_widget.dart';
 import 'package:mmb_app/ui/screens/template_edit.dart';
 import 'package:mmb_app/ui/screens/widget/favorite_button.dart';
@@ -125,10 +126,10 @@ class TemplateQuickViewSheet extends StatelessWidget {
   });
 
   static Future<void> show(
-    BuildContext context, {
-    required String templateUid,
-    int? categoryId,
-  }) {
+      BuildContext context, {
+        required String templateUid,
+        int? categoryId,
+      }) {
     return showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -147,8 +148,8 @@ class TemplateQuickViewSheet extends StatelessWidget {
   Widget build(BuildContext context) {
     return ChangeNotifierProvider(
       create: (_) =>
-          TemplateDetailProvider()
-            ..loadByTemplate(uid: templateUid, categoryId: categoryId),
+      TemplateDetailProvider()
+        ..loadByTemplate(uid: templateUid, categoryId: categoryId),
       child: const _SheetBody(),
     );
   }
@@ -176,7 +177,7 @@ class _SheetBodyState extends State<_SheetBody> {
     final fallback = _defaultKeyFor(p.selectedTemplate);
     if (fallback.isEmpty) return;
     WidgetsBinding.instance.addPostFrameCallback(
-      (_) => p.setResizeSize(fallback),
+          (_) => p.setResizeSize(fallback),
     );
   }
 
@@ -280,11 +281,11 @@ class _SheetBodyState extends State<_SheetBody> {
   // ------------------------------------------------------------------
 
   List<Widget> _content(
-    BuildContext context,
-    TemplateDetailProvider p,
-    TemplateModel t,
-    bool isDark,
-  ) {
+      BuildContext context,
+      TemplateDetailProvider p,
+      TemplateModel t,
+      bool isDark,
+      ) {
     final more = p.gridImageTemplates
         .where((e) => (e.uid ?? '') != (t.uid ?? ''))
         .toList();
@@ -362,23 +363,23 @@ class _SheetBodyState extends State<_SheetBody> {
             children: [
               url.isEmpty
                   ? Icon(
-                      Icons.image_outlined,
-                      size: 36.sp,
-                      color: Colors.grey.shade400,
-                    )
+                Icons.image_outlined,
+                size: 36.sp,
+                color: Colors.grey.shade400,
+              )
                   : CachedNetworkImage(
-                      key: ValueKey(url),
-                      imageUrl: url,
-                      fit: BoxFit.cover,
-                      placeholder: (_, __) => const Center(
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      ),
-                      errorWidget: (_, __, ___) => Icon(
-                        Icons.image_not_supported_outlined,
-                        size: 36.sp,
-                        color: Colors.grey.shade400,
-                      ),
-                    ),
+                key: ValueKey(url),
+                imageUrl: url,
+                fit: BoxFit.cover,
+                placeholder: (_, __) => const Center(
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+                errorWidget: (_, __, ___) => Icon(
+                  Icons.image_not_supported_outlined,
+                  size: 36.sp,
+                  color: Colors.grey.shade400,
+                ),
+              ),
               if (locked)
                 Positioned(
                   top: 6.h,
@@ -446,12 +447,12 @@ class _SheetBodyState extends State<_SheetBody> {
             sizes
                 .map(
                   (e) => _chip(
-                    e.label,
-                    isDark,
-                    selected: p.selectedResizeSize == e.key,
-                    onTap: () => p.setResizeSize(e.key),
-                  ),
-                )
+                e.label,
+                isDark,
+                selected: p.selectedResizeSize == e.key,
+                onTap: () => p.setResizeSize(e.key),
+              ),
+            )
                 .toList(),
           ),
         if (languages.isNotEmpty)
@@ -460,12 +461,12 @@ class _SheetBodyState extends State<_SheetBody> {
             languages
                 .map(
                   (l) => _chip(
-                    l,
-                    isDark,
-                    selected: _lang == l,
-                    onTap: () => setState(() => _lang = l),
-                  ),
-                )
+                l,
+                isDark,
+                selected: _lang == l,
+                onTap: () => setState(() => _lang = l),
+              ),
+            )
                 .toList(),
           ),
       ],
@@ -492,11 +493,11 @@ class _SheetBodyState extends State<_SheetBody> {
   }
 
   Widget _chip(
-    String label,
-    bool isDark, {
-    bool selected = false,
-    VoidCallback? onTap,
-  }) {
+      String label,
+      bool isDark, {
+        bool selected = false,
+        VoidCallback? onTap,
+      }) {
     return GestureDetector(
       onTap: onTap,
       child: Container(
@@ -531,11 +532,11 @@ class _SheetBodyState extends State<_SheetBody> {
   // ------------------------------------------------------------------
 
   Widget _actionRow(
-    BuildContext context,
-    TemplateDetailProvider p,
-    TemplateModel t,
-    bool isDark,
-  ) {
+      BuildContext context,
+      TemplateDetailProvider p,
+      TemplateModel t,
+      bool isDark,
+      ) {
     return Row(
       children: [
         Expanded(
@@ -596,15 +597,17 @@ class _SheetBodyState extends State<_SheetBody> {
 
   // Same as TemplateDetailScreen._openEditor
   void _useTemplate(
-    BuildContext context,
-    TemplateDetailProvider p,
-    TemplateModel t,
-  ) {
+      BuildContext context,
+      TemplateDetailProvider p,
+      TemplateModel t,
+      ) {
     // uid of the selected language version
     final uid = (_version(t, p)?.uid ?? t.uid)?.trim() ?? '';
     if (uid.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: AppText('Template UID not available')),
+      AppToast.show(
+        context,
+        'Template UID not available',
+        type: ToastType.error,
       );
       return;
     }
@@ -627,19 +630,25 @@ class _SheetBodyState extends State<_SheetBody> {
   }
 
   Future<void> _download(
-    BuildContext context,
-    TemplateModel t,
-    TemplateDetailProvider p,
-  ) async {
+      BuildContext context,
+      TemplateModel t,
+      TemplateDetailProvider p,
+      ) async {
     final ver = _version(t, p);
-    final messenger = ScaffoldMessenger.of(context);
+
+    void toast(String message, ToastType type) {
+      if (!context.mounted) return; // sheet already closed
+      AppToast.show(context, message, type: type);
+    }
+
     try {
       final url = _imageUrl(ver?.thumbnailS3Key ?? t.thumbnailS3Key);
-      if (url.isEmpty) throw Exception('Template image not available');
+      if (url.isEmpty) {
+        toast('Template image not available', ToastType.error);
+        return;
+      }
 
-      messenger.showSnackBar(
-        const SnackBar(content: Text('Downloading image...')),
-      );
+      toast('Downloading image...', ToastType.info);
 
       final res = await http.get(Uri.parse(url));
       if (res.statusCode != 200) throw Exception('Image download failed');
@@ -649,11 +658,10 @@ class _SheetBodyState extends State<_SheetBody> {
         name: 'MMB_${ver?.uid ?? t.uid ?? 'template'}',
       );
 
-      messenger.showSnackBar(
-        const SnackBar(content: Text('Image saved to Gallery successfully!')),
-      );
+      toast('Image saved to Gallery successfully!', ToastType.success);
     } catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text('Download failed: $e')));
+      debugPrint('Download failed: $e');
+      toast('Download failed. Please try again.', ToastType.error);
     }
   }
 
@@ -662,10 +670,10 @@ class _SheetBodyState extends State<_SheetBody> {
   // ------------------------------------------------------------------
 
   Widget _moreLikeThis(
-    TemplateDetailProvider p,
-    List<TemplateModel> list,
-    bool isDark,
-  ) {
+      TemplateDetailProvider p,
+      List<TemplateModel> list,
+      bool isDark,
+      ) {
     return SizedBox(
       height: 150.h,
       child: ListView.separated(
@@ -700,13 +708,13 @@ class _SheetBodyState extends State<_SheetBody> {
                 child: url.isEmpty
                     ? Icon(Icons.image_outlined, color: Colors.grey.shade400)
                     : CachedNetworkImage(
-                        imageUrl: url,
-                        fit: BoxFit.cover,
-                        errorWidget: (_, __, ___) => Icon(
-                          Icons.image_not_supported_outlined,
-                          color: Colors.grey.shade400,
-                        ),
-                      ),
+                  imageUrl: url,
+                  fit: BoxFit.cover,
+                  errorWidget: (_, __, ___) => Icon(
+                    Icons.image_not_supported_outlined,
+                    color: Colors.grey.shade400,
+                  ),
+                ),
               ),
             ),
           );

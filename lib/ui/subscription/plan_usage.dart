@@ -1,3 +1,4 @@
+import 'package:mmb_app/component/app_toast.dart';
 import 'package:flutter/material.dart';
 import 'package:mmb_app/utils/theme/app.colors.dart';
 import 'package:mmb_app/utils/theme/app.fonts.dart';
@@ -65,16 +66,16 @@ class _PlanUsageScreenState extends State<PlanUsageScreen> {
 
       if (!mounted) return;
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text("AI Credits added successfully")),
+      AppToast.show(
+        context,
+        "AI Credits added successfully",
+        type: ToastType.success,
       );
     } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            provider.cancelPlanError ?? "Payment verification failed",
-          ),
-        ),
+      AppToast.show(
+        context,
+        provider.cancelPlanError ?? "Payment verification failed",
+        type: ToastType.error,
       );
     }
   }
@@ -128,40 +129,40 @@ class _PlanUsageView extends StatelessWidget {
           provider.planUsageData == null
           ? const CommonPlanUsageShimmer(): provider.planUsageError != null && provider.planUsageData == null
           ? Center(
-              child: Padding(
-                padding: const EdgeInsets.all(20),
-                child: AppText(
-                  provider.planUsageError!,
-                  style: const TextStyle(color: Colors.red, fontSize: 13),
-                ),
-              ),
-            )
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: AppText(
+            provider.planUsageError!,
+            style: const TextStyle(color: Colors.red, fontSize: 13),
+          ),
+        ),
+      )
           : features.isEmpty
           ? const Center(child: AppText("No usage data found"))
           : RefreshIndicator(
-              color: Colors.red,
-              onRefresh: () async {
-                await provider.fetchPlanUsage();
-              },
-              child: ListView(
-                padding: const EdgeInsets.fromLTRB(8, 8, 8, 20),
-                children: [
-                  if (period?.end != null) _buildResetText(period!.end!),
+        color: Colors.red,
+        onRefresh: () async {
+          await provider.fetchPlanUsage();
+        },
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(8, 8, 8, 20),
+          children: [
+            if (period?.end != null) _buildResetText(period!.end!),
 
-                  ..._buildFeatureCards(features),
+            ..._buildFeatureCards(features),
 
-                  const SizedBox(height: 12),
+            const SizedBox(height: 12),
 
-                  _buildCalculationText(context, features),
+            _buildCalculationText(context, features),
 
-                  const SizedBox(height: 28),
+            const SizedBox(height: 28),
 
-                  _buildTopUpButton(context),
+            _buildTopUpButton(context),
 
-                  const SizedBox(height: 12),
-                ],
-              ),
-            ),
+            const SizedBox(height: 12),
+          ],
+        ),
+      ),
     );
   }
 
@@ -174,7 +175,7 @@ class _PlanUsageView extends StatelessWidget {
       padding: const EdgeInsets.only(left: 12, right: 12, bottom: 10),
       child: AppText(
         "EVERYTHING INCLUDED IN PREMIUM RESETS "
-        "${_formatDate(endDate).toUpperCase()}",
+            "${_formatDate(endDate).toUpperCase()}",
         style: TextStyle(
           fontSize: AppFontSize.fontSize12,
           color: AppColors.lightedGrey,
@@ -259,7 +260,7 @@ class _PlanUsageView extends StatelessWidget {
 
               // Unlimited
               if (unlimited)
-                 AppText(
+                AppText(
                   "Unlimited",
                   style: TextStyle(
                     fontSize: AppFontSize.fontSize10,
@@ -271,7 +272,7 @@ class _PlanUsageView extends StatelessWidget {
               else if (hasLimit)
                 AppText(
                   "${_formatNumber(used)} / "
-                  "${_formatNumber(limit)}",
+                      "${_formatNumber(limit)}",
                   style: TextStyle(
                     fontSize: AppFontSize.fontSize15,
                     fontWeight: FontWeight.w600,
@@ -367,7 +368,7 @@ class _PlanUsageView extends StatelessWidget {
 
               AppText(
                 "${_formatNumber(used)} / "
-                "${_formatNumber(limit)}",
+                    "${_formatNumber(limit)}",
                 style: TextStyle(
                   fontSize: AppFontSize.fontSize13,
                   fontWeight: FontWeight.w600,
@@ -390,7 +391,7 @@ class _PlanUsageView extends StatelessWidget {
               ),
               child: AppText(
                 "Additional Credits Purchased "
-                "+${_formatNumber(topupGranted)}",
+                    "+${_formatNumber(topupGranted)}",
                 style:  TextStyle( fontSize: AppFontSize.fontSize10, color: Color(0xFF555555)),
               ),
             ),
@@ -421,16 +422,16 @@ class _PlanUsageView extends StatelessWidget {
 
       final String label =
           item["label"]?.toString() ??
-          item["name"]?.toString() ??
-          item["title"]?.toString() ??
-          "";
+              item["name"]?.toString() ??
+              item["title"]?.toString() ??
+              "";
 
       final String credits =
           item["credits"]?.toString() ??
-          item["amount"]?.toString() ??
-          item["limit"]?.toString() ??
-          item["value"]?.toString() ??
-          "";
+              item["amount"]?.toString() ??
+              item["limit"]?.toString() ??
+              item["value"]?.toString() ??
+              "";
 
       if (label.isEmpty) {
         continue;
@@ -529,17 +530,17 @@ class _PlanUsageView extends StatelessWidget {
 
         final String label =
             item["label"]?.toString() ??
-            item["name"]?.toString() ??
-            item["title"]?.toString() ??
-            "";
+                item["name"]?.toString() ??
+                item["title"]?.toString() ??
+                "";
 
         final String credits =
             item["credits"]?.toString() ??
-            item["amount"]?.toString() ??
-            item["limit"]?.toString() ??
-            item["value"]?.toString() ??
-            item["used"]?.toString() ??
-            "";
+                item["amount"]?.toString() ??
+                item["limit"]?.toString() ??
+                item["value"]?.toString() ??
+                item["used"]?.toString() ??
+                "";
 
         if (label.trim().isEmpty) continue;
 
@@ -709,12 +710,10 @@ class _PlanUsageView extends StatelessWidget {
           if (success) {
             _showSelectPlanBottomSheet(context);
           } else {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text(
-                  provider.aiTopUpError ?? "Unable to load AI credits",
-                ),
-              ),
+            AppToast.show(
+              context,
+              provider.aiTopUpError ?? "Unable to load AI credits",
+              type: ToastType.error,
             );
           }
         },
@@ -746,12 +745,10 @@ class _PlanUsageView extends StatelessWidget {
       if (!context.mounted) return;
 
       if (!success) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              provider.aiTopUpError ?? 'Unable to load AI credit plans',
-            ),
-          ),
+        AppToast.show(
+          context,
+          provider.aiTopUpError ?? 'Unable to load AI credit plans',
+          type: ToastType.error,
         );
         return;
       }
@@ -762,8 +759,10 @@ class _PlanUsageView extends StatelessWidget {
         : <AiTopUpData>[];
 
     if (plans.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('No AI credit plans available')),
+      AppToast.show(
+        context,
+        'No AI credit plans available',
+        type: ToastType.info,
       );
       return;
     }
@@ -823,7 +822,7 @@ class _PlanUsageView extends StatelessWidget {
 
                     AppText(
                       'Purchase additional credits. Top up credits persist '
-                      'even if your subscription is cancelled.',
+                          'even if your subscription is cancelled.',
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         fontSize: AppFontSize.fontSize12,
@@ -850,12 +849,12 @@ class _PlanUsageView extends StatelessWidget {
                       physics: const NeverScrollableScrollPhysics(),
                       itemCount: plans.length,
                       gridDelegate:
-                          const SliverGridDelegateWithFixedCrossAxisCount(
-                            crossAxisCount: 3,
-                            crossAxisSpacing: 10,
-                            mainAxisSpacing: 10,
-                            childAspectRatio: 1,
-                          ),
+                      const SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: 3,
+                        crossAxisSpacing: 10,
+                        mainAxisSpacing: 10,
+                        childAspectRatio: 1,
+                      ),
                       itemBuilder: (context, index) {
                         final plan = plans[index];
                         final isSelected = selectedIndex == index;
@@ -899,7 +898,7 @@ class _PlanUsageView extends StatelessWidget {
                                           fontWeight: FontWeight.w500,
                                           color: const Color(0xFF9A9CA8),
                                           decoration:
-                                              TextDecoration.lineThrough,
+                                          TextDecoration.lineThrough,
                                           decorationColor: const Color(
                                             0xFF9A9CA8,
                                           ),
@@ -1236,7 +1235,7 @@ class _PlanUsageView extends StatelessWidget {
                         'amount': 5900, // ₹59
                         'currency': 'INR',
                         'order_id':
-                            paymentData?.orderId, // order_TlOWS90GVJ99Kf
+                        paymentData?.orderId, // order_TlOWS90GVJ99Kf
                         'name': 'MMB',
                         'description': 'AI Credits',
                       };

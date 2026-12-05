@@ -1,3 +1,4 @@
+import 'package:mmb_app/component/app_toast.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:mmb_app/component/appbar_widget.dart';
@@ -57,7 +58,7 @@ class _ContentGeneratorBody extends StatelessWidget {
                       const SizedBox(height: 20),
                       _intro(),
                       const SizedBox(height: 18),
-                       AppText(
+                      AppText(
                         'What do you need?',
                         style: TextStyle(
                           fontSize:AppFontSize.fontSize18,
@@ -112,9 +113,9 @@ class _ContentGeneratorBody extends StatelessWidget {
                             color: Color(0xFF777777),
                           ),
                           children: [
-                             TextSpan(
+                            TextSpan(
                               text:
-                                  'AI can make mistakes, please check for accuracy. See ',
+                              'AI can make mistakes, please check for accuracy. See ',
                               style: TextStyle(
                                 fontSize:AppFontSize.fontSize14,
                                 fontWeight: FontWeight.w300,
@@ -128,12 +129,12 @@ class _ContentGeneratorBody extends StatelessWidget {
                                 fontWeight: FontWeight.w300,
                               ),
                             ),
-                             TextSpan(text: ' or share ', style: TextStyle(
+                            TextSpan(text: ' or share ', style: TextStyle(
 
                               fontSize:AppFontSize.fontSize14,
                               fontWeight: FontWeight.w300,
                             ),),
-                             TextSpan(
+                            TextSpan(
                               text: 'feedback',
                               style: TextStyle(
                                 decoration: TextDecoration.underline,
@@ -222,7 +223,7 @@ Widget _intro() {
         child: Image.asset("assets/images/caption.png"),
       ),
       const SizedBox(width: 14),
-       Expanded(
+      Expanded(
         child: AppText(
           'Generate captions, promotional copy, taglines, product descriptions and social content tailored to your business.',
           style: TextStyle(
@@ -260,7 +261,7 @@ Widget _promptBox(BuildContext context, AiHubProvider provider) {
           decoration: const InputDecoration(
             border: InputBorder.none,
             hintText:
-                'A premium coffee shop interior with warm lighting, modern furniture and a cup of cappuccino on the table',
+            'A premium coffee shop interior with warm lighting, modern furniture and a cup of cappuccino on the table',
             hintStyle: TextStyle(
               fontSize: 12,
               height: 1.35,
@@ -301,25 +302,25 @@ Widget _promptBox(BuildContext context, AiHubProvider provider) {
                 onTap: provider.isGenerating
                     ? null
                     : () async {
-                        FocusScope.of(context).unfocus();
-                        await provider.generateContent();
-                      },
+                  FocusScope.of(context).unfocus();
+                  await provider.generateContent();
+                },
                 child: SizedBox(
                   width: 27,
                   height: 27,
                   child: provider.isGenerating
                       ? const Padding(
-                          padding: EdgeInsets.all(6),
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: _red,
-                          ),
-                        )
+                    padding: EdgeInsets.all(6),
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: _red,
+                    ),
+                  )
                       : const Icon(
-                          Icons.play_arrow_rounded,
-                          color: _red,
-                          size: 23,
-                        ),
+                    Icons.play_arrow_rounded,
+                    color: _red,
+                    size: 23,
+                  ),
                 ),
               ),
             ),
@@ -331,11 +332,11 @@ Widget _promptBox(BuildContext context, AiHubProvider provider) {
 }
 
 Widget _dropdown(
-  BuildContext context, {
-  required String label,
-  required List<String> options,
-  required ValueChanged<String> onSelected,
-}) {
+    BuildContext context, {
+      required String label,
+      required List<String> options,
+      required ValueChanged<String> onSelected,
+    }) {
   return PopupMenuButton<String>(
     onSelected: onSelected,
     color: Colors.white,
@@ -344,10 +345,10 @@ Widget _dropdown(
     itemBuilder: (context) => options
         .map(
           (option) => PopupMenuItem<String>(
-            value: option,
-            child: Text(option, style: const TextStyle(fontSize: 12)),
-          ),
-        )
+        value: option,
+        child: Text(option, style: const TextStyle(fontSize: 12)),
+      ),
+    )
         .toList(),
     child: Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
@@ -439,11 +440,10 @@ Widget _resultCard(BuildContext context, AiHubProvider provider) {
                     ClipboardData(text: provider.generatedContent),
                   );
                   if (context.mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text('Content copied'),
-                        duration: Duration(seconds: 2),
-                      ),
+                    AppToast.show(
+                      context,
+                      'Content copied',
+                      type: ToastType.success,
                     );
                   }
                 },

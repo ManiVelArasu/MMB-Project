@@ -1,3 +1,4 @@
+import 'package:mmb_app/component/app_toast.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
@@ -514,8 +515,10 @@ class _TemplateDetailBodyState extends State<_TemplateDetailBody> {
 
     final uid = template.uid?.trim() ?? '';
     if (uid.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: AppText('Template UID not available')),
+      AppToast.show(
+        context,
+        'Template UID not available',
+        type: ToastType.error,
       );
       return;
     }
@@ -835,8 +838,10 @@ class _TemplateDetailBodyState extends State<_TemplateDetailBody> {
   void _onTemplateTap(TemplateModel template) {
     final uid = template.uid?.trim() ?? '';
     if (uid.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: AppText('Template UID not available')),
+      AppToast.show(
+        context,
+        'Template UID not available',
+        type: ToastType.error,
       );
       return;
     }
@@ -1060,8 +1065,10 @@ Future<void> _onDownloadMyZone(BuildContext context) async {
       throw Exception('Template image not available');
     }
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Downloading image...')),
+    AppToast.show(
+      context,
+      'Downloading image...',
+      type: ToastType.info,
     );
 
     final response = await http.get(Uri.parse(imageUrl));
@@ -1077,16 +1084,18 @@ Future<void> _onDownloadMyZone(BuildContext context) async {
 
     if (!context.mounted) return;
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Image saved to Gallery successfully!'),
-      ),
+    AppToast.show(
+      context,
+      'Image saved to Gallery successfully!',
+      type: ToastType.success,
     );
   } catch (e) {
     if (!context.mounted) return;
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('Download failed: $e')),
+    AppToast.show(
+      context,
+      'Download failed. Please try again.',
+      type: ToastType.error,
     );
   }
 }

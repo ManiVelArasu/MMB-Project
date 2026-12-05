@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:mmb_app/component/app_toast.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:mmb_app/component/custom_widget.dart';
@@ -86,18 +87,21 @@ class AiRemoveBgScreen extends StatelessWidget {
                               const SizedBox(height: 12),
                               ElevatedButton.icon(
                                 onPressed: () async {
-                                  final messenger = ScaffoldMessenger.of(
+                                  final overlay = Overlay.of(
                                     context,
+                                    rootOverlay: true,
                                   );
                                   final saved = await provider
                                       .downloadRemovedBackground();
-                                  if (saved) {
-                                    messenger.showSnackBar(
-                                      const SnackBar(
-                                        content: Text('Image saved to gallery'),
-                                      ),
-                                    );
-                                  }
+                                  AppToast.showOn(
+                                    overlay,
+                                    saved
+                                        ? 'Image saved to gallery'
+                                        : 'Failed to save image',
+                                    type: saved
+                                        ? ToastType.success
+                                        : ToastType.error,
+                                  );
                                 },
                                 icon: const Icon(Icons.download),
                                 label: const Text('DOWNLOAD IMAGE'),

@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:mmb_app/component/app_toast.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/foundation.dart'
     show consolidateHttpClientResponseBytes;
@@ -69,7 +70,7 @@ class _MyUploadsViewState extends State<_MyUploadsView> {
     if (_wasUploading && !_uploader.isUploading && mounted) {
       final error = _uploader.errorMessage;
       if (error != null) {
-        _message(ScaffoldMessenger.of(context), error);
+        AppToast.show(context, error, type: ToastType.error);
         _uploader.clearError();
       } else {
         context.read<ProjectProvider>().fetchUploads(silent: true);
@@ -192,14 +193,14 @@ class _MyUploadsViewState extends State<_MyUploadsView> {
                     final files = projectProvider.myUploads
                         .where(
                           (file) =>
-                              file.isVideo ==
-                              (provider.selectedTab != "Images"),
-                        )
+                      file.isVideo ==
+                          (provider.selectedTab != "Images"),
+                    )
                         .toList();
 
                     return AppLoadingView(
                       isInitialLoading:
-                          projectProvider.isLoadingUploads &&
+                      projectProvider.isLoadingUploads &&
                           projectProvider.myUploads.isEmpty,
                       isRefreshing: provider.isUploading,
                       isDark: isDark,
@@ -209,31 +210,31 @@ class _MyUploadsViewState extends State<_MyUploadsView> {
                             projectProvider.fetchUploads(silent: true),
                         child: files.isEmpty
                             ? LayoutBuilder(
-                                builder: (context, box) => ListView(
-                                  physics:
-                                      const AlwaysScrollableScrollPhysics(),
-                                  children: [
-                                    SizedBox(
-                                      height: box.maxHeight,
-                                      child: _buildEmptyState(p),
-                                    ),
-                                  ],
-                                ),
-                              )
-                            : GridView.builder(
-                                physics: const AlwaysScrollableScrollPhysics(),
-                                padding: const EdgeInsets.all(12),
-                                itemCount: files.length,
-                                gridDelegate:
-                                    const SliverGridDelegateWithFixedCrossAxisCount(
-                                      crossAxisCount: 2,
-                                      crossAxisSpacing: 12,
-                                      mainAxisSpacing: 12,
-                                      childAspectRatio: 0.85,
-                                    ),
-                                itemBuilder: (context, index) =>
-                                    _buildUploadCard(context, files[index], p),
+                          builder: (context, box) => ListView(
+                            physics:
+                            const AlwaysScrollableScrollPhysics(),
+                            children: [
+                              SizedBox(
+                                height: box.maxHeight,
+                                child: _buildEmptyState(p),
                               ),
+                            ],
+                          ),
+                        )
+                            : GridView.builder(
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          padding: const EdgeInsets.all(12),
+                          itemCount: files.length,
+                          gridDelegate:
+                          const SliverGridDelegateWithFixedCrossAxisCount(
+                            crossAxisCount: 2,
+                            crossAxisSpacing: 12,
+                            mainAxisSpacing: 12,
+                            childAspectRatio: 0.85,
+                          ),
+                          itemBuilder: (context, index) =>
+                              _buildUploadCard(context, files[index], p),
+                        ),
                       ),
                     );
                   },
@@ -371,21 +372,18 @@ class _MyUploadsViewState extends State<_MyUploadsView> {
     );
   }
 
-  void _message(ScaffoldMessengerState messenger, String text) {
-    messenger.showSnackBar(SnackBar(content: Text(text)));
-  }
-
   Future<void> _download(UploadFile file) async {
-    final messenger = ScaffoldMessenger.of(context);
+    final overlay = Overlay.of(context, rootOverlay: true);
     final client = HttpClient();
     File? temp;
 
     try {
-      if (!await Gal.hasAccess() && !await Gal.requestAccess()) {
-        _message(messenger, 'Storage permission denied');
+      if (!await Gal.hasAccess(toAlbum: true) &&
+          !await Gal.requestAccess(toAlbum: true)) {
+        AppToast.showOn(overlay, 'Storage permission denied', type: ToastType.error);
         return;
       }
-      _message(messenger, 'Downloading...');
+      AppToast.showOn(overlay, 'Downloading...', type: ToastType.info);
 
       final request = await client.getUrl(Uri.parse(file.url));
       final response = await request.close();
@@ -410,10 +408,10 @@ class _MyUploadsViewState extends State<_MyUploadsView> {
       } else {
         await Gal.putImage(temp.path, album: 'MMB');
       }
-      _message(messenger, 'Saved to gallery');
+      AppToast.showOn(overlay, 'Saved to gallery', type: ToastType.success);
     } catch (e) {
       debugPrint('❌ Download error: $e');
-      _message(messenger, 'Download failed');
+      AppToast.showOn(overlay, 'Download failed', type: ToastType.error);
     } finally {
       client.close();
       try {
@@ -424,7 +422,7 @@ class _MyUploadsViewState extends State<_MyUploadsView> {
 
   Future<void> _delete(UploadFile file) async {
     final provider = context.read<ProjectProvider>();
-    final messenger = ScaffoldMessenger.of(context);
+    final overlay = Overlay.of(context, rootOverlay: true);
 
     final confirm = await showDialog<bool>(
       context: context,
@@ -445,7 +443,11 @@ class _MyUploadsViewState extends State<_MyUploadsView> {
     if (confirm != true) return;
 
     final ok = await provider.deleteUploadFile(file.id);
-    _message(messenger, ok ? 'Deleted' : 'Failed to delete');
+    AppToast.showOn(
+      overlay,
+      ok ? 'Deleted' : 'Failed to delete',
+      type: ok ? ToastType.success : ToastType.error,
+    );
   }
 
   Widget _tab(String title, UploadProvider provider, AppPalette p) {

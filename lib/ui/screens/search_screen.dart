@@ -2,6 +2,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
+import 'package:mmb_app/component/app_toast.dart';
 import 'package:mmb_app/ui/screens/widget/search_filter.dart';
 import 'package:mmb_app/ui/screens/widget/template_popup.dart';
 import 'package:mmb_app/ui/screens/widget/template_single_view_sheet.dart';
@@ -632,9 +633,12 @@ class _SearchViewState extends State<_SearchView> {
   void _openQuickView(BuildContext context, Map<String, dynamic> template) {
     final uid = template['uid']?.toString().trim() ?? '';
     if (uid.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Template UID not available')),
+      AppToast.show(
+        context,
+        'Template UID not available',
+        type: ToastType.error,
       );
+
       return;
     }
 

@@ -6,9 +6,9 @@ import 'package:flutter/foundation.dart'
     show consolidateHttpClientResponseBytes;
 import 'package:flutter/material.dart';
 import 'package:gal/gal.dart';
+import 'package:mmb_app/component/app_toast.dart';
 import 'package:mmb_app/network/provider/bottom_provider.dart';
 import 'package:mmb_app/widgets/color_widget.dart';
-import 'package:path/path.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:mmb_app/ui/screens/template_edit.dart';
@@ -296,12 +296,11 @@ class _MyUploadsView extends StatelessWidget {
       ProjectListModel project,
       String imageUrl,
       ) async {
-    final messenger = ScaffoldMessenger.of(context);
+    final overlay = Overlay.of(context, rootOverlay: true);
 
     if (imageUrl.isEmpty) {
-      messenger.showSnackBar(
-        const SnackBar(content: Text('No image available to download')),
-      );
+      AppToast.showOn(overlay, 'No image available to download',
+          type: ToastType.error);
       return;
     }
 
@@ -311,8 +310,8 @@ class _MyUploadsView extends StatelessWidget {
 
     try {
       // Gallery permission
-      if (!await Gal.hasAccess()) {
-        final granted = await Gal.requestAccess();
+      if (!await Gal.hasAccess(toAlbum: true)) {
+        final granted = await Gal.requestAccess(toAlbum: true);
         if (!granted) {
           throw Exception('Storage permission denied');
         }
@@ -345,14 +344,12 @@ class _MyUploadsView extends StatelessWidget {
 
       await Gal.putImage(tempFile.path, album: 'MMB');
 
-      messenger.showSnackBar(
-        const SnackBar(content: AppText('Image saved to gallery')),
-      );
+      AppToast.showOn(overlay, 'Image saved to gallery',
+          type: ToastType.success);
     } catch (e) {
       debugPrint('❌ Download error: $e');
-      messenger.showSnackBar(
-        const SnackBar(content: AppText('Failed to download image')),
-      );
+      AppToast.showOn(overlay, 'Failed to download image',
+          type: ToastType.error);
     } finally {
       navigator.pop(); // close loader
       try {
@@ -366,7 +363,7 @@ class _MyUploadsView extends StatelessWidget {
       ProjectListModel project,
       ) async {
     final projectProvider = context.read<ProjectProvider>();
-    final messenger = ScaffoldMessenger.of(context);
+    final overlay = Overlay.of(context, rootOverlay: true);
 
     final isDark = context.read<CustomThemeProvider>().isDarkMode;
     final projectName = project.name?.trim().isNotEmpty == true
@@ -468,13 +465,19 @@ class _MyUploadsView extends StatelessWidget {
     if (!context.mounted) return;
     final navigator = _showLoader(context, isDark);
 
-    final ok = await projectProvider.deleteProject(project.uid);
+    var ok = false;
+    try {
+      ok = await projectProvider.deleteProject(project.uid);
+    } catch (e) {
+      debugPrint('Delete error: $e');
+    } finally {
+      navigator.pop(); // close loader
+    }
 
-    navigator.pop(); // close loader
-    messenger.showSnackBar(
-      SnackBar(
-        content: AppText(ok ? 'Project deleted' : 'Failed to delete project'),
-      ),
+    AppToast.showOn(
+      overlay,
+      ok ? 'Project deleted' : 'Failed to delete project',
+      type: ok ? ToastType.success : ToastType.error,
     );
   }
 
@@ -488,9 +491,8 @@ class _MyUploadsView extends StatelessWidget {
         .read<ProjectProvider>(); // await-ku munnadi eduthukonga
     final uid = project.uid?.trim() ?? '';
     if (uid.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: AppText('Project UID not available')),
-      );
+      AppToast.show(context, 'Project UID not available',
+          type: ToastType.error);
       return;
     }
 
@@ -716,6 +718,26 @@ class _MyUploadsView extends StatelessWidget {
     );
   }
 
+  /// Saves an uploaded image / video to the gallery.
+  Future<void> _downloadItem(BuildContext context, UploadItem item) async {
+    final overlay = Overlay.of(context, rootOverlay: true);
+    try {
+      if (!await Gal.hasAccess(toAlbum: true) &&
+          !await Gal.requestAccess(toAlbum: true)) {
+        throw Exception('Storage permission denied');
+      }
+
+      item.isVideo
+          ? await Gal.putVideo(item.path, album: 'MMB')
+          : await Gal.putImage(item.path, album: 'MMB');
+
+      AppToast.showOn(overlay, 'Saved to gallery', type: ToastType.success);
+    } catch (e) {
+      debugPrint('Download error: $e');
+      AppToast.showOn(overlay, 'Failed to save', type: ToastType.error);
+    }
+  }
+
   Widget _buildUploadItem(
       BuildContext context,
       UploadItem item,
@@ -776,7 +798,7 @@ class _MyUploadsView extends StatelessWidget {
                 ),
                 onSelected: (value) {
                   if (value == "download") {
-                    //_downloadItem(context, item);
+                    _downloadItem(context, item);
                   } else if (value == "delete") {
                     provider.deleteUpload(item.id);
                   }

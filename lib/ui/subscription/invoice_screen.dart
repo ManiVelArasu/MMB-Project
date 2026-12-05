@@ -1,15 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
+import 'package:mmb_app/component/app_toast.dart';
 import 'package:printing/printing.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
 class InvoiceScreen extends StatefulWidget {
   final String html;
 
-  const InvoiceScreen({
-    super.key,
-    required this.html,
-  });
+  const InvoiceScreen({super.key, required this.html});
 
   @override
   State<InvoiceScreen> createState() => _InvoiceScreenState();
@@ -54,20 +52,17 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
       // HTML -> PDF convert panni, native print / "Save as PDF" dialog open aagum.
       await Printing.layoutPdf(
         name: 'invoice',
-        onLayout: (format) => Printing.convertHtml(
-          format: format,
-          html: widget.html,
-        ),
+        onLayout: (format) =>
+            Printing.convertHtml(format: format, html: widget.html),
       );
     } catch (e) {
       debugPrint('Invoice print error: $e');
 
       if (!mounted) return;
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Unable to print invoice: $e'),
-        ),
+      AppToast.show(
+        context,
+        'Unable to print invoice: $e',
+        type: ToastType.error,
       );
     } finally {
       if (mounted) {
@@ -124,15 +119,15 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
             tooltip: 'Download Invoice',
             icon: isDownloading
                 ? const SizedBox(
-              height: 22,
-              width: 22,
-              child: CircularProgressIndicator(strokeWidth: 2),
-            )
+                    height: 22,
+                    width: 22,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
                 : const Icon(
-              Icons.download_rounded,
-              color: Color(0xFFE53935),
-              size: 24,
-            ),
+                    Icons.download_rounded,
+                    color: Color(0xFFE53935),
+                    size: 24,
+                  ),
           ),
           SizedBox(width: 8.w),
         ],
@@ -141,10 +136,7 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
         child: Stack(
           children: [
             WebViewWidget(controller: _controller),
-            if (isLoading)
-              const Center(
-                child: CircularProgressIndicator(),
-              ),
+            if (isLoading) const Center(child: CircularProgressIndicator()),
           ],
         ),
       ),

@@ -1,3 +1,4 @@
+import 'package:mmb_app/component/app_toast.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
@@ -56,10 +57,10 @@ class SpecialDayTemplatesScreen extends StatelessWidget {
   // =====================================================================
 
   Widget _buildTemplateCard(
-    BuildContext context,
-    Template template,
-    bool isDark,
-  ) {
+      BuildContext context,
+      Template template,
+      bool isDark,
+      ) {
     final key = template.thumbnailS3Key?.trim() ?? '';
     final imageUrl = key.isEmpty
         ? ''
@@ -86,16 +87,16 @@ class SpecialDayTemplatesScreen extends StatelessWidget {
             child: imageUrl.isEmpty
                 ? const Center(child: Icon(Icons.image_outlined))
                 : CachedNetworkImage(
-                    imageUrl: imageUrl,
-                    fit: BoxFit.cover,
-                    width: double.infinity,
-                    height: double.infinity,
-                    placeholder: (_, __) =>
-                        const Center(child: CircularProgressIndicator()),
-                    errorWidget: (_, __, ___) => const Center(
-                      child: Icon(Icons.image_not_supported_rounded),
-                    ),
-                  ),
+              imageUrl: imageUrl,
+              fit: BoxFit.cover,
+              width: double.infinity,
+              height: double.infinity,
+              placeholder: (_, __) =>
+              const Center(child: CircularProgressIndicator()),
+              errorWidget: (_, __, ___) => const Center(
+                child: Icon(Icons.image_not_supported_rounded),
+              ),
+            ),
           ),
 
           // crown (left, locked only) + popup (always right)
@@ -139,8 +140,10 @@ class SpecialDayTemplatesScreen extends StatelessWidget {
     final ok = await context.read<FavoriteProvider>().toggle(familyUid);
 
     if (!ok && context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: AppText('Something went wrong. Try again.')),
+      AppToast.show(
+        context,
+        'Something went wrong. Try again.',
+        type: ToastType.error,
       );
     }
   }
@@ -149,8 +152,10 @@ class SpecialDayTemplatesScreen extends StatelessWidget {
   // =====================================================================
 
   void _showUidMissing(BuildContext context) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: AppText('Template UID not available')),
+    AppToast.show(
+      context,
+      'Template UID not available',
+      type: ToastType.error,
     );
   }
 

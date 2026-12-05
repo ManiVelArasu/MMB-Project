@@ -1,3 +1,4 @@
+import 'package:mmb_app/component/app_toast.dart';
 import 'package:flutter/material.dart';
 import 'package:mmb_app/component/custom_widget.dart';
 import 'package:mmb_app/utils/theme/app.fonts.dart';
@@ -63,7 +64,7 @@ class _SocialCalendarResultScreenState
                         GestureDetector(
                           onTap: () {
                             provider.isCalendarGridVisible =
-                                !provider.isCalendarGridVisible;
+                            !provider.isCalendarGridVisible;
                             provider.notifyListeners();
                           },
                           child: Container(
@@ -124,11 +125,11 @@ class _SocialCalendarResultScreenState
                             shrinkWrap: true,
                             physics: const NeverScrollableScrollPhysics(),
                             gridDelegate:
-                                const SliverGridDelegateWithFixedCrossAxisCount(
-                                  crossAxisCount: 7,
-                                  mainAxisSpacing: 6,
-                                  crossAxisSpacing: 6,
-                                ),
+                            const SliverGridDelegateWithFixedCrossAxisCount(
+                              crossAxisCount: 7,
+                              mainAxisSpacing: 6,
+                              crossAxisSpacing: 6,
+                            ),
                             itemCount: 35,
                             itemBuilder: (context, index) {
                               if (index < 5) {
@@ -141,11 +142,11 @@ class _SocialCalendarResultScreenState
                                 decoration: BoxDecoration(
                                   color: isHighlighted
                                       ? (isDark
-                                            ? Colors.grey.shade700
-                                            : Colors.grey.shade800)
+                                      ? Colors.grey.shade700
+                                      : Colors.grey.shade800)
                                       : (isDark
-                                            ? const Color(0xFF2C2C2C)
-                                            : Colors.white),
+                                      ? const Color(0xFF2C2C2C)
+                                      : Colors.white),
                                   borderRadius: BorderRadius.circular(8),
                                   border: Border.all(
                                     color: isDark
@@ -162,8 +163,8 @@ class _SocialCalendarResultScreenState
                                       color: isHighlighted
                                           ? Colors.white
                                           : (isDark
-                                                ? Colors.white70
-                                                : Colors.black87),
+                                          ? Colors.white70
+                                          : Colors.black87),
                                     ),
                                   ),
                                 ),
@@ -225,7 +226,7 @@ class _SocialCalendarResultScreenState
                           title: "Inside BeFit",
                           tagline: "Not just reps. It's the culture.",
                           supportText:
-                              "Ever wondered what goes on beyond the workout floor?\nMeet the trainers, the early risers, the playlist makers, and the hustle behind your favorite gym. We don't just build bodies, we build energy.",
+                          "Ever wondered what goes on beyond the workout floor?\nMeet the trainers, the early risers, the playlist makers, and the hustle behind your favorite gym. We don't just build bodies, we build energy.",
                           cta: "👉 Book a trial session today.",
                           isGenerated: provider.isTemplatesGenerated,
                           isDark: isDark,
@@ -237,7 +238,7 @@ class _SocialCalendarResultScreenState
                           title: "Inside BeFit",
                           tagline: "Not just reps. It's the culture.",
                           supportText:
-                              "Ever wondered what goes on beyond the workout floor?\nMeet the trainers, the early risers, the playlist makers, and the hustle behind your favorite gym. We don't just build bodies, we build energy.",
+                          "Ever wondered what goes on beyond the workout floor?\nMeet the trainers, the early risers, the playlist makers, and the hustle behind your favorite gym. We don't just build bodies, we build energy.",
                           cta: "👉 Book a trial session today.",
                           isGenerated: provider.isTemplatesGenerated,
                           isDark: isDark,
@@ -251,79 +252,41 @@ class _SocialCalendarResultScreenState
                     padding: const EdgeInsets.all(16),
                     child: provider.isTemplatesGenerated
                         ? Row(
-                            children: [
-                              Expanded(
-                                child: SizedBox(
-                                  height: 50,
-                                  child: OutlinedButton(
-                                    style: OutlinedButton.styleFrom(
-                                      side: const BorderSide(
-                                        color: Colors.red,
-                                        width: 1.5,
-                                      ),
-                                      shape: RoundedRectangleBorder(
-                                        borderRadius: BorderRadius.circular(12),
-                                      ),
-                                    ),
-                                    onPressed: () {
-                                      ScaffoldMessenger.of(
-                                        context,
-                                      ).showSnackBar(
-                                        const SnackBar(
-                                          content: AppText(
-                                            "Calendar Downloaded Successfully!",
-                                          ),
-                                        ),
-                                      );
-                                    },
-                                    child:  AppText(
-                                      "DOWNLOAD",
-                                      style: TextStyle(
-                                        color: Colors.red,
-                                        fontWeight: FontWeight.bold,
-                                        fontSize: AppFontSize.fontSize14,
-                                      ),
-                                    ),
-                                  ),
+                      children: [
+                        Expanded(
+                          child: SizedBox(
+                            height: 50,
+                            child: OutlinedButton(
+                              style: OutlinedButton.styleFrom(
+                                side: const BorderSide(
+                                  color: Colors.red,
+                                  width: 1.5,
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12),
                                 ),
                               ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: SizedBox(
-                                  height: 50,
-                                  child: ElevatedButton(
-                                    style: ElevatedButton.styleFrom(
-                                      backgroundColor: Colors.red,
-                                      shape: RoundedRectangleBorder(
-                                        borderRadius: BorderRadius.circular(12),
-                                      ),
-                                    ),
-                                    onPressed: () {
-                                      ScaffoldMessenger.of(
-                                        context,
-                                      ).showSnackBar(
-                                        const SnackBar(
-                                          content: AppText(
-                                            "Calendar Saved Successfully!",
-                                          ),
-                                        ),
-                                      );
-                                    },
-                                    child:  AppText(
-                                      "SAVE",
-                                      style: TextStyle(
-                                        color: Colors.white,
-                                        fontWeight: FontWeight.bold,
-                                        fontSize: AppFontSize.fontSize14,
-                                      ),
-                                    ),
-                                  ),
+                              onPressed: () {
+                                AppToast.show(
+                                  context,
+                                  "Calendar Downloaded Successfully!",
+                                  type: ToastType.success,
+                                );
+                              },
+                              child:  AppText(
+                                "DOWNLOAD",
+                                style: TextStyle(
+                                  color: Colors.red,
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: AppFontSize.fontSize14,
                                 ),
                               ),
-                            ],
-                          )
-                        : SizedBox(
-                            width: double.infinity,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: SizedBox(
                             height: 50,
                             child: ElevatedButton(
                               style: ElevatedButton.styleFrom(
@@ -333,18 +296,48 @@ class _SocialCalendarResultScreenState
                                 ),
                               ),
                               onPressed: () {
-                                provider.generateTemplates();
+                                AppToast.show(
+                                  context,
+                                  "Calendar Saved Successfully!",
+                                  type: ToastType.success,
+                                );
                               },
                               child:  AppText(
-                                "USE TEMPLATES",
+                                "SAVE",
                                 style: TextStyle(
                                   color: Colors.white,
                                   fontWeight: FontWeight.bold,
-                                  fontSize: AppFontSize.fontSize15,
+                                  fontSize: AppFontSize.fontSize14,
                                 ),
                               ),
                             ),
                           ),
+                        ),
+                      ],
+                    )
+                        : SizedBox(
+                      width: double.infinity,
+                      height: 50,
+                      child: ElevatedButton(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: Colors.red,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                        onPressed: () {
+                          provider.generateTemplates();
+                        },
+                        child:  AppText(
+                          "USE TEMPLATES",
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.bold,
+                            fontSize: AppFontSize.fontSize15,
+                          ),
+                        ),
+                      ),
+                    ),
                   ),
                 ],
               ),

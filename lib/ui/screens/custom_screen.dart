@@ -1,3 +1,4 @@
+import 'package:mmb_app/component/app_toast.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:mmb_app/ui/screens/search_screen.dart';
@@ -107,7 +108,7 @@ class _CustomCreateBody extends StatelessWidget {
                             child: ListView.builder(
                               scrollDirection: Axis.horizontal,
                               itemCount:
-                                  templateSizes.length +
+                              templateSizes.length +
                                   1, // +1 for the custom card
                               itemBuilder: (context, index) {
                                 // ---------- Custom Size card ----------
@@ -127,7 +128,7 @@ class _CustomCreateBody extends StatelessWidget {
                                         isScrollControlled: true,
                                         backgroundColor: Colors.transparent,
                                         builder: (context) =>
-                                            const _CustomSizeBottomSheet(),
+                                        const _CustomSizeBottomSheet(),
                                       );
                                     },
                                   );
@@ -194,12 +195,12 @@ class _CustomCreateBody extends StatelessWidget {
                             physics: const NeverScrollableScrollPhysics(),
                             itemCount: provider.aiToolsList.length,
                             gridDelegate:
-                                SliverGridDelegateWithFixedCrossAxisCount(
-                                  crossAxisCount: 2,
-                                  crossAxisSpacing: 12.w,
-                                  mainAxisSpacing: 12.h,
-                                  childAspectRatio: 0.82,
-                                ),
+                            SliverGridDelegateWithFixedCrossAxisCount(
+                              crossAxisCount: 2,
+                              crossAxisSpacing: 12.w,
+                              mainAxisSpacing: 12.h,
+                              childAspectRatio: 0.82,
+                            ),
                             itemBuilder: (context, index) {
                               final tool = provider.aiToolsList[index];
 
@@ -239,15 +240,15 @@ class _CustomCreateBody extends StatelessWidget {
                                         width: 80.w,
                                         child: tool.imagePath.trim().isNotEmpty
                                             ? Image.asset(
-                                                tool.imagePath,
-                                                fit: BoxFit.contain,
-                                                errorBuilder:
-                                                    (
-                                                      context,
-                                                      error,
-                                                      stackTrace,
-                                                    ) => _buildFallbackIcon(),
-                                              )
+                                          tool.imagePath,
+                                          fit: BoxFit.contain,
+                                          errorBuilder:
+                                              (
+                                              context,
+                                              error,
+                                              stackTrace,
+                                              ) => _buildFallbackIcon(),
+                                        )
                                             : _buildFallbackIcon(),
                                       ),
 
@@ -369,7 +370,7 @@ class _CustomCreateBody extends StatelessWidget {
                     textAlign: TextAlign.center,
                     maxLines: 2,
                     style: TextStyle(
-                        fontSize: AppFontSize.fontSize11,
+                      fontSize: AppFontSize.fontSize11,
                       fontWeight: FontWeight.w700,
                       color: isDark ? Colors.white : Colors.black,
                     ),
@@ -565,10 +566,10 @@ class _CustomSizeBottomSheetState extends State<_CustomSizeBottomSheet> {
         height <= 0 ||
         width > 4000 ||
         height > 4000) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text("Please enter valid width and height (Max 4000)."),
-        ),
+      AppToast.show(
+        context,
+        "Please enter valid width and height (Max 4000).",
+        type: ToastType.info,
       );
       return;
     }
@@ -753,18 +754,18 @@ class _CustomSizeBottomSheetState extends State<_CustomSizeBottomSheet> {
                           decoration: BoxDecoration(
                             color: isSelected
                                 ? (isDark
-                                      ? const Color(0xFF3A2022)
-                                      : const Color(0xFFFFECEE))
+                                ? const Color(0xFF3A2022)
+                                : const Color(0xFFFFECEE))
                                 : (isDark
-                                      ? const Color(0xFF2A2A2A)
-                                      : Colors.white),
+                                ? const Color(0xFF2A2A2A)
+                                : Colors.white),
                             borderRadius: BorderRadius.circular(12.r),
                             border: Border.all(
                               color: isSelected
                                   ? Colors.red
                                   : (isDark
-                                        ? Colors.grey.shade700
-                                        : Colors.grey.shade300),
+                                  ? Colors.grey.shade700
+                                  : Colors.grey.shade300),
                               width: isSelected ? 1.5 : 1,
                             ),
                           ),
@@ -783,8 +784,8 @@ class _CustomSizeBottomSheetState extends State<_CustomSizeBottomSheet> {
                                       color: isSelected
                                           ? Colors.red
                                           : (isDark
-                                                ? Colors.white
-                                                : const Color(0xFF171A2B)),
+                                          ? Colors.white
+                                          : const Color(0xFF171A2B)),
                                     ),
                                   ),
                                   SizedBox(height: 3.h),

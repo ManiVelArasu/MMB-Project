@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:mmb_app/component/app_toast.dart';
 import 'package:mmb_app/component/appbar_widget.dart';
 import 'package:mmb_app/component/custom_widget.dart';
 import 'package:mmb_app/core/api/api_endpoints.dart';
@@ -71,9 +72,8 @@ class _FromLibraryScreenState extends State<FromLibraryScreen> {
     final rawKey = image['s3_key'] ?? image['thumbnail_s3_key'];
 
     if (rawKey == null || rawKey.toString().trim().isEmpty) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Image URL not found')));
+      AppToast.show(context, "Image URL not found",type: ToastType.error);
+
       return;
     }
 
@@ -114,9 +114,11 @@ class _FromLibraryScreenState extends State<FromLibraryScreen> {
       debugPrintStack(stackTrace: stackTrace);
 
       if (mounted) {
-        ScaffoldMessenger.of(
+        AppToast.show(
           context,
-        ).showSnackBar(SnackBar(content: Text('Unable to open image: $e')));
+          "Unable to open image: $e",
+          type: ToastType.error,
+        );
       }
     } finally {
       if (mounted) {
@@ -130,7 +132,7 @@ class _FromLibraryScreenState extends State<FromLibraryScreen> {
     final provider = context.watch<BusinessProvider>();
 
     return Scaffold(
-      appBar: CustomAppBar( showRightIcon: false,showTitle: false,),
+      appBar: CustomAppBar(showRightIcon: false, showTitle: false),
       body: Stack(
         children: [
           if (provider.isLoadingLibrary)

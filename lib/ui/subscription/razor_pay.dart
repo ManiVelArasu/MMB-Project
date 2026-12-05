@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:mmb_app/component/app_toast.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'package:webview_flutter_android/webview_flutter_android.dart';
 
@@ -452,14 +453,13 @@ class _RazorpaySubscriptionScreenState
     //   "/PaymentFailedScreen",
     //   (route) => false,
     // );
-
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text(
-          "Payment failed or was cancelled.",
-        ),
-      ),
+    AppToast.show(
+      context,
+      'Payment failed or was cancelled.',
+      type: ToastType.error,
     );
+
+
   }
 
   // ==========================================================

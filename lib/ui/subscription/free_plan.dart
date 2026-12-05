@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
+import 'package:mmb_app/component/app_toast.dart';
 import 'package:mmb_app/component/appbar_widget.dart';
 import 'package:mmb_app/utils/theme/app.colors.dart';
 import 'package:mmb_app/utils/theme/app.fonts.dart';
@@ -152,8 +153,8 @@ class _PlansAndPricingBody extends StatelessWidget {
           SizedBox(height: 8.h),
           AppText(
             "You're exploring Make My Brand on the Free plan. "
-            'Upgrade anytime to unlock more templates, AI '
-            'credits and watermark-free downloads.',
+                'Upgrade anytime to unlock more templates, AI '
+                'credits and watermark-free downloads.',
             style: TextStyle(
               fontSize: AppFontSize.fontSize14,
               fontWeight: FontWeight.w400,
@@ -207,7 +208,7 @@ class _PlansAndPricingBody extends StatelessWidget {
           SizedBox(height: 4.h),
           AppText(
             'Get full access to every Premium feature, '
-            'templates, AI tools and watermark-free downloads.',
+                'templates, AI tools and watermark-free downloads.',
             style: TextStyle(
               color: Colors.white.withValues(alpha: 0.92),
               fontSize: AppFontSize.fontSize14,
@@ -280,10 +281,10 @@ class _PlansAndPricingBody extends StatelessWidget {
 
     final hasDiscount =
         discountedPrice != null &&
-        discountedPrice.isNotEmpty &&
-        discountedPrice != 'null' &&
-        discountedPrice != '0' &&
-        discountedPrice != actualPrice;
+            discountedPrice.isNotEmpty &&
+            discountedPrice != 'null' &&
+            discountedPrice != '0' &&
+            discountedPrice != actualPrice;
 
     String formatPrice(String value) {
       return value.contains('.') ? value.split('.').first : value;
@@ -587,7 +588,7 @@ class _ReviewOrderDialogState extends State<ReviewOrderDialog> {
         debugPrint("✅ Payment verified. Navigating...");
         Navigator.of(context, rootNavigator: true).pushNamedAndRemoveUntil(
           "/SubscriptionActivatedScreen",
-          (route) => false,
+              (route) => false,
         );
 
         // Refresh usage separately
@@ -599,12 +600,10 @@ class _ReviewOrderDialogState extends State<ReviewOrderDialog> {
       } else {
         debugPrint("❌ Payment verification failed");
 
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              provider.cancelPlanError ?? "Payment verification failed",
-            ),
-          ),
+        AppToast.show(
+          context,
+          provider.cancelPlanError ?? "Payment verification failed",
+          type: ToastType.error,
         );
       }
     } catch (e, stackTrace) {
@@ -618,8 +617,10 @@ class _ReviewOrderDialogState extends State<ReviewOrderDialog> {
 
     if (!mounted) return;
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(response.message ?? 'Payment failed')),
+    AppToast.show(
+      context,
+      response.message ?? 'Payment failed',
+      type: ToastType.error,
     );
   }
 

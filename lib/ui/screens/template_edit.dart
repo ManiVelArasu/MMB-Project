@@ -14,7 +14,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_svg/flutter_svg.dart' as svg;
 import 'package:flutter_svg/svg.dart';
-import 'package:fluttertoast/fluttertoast.dart';
+import 'package:mmb_app/component/app_toast.dart';
 import 'package:gal/gal.dart';
 import 'package:lottie/lottie.dart';
 import 'package:mmb_app/global/native_picker.dart';
@@ -241,6 +241,12 @@ class EditorView extends StatefulWidget {
 }
 
 class _EditorViewState extends State<EditorView> {
+  /// Top toast. Safe to call after an await.
+  void _toast(String message, [ToastType type = ToastType.info]) {
+    if (!mounted) return;
+    AppToast.show(context, message, type: type);
+  }
+
   bool _showFlipOptions = false;
   // Image whose mask is being moved / resized (EDIT MASK toolbar).
   String? _maskEditItemId;
@@ -512,7 +518,7 @@ class _EditorViewState extends State<EditorView> {
         newPosition: newPos,
       );
     } catch (_) {
-      Fluttertoast.showToast(msg: 'Unable to save cropped image');
+      _toast('Unable to save cropped image', ToastType.error);
     }
   }
 
@@ -1085,12 +1091,9 @@ class _EditorViewState extends State<EditorView> {
       if (!mounted) return;
 
       if (!templateSuccess) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: AppText(
-              editorProvider.templateDetailError ?? 'Unable to load template',
-            ),
-          ),
+        _toast(
+          editorProvider.templateDetailError ?? 'Unable to load template',
+          ToastType.error,
         );
         return;
       }
@@ -1153,12 +1156,9 @@ class _EditorViewState extends State<EditorView> {
         if (projectProvider.isQuotaExceeded) {
           await _showPlanRequiredDialog();
         } else {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: AppText(
-                projectProvider.errorMessage ?? 'Unable to create project',
-              ),
-            ),
+          _toast(
+            projectProvider.errorMessage ?? 'Unable to create project',
+            ToastType.error,
           );
         }
 
@@ -1209,12 +1209,9 @@ class _EditorViewState extends State<EditorView> {
       if (!mounted) return;
 
       if (!projectSuccess) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: AppText(
-              projectProvider.errorMessage ?? 'Unable to create project',
-            ),
-          ),
+        _toast(
+          projectProvider.errorMessage ?? 'Unable to create project',
+          ToastType.error,
         );
         return;
       }
@@ -1518,7 +1515,7 @@ class _EditorViewState extends State<EditorView> {
       }
     } catch (e) {
       if (context.mounted) {
-        Fluttertoast.showToast(msg: 'Unable to add shape');
+        _toast('Unable to add shape', ToastType.error);
       }
     }
   }
@@ -1594,7 +1591,7 @@ class _EditorViewState extends State<EditorView> {
       }
     } catch (_) {
       if (context.mounted) {
-        Fluttertoast.showToast(msg: "Unable to add shape");
+        _toast("Unable to add shape", ToastType.error);
       }
     }
   }
@@ -1666,7 +1663,7 @@ class _EditorViewState extends State<EditorView> {
         _setBrandFrameVisible(true);
         return true;
       }
-      Fluttertoast.showToast(msg: 'This frame is already applied');
+      _toast('This frame is already applied', ToastType.info);
       return false;
     }
 
@@ -1686,9 +1683,7 @@ class _EditorViewState extends State<EditorView> {
         ? ''
         : (rawContent is String ? rawContent : jsonEncode(rawContent));
     if (content.isEmpty) {
-      Fluttertoast.showToast(
-        msg: bp.frameDetailError ?? 'Unable to load frame',
-      );
+      _toast(bp.frameDetailError ?? 'Unable to load frame', ToastType.error);
       return false;
     }
 
@@ -3322,12 +3317,9 @@ class _EditorViewState extends State<EditorView> {
                           final ok = await uploadFuture;
                           if (!sheetContext.mounted || !sheetOpen) return;
                           setSheetState(() {});
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: AppText(
-                                ok ? 'Image uploaded' : 'Image upload failed',
-                              ),
-                            ),
+                          _toast(
+                            ok ? 'Image uploaded' : 'Image upload failed',
+                            ok ? ToastType.success : ToastType.error,
                           );
                         },
                         child: _mediaPickerTile(
@@ -3354,14 +3346,11 @@ class _EditorViewState extends State<EditorView> {
                           if (!sheetContext.mounted || !sheetOpen) return;
                           setSheetState(() {});
                           final failed = files.length - okCount;
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: AppText(
-                                failed == 0
+                          _toast(
+                            failed == 0
                                     ? '$okCount image${okCount == 1 ? '' : 's'} uploaded'
                                     : '$okCount uploaded, $failed failed',
-                              ),
-                            ),
+                            failed == 0 ? ToastType.success : ToastType.error,
                           );
                         },
                         child: _mediaPickerTile(
@@ -5936,7 +5925,7 @@ class _EditorViewState extends State<EditorView> {
                 if (animId == null) provider.clearSelection();
                 if (provider.previewAllAnimations()) return;
                 if (animId != null) {
-                  Fluttertoast.showToast(msg: 'Select an animation first');
+                  _toast('Select an animation first', ToastType.info);
                   return;
                 }
                 _showEditorPreview(context, provider, aspectRatio);
@@ -5956,8 +5945,9 @@ class _EditorViewState extends State<EditorView> {
               },
               onLongPress: () {
                 provider.copyCurrentPage();
-                Fluttertoast.showToast(
-                  msg: 'Page copied. Go to another page and paste.',
+                _toast(
+                  'Page copied. Go to another page and paste.',
+                  ToastType.success,
                 );
               },
             ),
@@ -6826,7 +6816,7 @@ class _EditorViewState extends State<EditorView> {
             _bottomTool(
               Image.asset("assets/images/magic_star.png"),
               'AI TOOLS',
-              () => () {},
+              () => _toast('Coming soon', ToastType.info),
             ),
             _bottomTool(
               Image.asset("assets/images/music.png"),
@@ -6836,12 +6826,12 @@ class _EditorViewState extends State<EditorView> {
             _bottomTool(
               Image.asset("assets/images/brand_kit.png"),
               'BRAND KIT',
-              () => () {},
+              () => _toast('Coming soon', ToastType.info),
             ),
             _bottomTool(
               Image.asset("assets/images/heart.png"),
               'FAVORITES',
-              () => () {},
+              () => _toast('Coming soon', ToastType.info),
             ),
           ],
         ),
@@ -6897,7 +6887,7 @@ class _EditorViewState extends State<EditorView> {
   // Independent from the cascade "apply group animation" above.
   void _groupElements(EditorProvider provider) {
     if (provider.multiSelectedIds.length < 2) {
-      Fluttertoast.showToast(msg: 'Select at least 2 elements to group');
+      _toast('Select at least 2 elements to group', ToastType.info);
       return;
     }
     if (provider.groupSelectedItems()) {
@@ -6906,13 +6896,13 @@ class _EditorViewState extends State<EditorView> {
         _animatePanelCollapsed = false;
         _grpCollapsed = true;
       });
-      Fluttertoast.showToast(msg: 'Elements grouped');
+      _toast('Elements grouped', ToastType.success);
     }
   }
 
   void _ungroupElements(EditorProvider provider) {
     provider.ungroupSelected();
-    Fluttertoast.showToast(msg: 'Elements ungrouped');
+    _toast('Elements ungrouped', ToastType.success);
   }
 
   /// Bottom panel while a group is selected: Ungroup, opacity and ONE
@@ -7285,7 +7275,7 @@ class _EditorViewState extends State<EditorView> {
     if (turnOn) {
       // The item that was selected becomes the first one of the group.
       if (current != null && currentType != null) p.toggleMultiSelect(current);
-      Fluttertoast.showToast(msg: 'Tap items to add them to the group');
+      _toast('Tap items to add them to the group', ToastType.info);
     }
     setState(() {
       _animatePanelItemId = null;
@@ -7297,7 +7287,7 @@ class _EditorViewState extends State<EditorView> {
   /// Applies the current group settings to every selected item.
   void _applyGroupAnimation(EditorProvider provider, {bool preview = true}) {
     if (provider.multiSelectedIds.isEmpty) {
-      Fluttertoast.showToast(msg: 'Select items on the canvas first');
+      _toast('Select items on the canvas first', ToastType.info);
       return;
     }
     provider.applyGroupAnimation(
@@ -7463,8 +7453,9 @@ class _EditorViewState extends State<EditorView> {
             onTap: () {
               setState(() => _grpType = t);
               if (count == 0) {
-                Fluttertoast.showToast(
-                  msg: 'Tap items on the canvas to add them to the group',
+                _toast(
+                  'Tap items on the canvas to add them to the group',
+                  ToastType.info,
                 );
                 return;
               }
@@ -7683,8 +7674,9 @@ class _EditorViewState extends State<EditorView> {
           onTap: () {
             setState(() => _grpType = t);
             if (count == 0) {
-              Fluttertoast.showToast(
-                msg: 'Tap items on the canvas to add them to the group',
+              _toast(
+                'Tap items on the canvas to add them to the group',
+                ToastType.info,
               );
               return;
             }
@@ -8028,7 +8020,7 @@ class _EditorViewState extends State<EditorView> {
                   borderRadius: BorderRadius.circular(12),
                   onTap: () {
                     if (count == 0) {
-                      Fluttertoast.showToast(msg: 'Select items first');
+                      _toast('Select items first', ToastType.info);
                       return;
                     }
                     provider.previewGroupAnimation();
@@ -8729,7 +8721,7 @@ class _EditorViewState extends State<EditorView> {
           borderRadius: BorderRadius.circular(12),
           onTap: () {
             if (anim.isNone) {
-              Fluttertoast.showToast(msg: 'Select an animation first');
+              _toast('Select an animation first', ToastType.info);
               return;
             }
             provider.previewItemAnimation(id);
@@ -8904,8 +8896,9 @@ class _EditorViewState extends State<EditorView> {
                     locked ? Icons.lock_rounded : Icons.lock_open_rounded,
                     () {
                       provider.toggleItemLock(id);
-                      Fluttertoast.showToast(
-                        msg: provider.isItemLocked(id) ? 'Locked' : 'Unlocked',
+                      _toast(
+                        provider.isItemLocked(id) ? 'Locked' : 'Unlocked',
+                        ToastType.success,
                       );
                     },
                     active: locked,
@@ -8945,7 +8938,7 @@ class _EditorViewState extends State<EditorView> {
   /// effects/animate panel "Align to page" sheet, so both behave the same.
   void _alignItemToPage(EditorProvider provider, String id, String where) {
     if (provider.isItemLocked(id)) {
-      Fluttertoast.showToast(msg: 'Item is locked. Unlock it first.');
+      _toast('Item is locked. Unlock it first.', ToastType.info);
       return;
     }
     final matches = provider.items.where((e) => e.id == id);
@@ -10667,8 +10660,9 @@ class _EditorViewState extends State<EditorView> {
                   _bottomTool(Icons.layers_clear_rounded, 'DETACH BG', () {
                     provider.detachBackground(id);
                     if (mounted) setState(() {});
-                    Fluttertoast.showToast(
-                      msg: 'Background detached. You can move it now.',
+                    _toast(
+                      'Background detached. You can move it now.',
+                      ToastType.success,
                     );
                   }),
                 _bottomTool(
@@ -10727,20 +10721,8 @@ class _EditorViewState extends State<EditorView> {
                 _bottomTool(
                   Image.asset("assets/images/magic_pen.png"),
                   'REMOVE BG',
-                  () => _showRemoveBackgroundSheet(
-                    context,
-                    isDark,
-                    onSlideComplete: () {
-                      // Connect your actual background-removal API here.
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text(
-                            'Slide completed. Connect the background-removal API here.',
-                          ),
-                        ),
-                      );
-                    },
-                  ),
+                  // TODO: background-removal API ready aana sheet ah thirumba connect pannunga
+                  () => _toast('Coming soon', ToastType.info),
                 ),
 
                 _bottomTool(
@@ -10771,8 +10753,9 @@ class _EditorViewState extends State<EditorView> {
                   provider.isItemLocked(id) ? 'UNLOCK' : 'LOCK',
                   () {
                     provider.toggleItemLock(id);
-                    Fluttertoast.showToast(
-                      msg: provider.isItemLocked(id) ? 'Locked' : 'Unlocked',
+                    _toast(
+                      provider.isItemLocked(id) ? 'Locked' : 'Unlocked',
+                      ToastType.success,
                     );
                   },
                 ),
@@ -11111,8 +11094,9 @@ class _EditorViewState extends State<EditorView> {
                   provider.isItemLocked(id) ? 'UNLOCK' : 'LOCK',
                   () {
                     provider.toggleItemLock(id);
-                    Fluttertoast.showToast(
-                      msg: provider.isItemLocked(id) ? 'Locked' : 'Unlocked',
+                    _toast(
+                      provider.isItemLocked(id) ? 'Locked' : 'Unlocked',
+                      ToastType.success,
                     );
                   },
                 ),
@@ -12388,7 +12372,7 @@ class _EditorViewState extends State<EditorView> {
   ) async {
     final path = track['path'];
     if (path == null || path.isEmpty) {
-      Fluttertoast.showToast(msg: 'This track is not available yet');
+      _toast('This track is not available yet', ToastType.info);
       return;
     }
     if (provider.selectedMusicPath == path) {
@@ -12420,7 +12404,7 @@ class _EditorViewState extends State<EditorView> {
       debugPrint('Music pick error: $e');
       debugPrintStack(stackTrace: stackTrace);
       provider.setMusicPlaying(false);
-      Fluttertoast.showToast(msg: 'Unable to upload music');
+      _toast('Unable to upload music', ToastType.error);
     }
   }
 
@@ -12645,14 +12629,8 @@ class _EditorViewState extends State<EditorView> {
                           const SizedBox(width: 8),
                           Expanded(
                             child: ElevatedButton.icon(
-                              onPressed: () {
-                                Navigator.pop(sheetContext);
-                                _showTextToAudioBottomSheet(
-                                  context,
-                                  provider,
-                                  isDark,
-                                );
-                              },
+                              // TODO: TTS API ready aana _showTextToAudioBottomSheet
+                              onPressed: () => _toast('Coming soon', ToastType.info),
                               icon: const Icon(Icons.graphic_eq, size: 16),
                               label: const Text('TEXT TO AUDIO'),
                               style: ElevatedButton.styleFrom(
@@ -12943,14 +12921,9 @@ class _EditorViewState extends State<EditorView> {
                                       final text = textController.text.trim();
 
                                       if (text.isEmpty) {
-                                        ScaffoldMessenger.of(
-                                          context,
-                                        ).showSnackBar(
-                                          const SnackBar(
-                                            content: Text(
-                                              'Please enter text to convert',
-                                            ),
-                                          ),
+                                        _toast(
+                                          'Please enter text to convert',
+                                          ToastType.info,
                                         );
                                         return;
                                       }
@@ -12967,14 +12940,9 @@ class _EditorViewState extends State<EditorView> {
 
                                         Navigator.pop(sheetContext);
 
-                                        ScaffoldMessenger.of(
-                                          context,
-                                        ).showSnackBar(
-                                          const SnackBar(
-                                            content: Text(
-                                              'Audio generated successfully',
-                                            ),
-                                          ),
+                                        _toast(
+                                          'Audio generated successfully',
+                                          ToastType.success,
                                         );
                                       } catch (e) {
                                         if (!sheetContext.mounted) return;
@@ -12983,14 +12951,9 @@ class _EditorViewState extends State<EditorView> {
                                           isConverting = false;
                                         });
 
-                                        ScaffoldMessenger.of(
-                                          context,
-                                        ).showSnackBar(
-                                          const SnackBar(
-                                            content: Text(
-                                              'Audio generation failed. Please try again.',
-                                            ),
-                                          ),
+                                        _toast(
+                                          'Audio generation failed. Please try again.',
+                                          ToastType.error,
                                         );
                                       }
                                     },
@@ -13098,9 +13061,9 @@ class _EditorViewState extends State<EditorView> {
         subject: 'MMB Editor JSON',
         text: 'Exported MMB editor page JSON.',
       );
-      Fluttertoast.showToast(msg: 'JSON ready to save/share');
+      _toast('JSON ready to save/share', ToastType.success);
     } catch (e) {
-      Fluttertoast.showToast(msg: 'Unable to export JSON');
+      _toast('Unable to export JSON', ToastType.error);
     }
   }
 
@@ -13110,7 +13073,7 @@ class _EditorViewState extends State<EditorView> {
     try {
       final pngFile = await _renderCurrentPagePng(provider);
       if (pngFile == null) {
-        Fluttertoast.showToast(msg: 'Canvas is not ready');
+        _toast('Canvas is not ready', ToastType.info);
         return;
       }
 
@@ -13164,7 +13127,7 @@ class _EditorViewState extends State<EditorView> {
 
       if (!context.mounted) return;
     } catch (e) {
-      Fluttertoast.showToast(msg: 'Unable to create ZIP');
+      _toast('Unable to create ZIP', ToastType.error);
     }
   }
 
@@ -13629,10 +13592,9 @@ class _EditorViewState extends State<EditorView> {
     if (await _blockIfLocked(context) || !context.mounted) return;
     final provider = context.read<EditorProvider>();
     if (!_hasAnimatedContent(provider)) {
-      Fluttertoast.showToast(msg: 'Add an animation or video first');
+      _toast('Add an animation or video first', ToastType.info);
       return;
     }
-    final messenger = ScaffoldMessenger.of(context);
     final rootNavigator = Navigator.of(context, rootNavigator: true);
 
     final progress = ValueNotifier<double>(0);
@@ -13687,9 +13649,7 @@ class _EditorViewState extends State<EditorView> {
     try {
       if (!await Gal.hasAccess()) await Gal.requestAccess();
       if (!await Gal.hasAccess()) {
-        messenger.showSnackBar(
-          const SnackBar(content: AppText('Gallery permission is required')),
-        );
+        _toast('Gallery permission is required', ToastType.error);
         return;
       }
 
@@ -13700,18 +13660,14 @@ class _EditorViewState extends State<EditorView> {
         if (direct != null) {
           label.value = 'Downloading video…';
           await _saveOriginalVideo(direct);
-          messenger.showSnackBar(
-            const SnackBar(content: AppText('MP4 saved to Gallery')),
-          );
+          _toast('MP4 saved to Gallery', ToastType.success);
           return;
         }
       }
 
       final object = _canvasKey.currentContext?.findRenderObject();
       if (object is! RenderRepaintBoundary) {
-        messenger.showSnackBar(
-          const SnackBar(content: AppText('Unable to capture design')),
-        );
+        _toast('Unable to capture design', ToastType.error);
         return;
       }
 
@@ -13804,17 +13760,12 @@ class _EditorViewState extends State<EditorView> {
       }
 
       progress.value = 1;
-      messenger.showSnackBar(
-        SnackBar(
-          content: AppText(
-            gif ? 'GIF saved to Gallery' : 'MP4 saved to Gallery',
-          ),
-        ),
+      _toast(
+        gif ? 'GIF saved to Gallery' : 'MP4 saved to Gallery',
+        ToastType.success,
       );
     } catch (e, st) {
-      messenger.showSnackBar(
-        SnackBar(content: AppText('Unable to export: $e')),
-      );
+      _toast('Unable to export: $e', ToastType.error);
     } finally {
       kExportClockMs.value = null;
       if (mounted) setState(() => _isCapturingThumbnail = false);
@@ -13858,9 +13809,7 @@ class _EditorViewState extends State<EditorView> {
     final projectUid = projectProvider.projectUid?.trim() ?? '';
 
     if (projectUid.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: AppText('Project UID not available')),
-      );
+      _toast('Project UID not available', ToastType.error);
       return;
     }
 
@@ -13876,9 +13825,7 @@ class _EditorViewState extends State<EditorView> {
 
       if (projectProvider.exportError != null &&
           projectProvider.exportError!.isNotEmpty) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: AppText(projectProvider.exportError!)),
-        );
+        _toast(projectProvider.exportError!, ToastType.error);
 
         return;
       }
@@ -13892,9 +13839,7 @@ class _EditorViewState extends State<EditorView> {
       final renderObject = _canvasKey.currentContext?.findRenderObject();
 
       if (renderObject == null || renderObject is! RenderRepaintBoundary) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: AppText('Unable to capture design')),
-        );
+        _toast('Unable to capture design', ToastType.error);
 
         return;
       }
@@ -13917,9 +13862,7 @@ class _EditorViewState extends State<EditorView> {
       final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
 
       if (byteData == null) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: AppText('Unable to create image')),
-        );
+        _toast('Unable to create image', ToastType.error);
 
         return;
       }
@@ -13938,9 +13881,7 @@ class _EditorViewState extends State<EditorView> {
       if (!hasAccess) {
         if (!context.mounted) return;
 
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: AppText('Gallery permission is required')),
-        );
+        _toast('Gallery permission is required', ToastType.error);
 
         return;
       }
@@ -13951,17 +13892,13 @@ class _EditorViewState extends State<EditorView> {
 
       if (!context.mounted) return;
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: AppText('Image saved to Gallery successfully')),
-      );
+      _toast('Image saved to Gallery successfully', ToastType.success);
     } catch (e, stackTrace) {
       debugPrintStack(stackTrace: stackTrace);
 
       if (!context.mounted) return;
 
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: AppText('Unable to save image: $e')));
+      _toast('Unable to save image: $e', ToastType.error);
     }
   }
 

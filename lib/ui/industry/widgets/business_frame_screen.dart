@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
+import 'package:mmb_app/component/app_toast.dart';
 import 'package:mmb_app/component/appbar_widget.dart';
 import 'package:mmb_app/component/custom_widget.dart';
 import 'package:mmb_app/global/native_picker.dart';
@@ -113,11 +114,9 @@ class _BusinessFramesViewState extends State<BusinessFramesView> {
     super.dispose();
   }
 
-  void _toast(String message) {
+  void _toast(String message, {ToastType type = ToastType.info}) {
     if (!mounted) return;
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(message)));
+    AppToast.show(context, message, type: type);
   }
 
   BrandProfileResolver _resolver() => BrandProfileResolver(
@@ -244,7 +243,10 @@ class _BusinessFramesViewState extends State<BusinessFramesView> {
       if (result != null) {
         file = result;
       } else {
-        _toast('Unable to remove background, using original logo');
+        _toast(
+          'Unable to remove background, using original logo',
+          type: ToastType.error,
+        );
       }
     }
 
@@ -282,6 +284,7 @@ class _BusinessFramesViewState extends State<BusinessFramesView> {
       uploaded
           ? 'Logo uploaded. Tap UPDATE FRAME to save'
           : profile.updateError ?? 'Logo upload failed',
+      type: uploaded ? ToastType.success : ToastType.error,
     );
   }
 
@@ -313,7 +316,7 @@ class _BusinessFramesViewState extends State<BusinessFramesView> {
     final version = detail['version'];
     final versionUid = version is Map ? '${version['uid'] ?? ''}' : '';
     if (versionUid.isEmpty) {
-      _toast('Frame version not available');
+      _toast('Frame version not available', type: ToastType.error);
       return false;
     }
 
@@ -332,7 +335,8 @@ class _BusinessFramesViewState extends State<BusinessFramesView> {
       if (!mounted) return false;
       if (!uploaded) {
         setState(() => _form.isSaving = false);
-        _toast(profile.updateError ?? 'Logo upload failed');
+        _toast(profile.updateError ?? 'Logo upload failed',
+            type: ToastType.error);
         return false;
       }
       _form.logoChanged = false;
@@ -349,7 +353,7 @@ class _BusinessFramesViewState extends State<BusinessFramesView> {
 
     if (content == null) {
       setState(() => _form.isSaving = false);
-      _toast('This frame has no editable content');
+      _toast('This frame has no editable content', type: ToastType.error);
       return false;
     }
 
@@ -363,10 +367,13 @@ class _BusinessFramesViewState extends State<BusinessFramesView> {
     setState(() => _form.isSaving = false);
 
     if (ok) {
-      _toast('Frame updated');
+      _toast('Frame updated', type: ToastType.success);
       await profile.loadFrameDetail(frameId);
     } else {
-      _toast(profile.updateError ?? 'Unable to update the frame');
+      _toast(
+        profile.updateError ?? 'Unable to update the frame',
+        type: ToastType.error,
+      );
     }
     return ok;
   }
@@ -401,7 +408,7 @@ class _BusinessFramesViewState extends State<BusinessFramesView> {
   Future<void> _onGetFrame(dynamic frame, {required bool isFree}) async {
     final uid = frameUid(frame);
     if (uid.isEmpty) {
-      _toast('Frame id not available');
+      _toast('Frame id not available', type: ToastType.error);
       return;
     }
 
@@ -414,6 +421,7 @@ class _BusinessFramesViewState extends State<BusinessFramesView> {
         ok
             ? 'Frame added to My Brand Frames'
             : profile.purchaseError ?? 'Unable to add the frame',
+        type: ok ? ToastType.success : ToastType.error,
       );
       return;
     }
@@ -424,7 +432,10 @@ class _BusinessFramesViewState extends State<BusinessFramesView> {
     if (!mounted) return;
 
     if (order == null) {
-      _toast(profile.purchaseError ?? 'Unable to start payment');
+      _toast(
+        profile.purchaseError ?? 'Unable to start payment',
+        type: ToastType.error,
+      );
       return;
     }
 
@@ -438,7 +449,7 @@ class _BusinessFramesViewState extends State<BusinessFramesView> {
         'theme': {'color': '#E53935'},
       });
     } catch (e) {
-      _toast('Unable to open payment: $e');
+      _toast('Unable to open payment: $e', type: ToastType.error);
     }
   }
 
@@ -459,6 +470,7 @@ class _BusinessFramesViewState extends State<BusinessFramesView> {
       ok
           ? 'Payment successful'
           : profile.purchaseError ?? 'Payment verification failed',
+      type: ok ? ToastType.success : ToastType.error,
     );
   }
 
@@ -466,7 +478,7 @@ class _BusinessFramesViewState extends State<BusinessFramesView> {
     debugPrint(
       'Razorpay error: code=${r.code} message=${r.message} error=${r.error}',
     );
-    _toast(r.message ?? 'Payment failed');
+    _toast(r.message ?? 'Payment failed', type: ToastType.error);
   }
 
   void _onExternalWallet(ExternalWalletResponse r) {

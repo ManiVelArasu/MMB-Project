@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:mmb_app/component/app_toast.dart';
 
 import 'package:provider/provider.dart';
 import 'package:mmb_app/network/provider/product_provider.dart';
 import '../../../Api Model/product_model.dart';
-
 
 class AddProductServiceSheet extends StatefulWidget {
   final ProductListData? product;
@@ -95,23 +95,19 @@ class _AddProductServiceSheetState extends State<AddProductServiceSheet> {
       } else {
         debugPrint('5. SHEET NOT CLOSED');
 
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              provider.errorMessage ??
-                  (widget.product != null
-                      ? 'Product update failed'
-                      : 'Product creation failed'),
-            ),
-          ),
+        AppToast.show(
+          context,
+          provider.errorMessage ??
+              (widget.product != null
+                  ? 'Product update failed'
+                  : 'Product creation failed'),
+          type: ToastType.error,
         );
       }
     } catch (e) {
       if (!mounted) return;
 
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Failed to add item: $e')));
+      AppToast.show(context, 'Failed to add item: $e', type: ToastType.error);
     } finally {
       if (mounted) {
         setState(() => _isLoading = false);
@@ -263,11 +259,7 @@ class _AddProductServiceSheetState extends State<AddProductServiceSheet> {
                   // Upload button - UI only
                   InkWell(
                     onTap: () {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('Connect your image picker here'),
-                        ),
-                      );
+                      AppToast.show(context, 'Connect your image picker here');
                     },
                     borderRadius: BorderRadius.circular(12),
                     child: Container(

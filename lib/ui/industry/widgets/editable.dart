@@ -5,6 +5,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'dart:typed_data';
+import 'package:mmb_app/component/app_toast.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -542,8 +543,10 @@ class EditableItemWidget extends StatelessWidget {
 
     if (itemId.isEmpty || matchingItems.isEmpty) {
       if (context.mounted) {
-        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-          const SnackBar(content: Text('Please select a text item first.')),
+        AppToast.show(
+          context,
+          'Please select a text item first.',
+          type: ToastType.info,
         );
       }
       return;
@@ -629,8 +632,10 @@ class EditableItemWidget extends StatelessWidget {
 
     if (!stillExists) {
       if (context.mounted) {
-        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-          const SnackBar(content: Text('This text item no longer exists.')),
+        AppToast.show(
+          context,
+          'This text item no longer exists.',
+          type: ToastType.error,
         );
       }
       return;

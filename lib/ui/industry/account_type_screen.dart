@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter_svg/flutter_svg.dart';
+import 'package:mmb_app/component/app_toast.dart';
 import 'package:mmb_app/utils/theme/app.fonts.dart';
 
 import 'package:provider/provider.dart';
@@ -72,7 +73,7 @@ class AccountTypeScreen extends StatelessWidget {
                               index: 0,
                               title: "BUSINESS",
                               description:
-                                  "Create branded designs tailored to your business and industry and unlock the full MMB toolkit.",
+                              "Create branded designs tailored to your business and industry and unlock the full MMB toolkit.",
                               features: const [
                                 "Business Profile & Near Me Listing",
                                 "Products & Services showcase",
@@ -105,7 +106,7 @@ class AccountTypeScreen extends StatelessWidget {
                               index: 1,
                               title: "PERSONAL",
                               description:
-                                  "Create designs for festivals, birthdays, quotes, social posts, and more.",
+                              "Create designs for festivals, birthdays, quotes, social posts, and more.",
                               features: const [],
                               iconPath: 'assets/icons/pref_outlined.svg',
                               customColor: customColor,
@@ -132,42 +133,39 @@ class AccountTypeScreen extends StatelessWidget {
                         buttonPress: accountTypeProvider.isAccountTypeUpdating
                             ? null
                             : () async {
-                                final success = await accountTypeProvider
-                                    .updateAccountType();
+                          final success = await accountTypeProvider
+                              .updateAccountType();
 
-                                if (!context.mounted) return;
+                          if (!context.mounted) return;
 
-                                if (!success) {
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    SnackBar(
-                                      content: AppText(
-                                        accountTypeProvider.errorMessage ??
-                                            "Something went wrong. Please try again.",
-                                      ),
-                                      backgroundColor: Colors.red,
-                                    ),
-                                  );
-                                  return;
-                                }
+                          if (!success) {
+                            AppToast.show(
+                              context,
+                              accountTypeProvider.errorMessage ??
+                                  "Something went wrong. Please try again.",
+                              type: ToastType.error,
+                            );
+                            return;
+                          }
 
-                                final selectedTitle = accountTypeProvider
-                                    .accountTypeList[accountTypeProvider
-                                        .currentIndex]
-                                    .title;
+                          final selectedTitle = accountTypeProvider
+                              .accountTypeList[accountTypeProvider
+                              .currentIndex]
+                              .title;
 
-                                if (selectedTitle == "Personal Use" ||
-                                    selectedTitle == "PERSONAL") {
-                                  Navigator.pushNamed(
-                                    context,
-                                    "/BusinessDetailsScreen",
-                                  );
-                                } else {
-                                  Navigator.pushNamed(
-                                    context,
-                                    "/BusinessCategoryChooseScreen",
-                                  );
-                                }
-                              },
+                          if (selectedTitle == "Personal Use" ||
+                              selectedTitle == "PERSONAL") {
+                            Navigator.pushNamed(
+                              context,
+                              "/BusinessDetailsScreen",
+                            );
+                          } else {
+                            Navigator.pushNamed(
+                              context,
+                              "/BusinessCategoryChooseScreen",
+                            );
+                          }
+                        },
                         title: accountTypeProvider.isAccountTypeUpdating
                             ? "UPDATING..."
                             : "CONTINUE",
@@ -241,8 +239,6 @@ class AccountTypeScreen extends StatelessWidget {
 
                 SizedBox(width: 10.w),
 
-                /// TITLE
-
                 /// RADIO BUTTON
                 Container(
                   width: 28.w,
@@ -258,15 +254,15 @@ class AccountTypeScreen extends StatelessWidget {
                   ),
                   child: isSelected
                       ? Center(
-                          child: Container(
-                            width: 16.w,
-                            height: 16.w,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              color: customColor.redColor,
-                            ),
-                          ),
-                        )
+                    child: Container(
+                      width: 16.w,
+                      height: 16.w,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: customColor.redColor,
+                      ),
+                    ),
+                  )
                       : null,
                 ),
               ],
@@ -277,7 +273,7 @@ class AccountTypeScreen extends StatelessWidget {
             AppText(
               title,
               style: theme.bodyLarge!.copyWith(
-                fontSize:AppFontSize.fontSize16,
+                fontSize: AppFontSize.fontSize16,
                 fontWeight: FontWeight.w700,
                 color: customColor.blackColor,
               ),
@@ -287,7 +283,7 @@ class AccountTypeScreen extends StatelessWidget {
             AppText(
               description,
               style: theme.bodyMedium!.copyWith(
-                fontSize:AppFontSize.fontSize15,
+                fontSize: AppFontSize.fontSize15,
                 height: 1.35,
                 fontWeight: FontWeight.w400,
                 color: customColor.blackColor,

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
+import 'package:mmb_app/component/app_toast.dart';
 
 class ChangeNumberBottomSheet extends StatefulWidget {
   final String currentMobileNumber;
@@ -28,19 +29,19 @@ class _ChangeNumberBottomSheetState extends State<ChangeNumberBottomSheet> {
 
   final List<TextEditingController> currentOtpControllers = List.generate(
     6,
-    (_) => TextEditingController(),
+        (_) => TextEditingController(),
   );
 
   final List<FocusNode> currentOtpFocusNodes = List.generate(
     6,
-    (_) => FocusNode(),
+        (_) => FocusNode(),
   );
 
 
 
   final List<TextEditingController> newOtpControllers = List.generate(
     6,
-    (_) => TextEditingController(),
+        (_) => TextEditingController(),
   );
 
   final List<FocusNode> newOtpFocusNodes = List.generate(6, (_) => FocusNode());
@@ -291,9 +292,7 @@ class _ChangeNumberBottomSheetState extends State<ChangeNumberBottomSheet> {
   void _showError(String message) {
     if (!mounted) return;
 
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(message)));
+    AppToast.show(context, message, type: ToastType.error);
   }
 
   // ============================================================
@@ -361,7 +360,7 @@ class _ChangeNumberBottomSheetState extends State<ChangeNumberBottomSheet> {
 
           Text(
             "For your security, we'll first verify your "
-            "current mobile number before changing it.",
+                "current mobile number before changing it.",
             style: TextStyle(
               fontSize: 8.5.sp,
               height: 1.4,
@@ -409,7 +408,7 @@ class _ChangeNumberBottomSheetState extends State<ChangeNumberBottomSheet> {
 
           Text(
             "We've sent a 6-digit OTP to "
-            "${widget.currentMobileNumber}.",
+                "${widget.currentMobileNumber}.",
             style: TextStyle(fontSize: 8.5.sp, color: const Color(0xFF777777)),
           ),
 
@@ -487,7 +486,7 @@ class _ChangeNumberBottomSheetState extends State<ChangeNumberBottomSheet> {
 
           Text(
             "Enter the mobile number you want to use "
-            "for your MM8 account.",
+                "for your MM8 account.",
             style: TextStyle(
               fontSize: 8.5.sp,
               height: 1.4,
@@ -566,7 +565,7 @@ class _ChangeNumberBottomSheetState extends State<ChangeNumberBottomSheet> {
 
           Text(
             "We've sent a 6-digit OTP to "
-            "${newMobileController.text}.",
+                "${newMobileController.text}.",
             style: TextStyle(fontSize: 8.5.sp, color: const Color(0xFF777777)),
           ),
 
@@ -934,21 +933,21 @@ class _ChangeNumberBottomSheetState extends State<ChangeNumberBottomSheet> {
 
         child: isLoading
             ? SizedBox(
-                width: 17.w,
-                height: 17.w,
-                child: const CircularProgressIndicator(
-                  strokeWidth: 2,
-                  color: Colors.white,
-                ),
-              )
+          width: 17.w,
+          height: 17.w,
+          child: const CircularProgressIndicator(
+            strokeWidth: 2,
+            color: Colors.white,
+          ),
+        )
             : Text(
-                text,
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 10.sp,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
+          text,
+          style: TextStyle(
+            color: Colors.white,
+            fontSize: 10.sp,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
       ),
     );
   }
@@ -959,9 +958,9 @@ class _ChangeNumberBottomSheetState extends State<ChangeNumberBottomSheet> {
 // ================================================================
 
 Future<void> showChangeNumberBottomSheet(
-  BuildContext context, {
-  required String currentMobileNumber,
-}) async {
+    BuildContext context, {
+      required String currentMobileNumber,
+    }) async {
   await showModalBottomSheet<String?>(
     context: context,
     isScrollControlled: true,

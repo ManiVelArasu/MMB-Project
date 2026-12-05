@@ -3,7 +3,7 @@ import 'dart:io';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
-import 'package:fluttertoast/fluttertoast.dart';
+import 'package:mmb_app/component/app_toast.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api_interceptor.dart';
@@ -192,7 +192,6 @@ class ApiHandler {
   }) async {
     final shouldRethrow = config.rethrowException ?? rethrowExceptions;
     final shouldToast = config.showToastOnError ?? showToastOnError;
-    final toastPos = config.toastPosition ?? defaultToastPosition;
 
     try {
       await _ensureFreshToken();
@@ -200,7 +199,7 @@ class ApiHandler {
       return _parseResponse<T>(response, fromJson);
     } on DioException catch (e) {
       final apiError = _mapDioError(e);
-      if (shouldToast) _showToast(apiError.message, toastPos);
+      if (shouldToast) _showToast(apiError.message);
       if (shouldRethrow) rethrow;
       return ApiResult.failure(apiError);
     } catch (e) {
@@ -208,7 +207,7 @@ class ApiHandler {
         type: ApiErrorType.unknown,
         message: e.toString(),
       );
-      if (shouldToast) _showToast(apiError.message, toastPos);
+      if (shouldToast) _showToast(apiError.message);
       if (shouldRethrow) rethrow;
       return ApiResult.failure(apiError);
     }
@@ -406,7 +405,7 @@ class ApiHandler {
     return null;
   }
 
-  void _showToast(String message, ApiToastPosition position) {
-    Fluttertoast.showToast(msg: message, toastLength: Toast.LENGTH_SHORT);
+  void _showToast(String message) {
+    AppToast.global(message, type: ToastType.error);
   }
 }

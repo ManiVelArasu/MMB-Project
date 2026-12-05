@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:mmb_app/component/app_toast.dart';
 import 'package:mmb_app/component/appbar_widget.dart';
 import 'package:mmb_app/component/custom_widget.dart';
 import 'package:mmb_app/ui/subscription/payment_detail_screen.dart';
@@ -231,7 +232,7 @@ class _ManagePlanViewState extends State<_ManagePlanView> {
                     _reasonItem(
                       title: "Too expensive for what I use",
                       selected:
-                          selectedReason == "Too expensive for what I use",
+                      selectedReason == "Too expensive for what I use",
                       onTap: () {
                         setSheetState(() {
                           selectedReason = "Too expensive for what I use";
@@ -452,270 +453,270 @@ class _ManagePlanViewState extends State<_ManagePlanView> {
         child: provider.isLoadingSubscription && data == null
             ? const CommonManagePlanShimmer()
             : SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(10, 0, 10, 20),
+          padding: const EdgeInsets.fromLTRB(10, 0, 10, 20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const SizedBox(height: 2),
+              AppText(
+                "CURRENT PLAN",
+                style: TextStyle(
+                  color: Colors.red,
+                  fontSize: AppFontSize.fontSize12,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 7),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.fromLTRB(13, 14, 13, 12),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: const Color(0xFFE2E2E2)),
+                ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const SizedBox(height: 2),
-                    AppText(
-                      "CURRENT PLAN",
-                      style: TextStyle(
-                        color: Colors.red,
-                        fontSize: AppFontSize.fontSize12,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(height: 7),
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.fromLTRB(13, 14, 13, 12),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(color: const Color(0xFFE2E2E2)),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              AppText(
-                                planName,
-                                style: TextStyle(
-                                  fontSize: AppFontSize.fontSize18,
-                                  fontWeight: FontWeight.w700,
-                                  color: const Color(0xFF171A2B),
-                                ),
-                              ),
-                              AppText(
-                                "₹$currency $billingPrice/$billingCycle"
-                                    .replaceAll("nthly", "")
-                                    .replaceAll("INR", ""),
-                                style: TextStyle(
-                                  fontSize: AppFontSize.fontSize18,
-                                  fontWeight: FontWeight.w700,
-                                  color: const Color(0xFF171A2B),
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 2),
-                          AppText(
-                            "${billingCycle[0].toUpperCase()}${billingCycle.substring(1)} "
-                            "Plan - Renewal on ${_formatDate(renewalDate)}",
-                            style: TextStyle(
-                              fontSize: AppFontSize.fontSize13,
-                              fontWeight: FontWeight.w400,
-                              color: AppColors.appRed
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          AppText(
-                            featuresText.isEmpty
-                                ? "No feature details available"
-                                : featuresText,
-                            style: TextStyle(
-                              fontSize: AppFontSize.fontSize12,
-                              fontWeight: FontWeight.w400,
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 16),
                     Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Expanded(
-                          child: SizedBox(
-                            height: 45,
-                            child: OutlinedButton(
-                              onPressed: () {
-                                Navigator.pushNamed(
-                                  context,
-                                  "/PlanUsageScreen",
-                                );
-                              },
-                              style: OutlinedButton.styleFrom(
-                                side: const BorderSide(color: Colors.red),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(10),
-                                ),
-                              ),
-                              child: AppText(
-                                "PLAN USAGE",
-                                style: TextStyle(
-                                  color: Colors.red,
-                                  fontSize: AppFontSize.fontSize16,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ),
+                        AppText(
+                          planName,
+                          style: TextStyle(
+                            fontSize: AppFontSize.fontSize18,
+                            fontWeight: FontWeight.w700,
+                            color: const Color(0xFF171A2B),
                           ),
                         ),
-                        const SizedBox(width: 9),
-                        Expanded(
-                          child: SizedBox(
-                            height: 45,
-                            child: ElevatedButton(
-                              onPressed: () {
-                                showModalBottomSheet(
-                                  context: context,
-                                  isScrollControlled: true,
-                                  backgroundColor: Colors.white,
-                                  shape: const RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.vertical(
-                                      top: Radius.circular(20),
-                                    ),
-                                  ),
-                                  builder: (context) {
-                                    return _ChangePlanBottomSheet(
-                                      currentPlanName: planName,
-                                    );
-                                  },
-                                );
-                              },
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: Colors.red,
-                                elevation: 0,
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(10),
-                                ),
-                              ),
-                              child: AppText(
-                                "CHANGE PLAN",
-                                style: TextStyle(
-                                  color: Colors.white,
-                                  fontSize: AppFontSize.fontSize16,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ),
+                        AppText(
+                          "₹$currency $billingPrice/$billingCycle"
+                              .replaceAll("nthly", "")
+                              .replaceAll("INR", ""),
+                          style: TextStyle(
+                            fontSize: AppFontSize.fontSize18,
+                            fontWeight: FontWeight.w700,
+                            color: const Color(0xFF171A2B),
                           ),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 18),
-                    Consumer<PlanProvider>(
-                      builder: (context, provider, child) {
-                        final items =
-                            provider.paymentHistoryData?.data?.items ?? [];
-
-                        return Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            AppText(
-                              "PAYMENT HISTORY",
-                              style: TextStyle(
-                                color: Colors.red,
-                                fontSize: AppFontSize.fontSize12,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                            if (provider.isLoadingPaymentHistory)
-                              const Center(
-                                child: Padding(
-                                  padding: EdgeInsets.symmetric(vertical: 20),
-                                  child: CircularProgressIndicator(),
-                                ),
-                              )
-                            else if (provider.paymentHistoryError != null)
-                              Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  vertical: 12,
-                                ),
-                                child: AppText(
-                                  provider.paymentHistoryError!,
-                                  style: const TextStyle(
-                                    color: Colors.red,
-                                    fontSize: 13,
-                                  ),
-                                ),
-                              )
-                            else if (items.isEmpty)
-                              const Padding(
-                                padding: EdgeInsets.symmetric(vertical: 20),
-                                child: Center(
-                                  child: AppText(
-                                    "No payment history found",
-                                    style: TextStyle(
-                                      color: Colors.grey,
-                                      fontSize: 13,
-                                    ),
-                                  ),
-                                ),
-                              )
-                            else
-                              ListView.separated(
-                                shrinkWrap: true,
-                                physics: const NeverScrollableScrollPhysics(),
-                                itemCount: items.length,
-                                separatorBuilder: (_, __) =>
-                                    const SizedBox(height: 8),
-                                itemBuilder: (context, index) {
-                                  final payment = items[index];
-                                  final status =
-                                      payment.status?.trim().toUpperCase() ??
-                                      "UNKNOWN";
-
-                                  return _paymentCard(
-                                    status: _getPaymentStatusText(status),
-                                    statusColor: _getPaymentStatusColor(status),
-                                    statusBackground:
-                                        _getPaymentStatusBackground(status),
-                                    title:
-                                        payment.description
-                                                ?.trim()
-                                                .isNotEmpty ==
-                                            true
-                                        ? payment.description!.trim()
-                                        : "Payment",
-                                    date: _formatPaymentDate(payment.date),
-                                    amount: _formatPaymentAmount(
-                                      payment.amount,
-                                      payment.currency,
-                                    ),
-                                    onClickTap: () {
-                                      Navigator.push(
-                                        context,
-                                        MaterialPageRoute(
-                                          builder: (_) => PaymentDetailsScreen(
-                                            transactionId: payment.uid ?? '',
-                                            status: payment.status ?? 'UNKNOWN',
-                                            paymentMethod:
-                                                payment.paymentMethod ??
-                                                'Google Pay (UPI)',
-                                            planName:
-                                                payment.description ??
-                                                'Payment',
-                                            dateTime: _formatPaymentDate(
-                                              payment.date,
-                                            ),
-                                            baseAmount: _formatPaymentAmount(
-                                              payment.amount,
-                                              payment.currency,
-                                            ),
-                                            gstAmount: '—',
-                                            totalAmount: _formatPaymentAmount(
-                                              payment.amount,
-                                              payment.currency,
-                                            ),
-                                          ),
-                                        ),
-                                      );
-                                    },
-                                  );
-                                },
-                              ),
-                          ],
-                        );
-                      },
+                    const SizedBox(height: 2),
+                    AppText(
+                      "${billingCycle[0].toUpperCase()}${billingCycle.substring(1)} "
+                          "Plan - Renewal on ${_formatDate(renewalDate)}",
+                      style: TextStyle(
+                          fontSize: AppFontSize.fontSize13,
+                          fontWeight: FontWeight.w400,
+                          color: AppColors.appRed
+                      ),
                     ),
+                    const SizedBox(height: 6),
+                    AppText(
+                      featuresText.isEmpty
+                          ? "No feature details available"
+                          : featuresText,
+                      style: TextStyle(
+                        fontSize: AppFontSize.fontSize12,
+                        fontWeight: FontWeight.w400,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
                   ],
                 ),
               ),
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  Expanded(
+                    child: SizedBox(
+                      height: 45,
+                      child: OutlinedButton(
+                        onPressed: () {
+                          Navigator.pushNamed(
+                            context,
+                            "/PlanUsageScreen",
+                          );
+                        },
+                        style: OutlinedButton.styleFrom(
+                          side: const BorderSide(color: Colors.red),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                        ),
+                        child: AppText(
+                          "PLAN USAGE",
+                          style: TextStyle(
+                            color: Colors.red,
+                            fontSize: AppFontSize.fontSize16,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 9),
+                  Expanded(
+                    child: SizedBox(
+                      height: 45,
+                      child: ElevatedButton(
+                        onPressed: () {
+                          showModalBottomSheet(
+                            context: context,
+                            isScrollControlled: true,
+                            backgroundColor: Colors.white,
+                            shape: const RoundedRectangleBorder(
+                              borderRadius: BorderRadius.vertical(
+                                top: Radius.circular(20),
+                              ),
+                            ),
+                            builder: (context) {
+                              return _ChangePlanBottomSheet(
+                                currentPlanName: planName,
+                              );
+                            },
+                          );
+                        },
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: Colors.red,
+                          elevation: 0,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                        ),
+                        child: AppText(
+                          "CHANGE PLAN",
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: AppFontSize.fontSize16,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 18),
+              Consumer<PlanProvider>(
+                builder: (context, provider, child) {
+                  final items =
+                      provider.paymentHistoryData?.data?.items ?? [];
+
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      AppText(
+                        "PAYMENT HISTORY",
+                        style: TextStyle(
+                          color: Colors.red,
+                          fontSize: AppFontSize.fontSize12,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      if (provider.isLoadingPaymentHistory)
+                        const Center(
+                          child: Padding(
+                            padding: EdgeInsets.symmetric(vertical: 20),
+                            child: CircularProgressIndicator(),
+                          ),
+                        )
+                      else if (provider.paymentHistoryError != null)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(
+                            vertical: 12,
+                          ),
+                          child: AppText(
+                            provider.paymentHistoryError!,
+                            style: const TextStyle(
+                              color: Colors.red,
+                              fontSize: 13,
+                            ),
+                          ),
+                        )
+                      else if (items.isEmpty)
+                          const Padding(
+                            padding: EdgeInsets.symmetric(vertical: 20),
+                            child: Center(
+                              child: AppText(
+                                "No payment history found",
+                                style: TextStyle(
+                                  color: Colors.grey,
+                                  fontSize: 13,
+                                ),
+                              ),
+                            ),
+                          )
+                        else
+                          ListView.separated(
+                            shrinkWrap: true,
+                            physics: const NeverScrollableScrollPhysics(),
+                            itemCount: items.length,
+                            separatorBuilder: (_, __) =>
+                            const SizedBox(height: 8),
+                            itemBuilder: (context, index) {
+                              final payment = items[index];
+                              final status =
+                                  payment.status?.trim().toUpperCase() ??
+                                      "UNKNOWN";
+
+                              return _paymentCard(
+                                status: _getPaymentStatusText(status),
+                                statusColor: _getPaymentStatusColor(status),
+                                statusBackground:
+                                _getPaymentStatusBackground(status),
+                                title:
+                                payment.description
+                                    ?.trim()
+                                    .isNotEmpty ==
+                                    true
+                                    ? payment.description!.trim()
+                                    : "Payment",
+                                date: _formatPaymentDate(payment.date),
+                                amount: _formatPaymentAmount(
+                                  payment.amount,
+                                  payment.currency,
+                                ),
+                                onClickTap: () {
+                                  Navigator.push(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (_) => PaymentDetailsScreen(
+                                        transactionId: payment.uid ?? '',
+                                        status: payment.status ?? 'UNKNOWN',
+                                        paymentMethod:
+                                        payment.paymentMethod ??
+                                            'Google Pay (UPI)',
+                                        planName:
+                                        payment.description ??
+                                            'Payment',
+                                        dateTime: _formatPaymentDate(
+                                          payment.date,
+                                        ),
+                                        baseAmount: _formatPaymentAmount(
+                                          payment.amount,
+                                          payment.currency,
+                                        ),
+                                        gstAmount: '—',
+                                        totalAmount: _formatPaymentAmount(
+                                          payment.amount,
+                                          payment.currency,
+                                        ),
+                                      ),
+                                    ),
+                                  );
+                                },
+                              );
+                            },
+                          ),
+                    ],
+                  );
+                },
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -1012,115 +1013,115 @@ class _ChangePlanBottomSheetState extends State<_ChangePlanBottomSheet> {
 
               provider.isLoadingPlans
                   ? const Center(
-                      child: Padding(
-                        padding: EdgeInsets.all(20),
-                        child: CircularProgressIndicator(),
-                      ),
-                    )
+                child: Padding(
+                  padding: EdgeInsets.all(20),
+                  child: CircularProgressIndicator(),
+                ),
+              )
                   : plansList.isEmpty
                   ? const Padding(
-                      padding: EdgeInsets.all(10),
-                      child: Text(
-                        "No other upgrade plans available",
-                        style: TextStyle(color: Colors.grey),
-                      ),
-                    )
+                padding: EdgeInsets.all(10),
+                child: Text(
+                  "No other upgrade plans available",
+                  style: TextStyle(color: Colors.grey),
+                ),
+              )
                   : ListView.separated(
-                      shrinkWrap: true,
-                      physics: const NeverScrollableScrollPhysics(),
-                      itemCount: plansList.length,
-                      separatorBuilder: (_, __) => const SizedBox(height: 8),
-                      itemBuilder: (context, index) {
-                        final plan = plansList[index];
-                        final billing = plan.planBillingOptions.isNotEmpty
-                            ? plan.planBillingOptions.first
-                            : null;
-                        final isSelected = selectedPlan?.uid == plan.uid;
-                        final isPremium =
-                            plan.name?.trim().toLowerCase().contains(
-                              "premium",
-                            ) ==
-                            true;
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                itemCount: plansList.length,
+                separatorBuilder: (_, __) => const SizedBox(height: 8),
+                itemBuilder: (context, index) {
+                  final plan = plansList[index];
+                  final billing = plan.planBillingOptions.isNotEmpty
+                      ? plan.planBillingOptions.first
+                      : null;
+                  final isSelected = selectedPlan?.uid == plan.uid;
+                  final isPremium =
+                      plan.name?.trim().toLowerCase().contains(
+                        "premium",
+                      ) ==
+                          true;
 
-                        return GestureDetector(
-                          onTap: () {
-                            setState(() {
-                              selectedPlan = plan;
-                              selectedBilling = billing;
-                            });
-                          },
-                          child: AnimatedContainer(
-                            duration: const Duration(milliseconds: 300),
-                            width: double.infinity,
-                            padding: const EdgeInsets.fromLTRB(12, 11, 12, 11),
-                            decoration: BoxDecoration(
-                              color: Colors.white,
-                              borderRadius: BorderRadius.circular(11),
-                              border: Border.all(
-                                color: isSelected
-                                    ? Colors.red
-                                    : const Color(0xFFFFD5D8),
-                                width: isSelected ? 2 : 1,
-                              ),
-                              boxShadow: isPremium
-                                  ? [
-                                      BoxShadow(
-                                        color: Colors.red.withOpacity(
-                                          isSelected ? 0.35 : 0.15,
-                                        ),
-                                        blurRadius: isSelected ? 10 : 6,
-                                        spreadRadius: isSelected ? 2 : 1,
-                                      ),
-                                    ]
-                                  : [],
+                  return GestureDetector(
+                    onTap: () {
+                      setState(() {
+                        selectedPlan = plan;
+                        selectedBilling = billing;
+                      });
+                    },
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 300),
+                      width: double.infinity,
+                      padding: const EdgeInsets.fromLTRB(12, 11, 12, 11),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(11),
+                        border: Border.all(
+                          color: isSelected
+                              ? Colors.red
+                              : const Color(0xFFFFD5D8),
+                          width: isSelected ? 2 : 1,
+                        ),
+                        boxShadow: isPremium
+                            ? [
+                          BoxShadow(
+                            color: Colors.red.withOpacity(
+                              isSelected ? 0.35 : 0.15,
                             ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
-                                  mainAxisAlignment:
-                                      MainAxisAlignment.spaceBetween,
-                                  children: [
-                                    AppText(
-                                      plan.name ?? "Plan",
-                                      style: TextStyle(
-                                        fontSize: AppFontSize.fontSize18,
-
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
-                                    AppText(
-                                      "₹${billing?.discountedPrice ?? billing?.price ?? '0'}/${billing?.billingCycle ?? 'mo'}"
-                                          .replaceAll("nthly", ""),
-                                      style: TextStyle(
-                                        fontSize: AppFontSize.fontSize18,
-
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                if (plan.description != null &&
-                                    plan.description!.isNotEmpty) ...[
-                                  const SizedBox(height: 5),
-                                  AppText(
-                                    "• ${plan.description}",
-                                    maxLines: 2,
-                                    style: TextStyle(
-                                      fontSize: AppFontSize.fontSize13,
-
-                                      fontWeight: FontWeight.w400,
-
-                                      color: Color(0xFF333333),
-                                    ),
-                                  ),
-                                ],
-                              ],
-                            ),
+                            blurRadius: isSelected ? 10 : 6,
+                            spreadRadius: isSelected ? 2 : 1,
                           ),
-                        );
-                      },
+                        ]
+                            : [],
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            mainAxisAlignment:
+                            MainAxisAlignment.spaceBetween,
+                            children: [
+                              AppText(
+                                plan.name ?? "Plan",
+                                style: TextStyle(
+                                  fontSize: AppFontSize.fontSize18,
+
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              AppText(
+                                "₹${billing?.discountedPrice ?? billing?.price ?? '0'}/${billing?.billingCycle ?? 'mo'}"
+                                    .replaceAll("nthly", ""),
+                                style: TextStyle(
+                                  fontSize: AppFontSize.fontSize18,
+
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ],
+                          ),
+                          if (plan.description != null &&
+                              plan.description!.isNotEmpty) ...[
+                            const SizedBox(height: 5),
+                            AppText(
+                              "• ${plan.description}",
+                              maxLines: 2,
+                              style: TextStyle(
+                                fontSize: AppFontSize.fontSize13,
+
+                                fontWeight: FontWeight.w400,
+
+                                color: Color(0xFF333333),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
                     ),
+                  );
+                },
+              ),
 
               const SizedBox(height: 14),
 
@@ -1191,68 +1192,66 @@ class _ChangePlanBottomSheetState extends State<_ChangePlanBottomSheet> {
                     ),
                   ),
                   onPressed:
-                      provider.isCreatingSubscription ||
-                          selectedBilling?.id == null
+                  provider.isCreatingSubscription ||
+                      selectedBilling?.id == null
                       ? null
                       : () async {
-                          final subscription = await provider
-                              .createSubscription(
-                                planBillingOptionId: int.parse(
-                                  selectedBilling!.id!,
-                                ),
-                              );
+                    final subscription = await provider
+                        .createSubscription(
+                      planBillingOptionId: int.parse(
+                        selectedBilling!.id!,
+                      ),
+                    );
 
-                          if (!context.mounted) return;
+                    if (!context.mounted) return;
 
-                          if (subscription == null) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text(
-                                  provider.subscriptionError ??
-                                      "Unable to start payment",
-                                ),
-                              ),
-                            );
-                            return;
-                          }
+                    if (subscription == null) {
+                      AppToast.show(
+                        context,
+                        provider.subscriptionError ??
+                            "Unable to start payment",
+                        type: ToastType.error,
+                      );
+                      return;
+                    }
 
-                          Navigator.pop(context);
+                    Navigator.pop(context);
 
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => ChangeNotifierProvider.value(
-                                value: provider,
-                                child: RazorpaySubscriptionScreen(
-                                  url: subscription.shortUrl,
-                                  subscriptionId: subscription.subscriptionId,
-                                ),
-                              ),
-                            ),
-                          );
-                        },
-                  child: provider.isCreatingSubscription
-                      ? const SizedBox(
-                          width: 22,
-                          height: 22,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: Colors.white,
-                          ),
-                        )
-                      :  AppText(
-                          "PAY DIFFERENCE & UPGRADE",
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: AppFontSize.fontSize12,
-                            fontWeight: FontWeight.w600,
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => ChangeNotifierProvider.value(
+                          value: provider,
+                          child: RazorpaySubscriptionScreen(
+                            url: subscription.shortUrl,
+                            subscriptionId: subscription.subscriptionId,
                           ),
                         ),
+                      ),
+                    );
+                  },
+                  child: provider.isCreatingSubscription
+                      ? const SizedBox(
+                    width: 22,
+                    height: 22,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: Colors.white,
+                    ),
+                  )
+                      :  AppText(
+                    "PAY DIFFERENCE & UPGRADE",
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: AppFontSize.fontSize12,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
                 ),
               ),
 
               const SizedBox(height: 9),
-               Center(
+              Center(
                 child: AppText(
                   "Downgrades take effect from your next billing cycle instead of\ncharging you today.",
                   textAlign: TextAlign.center,

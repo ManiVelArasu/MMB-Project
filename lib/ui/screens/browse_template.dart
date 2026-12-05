@@ -1,6 +1,7 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
+import 'package:mmb_app/component/app_toast.dart';
 import 'package:mmb_app/component/appbar_widget.dart';
 import 'package:mmb_app/ui/screens/widget/download.dart';
 import 'package:mmb_app/ui/screens/widget/search_filter.dart';
@@ -511,8 +512,10 @@ class _BrowseView extends StatelessWidget {
     final ok = await context.read<FavoriteProvider>().toggle(familyUid);
 
     if (!ok && context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: AppText('Something went wrong. Try again.')),
+      AppToast.show(
+        context,
+        'Something went wrong. Try again.',
+        type: ToastType.error,
       );
     }
   }
@@ -554,8 +557,10 @@ class _BrowseView extends StatelessWidget {
   }
 
   void _showUidMissing(BuildContext context) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: AppText('Template UID not available')),
+    AppToast.show(
+      context,
+      'Template UID not available',
+      type: ToastType.error,
     );
   }
 

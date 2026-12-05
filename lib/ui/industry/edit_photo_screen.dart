@@ -2,6 +2,7 @@ import 'dart:io';
 import 'package:extended_image/extended_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
+import 'package:mmb_app/component/app_toast.dart';
 import 'package:mmb_app/ui/industry/widgets/rotation_slider.dart';
 import 'package:mmb_app/ui/industry/widgets/scale_slider.dart';
 import 'package:provider/provider.dart';
@@ -460,9 +461,8 @@ class _EditPhotoScreenState extends State<EditPhotoScreen> {
 
       if (!uploadSuccess) {
         if (context.mounted) {
-          ScaffoldMessenger.of(
-            context,
-          ).showSnackBar(const SnackBar(content: Text("Image upload failed")));
+          AppToast.show(context, "Image upload failed",type: ToastType.error);
+
         }
 
         return;
@@ -491,9 +491,8 @@ class _EditPhotoScreenState extends State<EditPhotoScreen> {
       debugPrintStack(stackTrace: stackTrace);
 
       if (context.mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text("Error: $e")));
+        AppToast.show(context,'"Error: $e"',type:ToastType.error);
+
       }
     } finally {
       if (mounted) {

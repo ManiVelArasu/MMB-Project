@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
+import 'package:mmb_app/component/app_toast.dart';
 import 'package:provider/provider.dart';
 
 import '../../../component/appbar_widget.dart';
@@ -79,11 +80,7 @@ class _CustomSizeScreenState extends State<CustomSizeScreen> {
         height <= 0 ||
         width > 4000 ||
         height > 4000) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text("Please enter valid width and height (Max 4000)."),
-        ),
-      );
+      AppToast.show(context, "Please enter valid width and height (Max 4000).");
       return;
     }
 

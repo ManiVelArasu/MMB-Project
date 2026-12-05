@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:mmb_app/component/app_toast.dart';
 import 'package:mmb_app/component/custom_widget.dart';
 import 'package:provider/provider.dart';
 
@@ -140,8 +141,10 @@ class _GenerateImagesView extends StatelessWidget {
                                     final ok = await provider.generateImage();
                                     if (!context.mounted) return;
                                     if (!ok && provider.errorMessage != null) {
-                                      ScaffoldMessenger.of(context).showSnackBar(
-                                        SnackBar(content: Text(provider.errorMessage!)),
+                                      AppToast.show(
+                                        context,
+                                        provider.errorMessage!,
+                                        type: ToastType.error,
                                       );
                                     }
                                   },
@@ -239,17 +242,14 @@ class _GenerateImagesView extends StatelessWidget {
                                       onPressed: provider.isDownloading || provider.isGeneratingImage
                                           ? null
                                           : () async {
-                                        final messenger = ScaffoldMessenger.of(context);
                                         final ok = await provider.downloadGeneratedImage();
                                         if (!context.mounted) return;
-                                        messenger.showSnackBar(
-                                          SnackBar(
-                                            content: Text(
-                                              ok
-                                                  ? 'Image saved to gallery.'
-                                                  : provider.errorMessage ?? 'Unable to save the image.',
-                                            ),
-                                          ),
+                                        AppToast.show(
+                                          context,
+                                          ok
+                                              ? 'Image saved to gallery.'
+                                              : provider.errorMessage ?? 'Unable to save the image.',
+                                          type: ok ? ToastType.success : ToastType.error,
                                         );
                                       },
                                       style: ElevatedButton.styleFrom(
