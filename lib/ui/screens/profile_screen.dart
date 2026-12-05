@@ -668,7 +668,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                     );
                                   },
                                 ),
-                                _buildSettingsTile(
+                              /*  _buildSettingsTile(
                                   title: "Add Watermark",
                                   iconAsset: "assets/images/pet.png",
                                   isDark: isDark,
@@ -680,7 +680,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                     },
                                   ),
                                   isLast: true,
-                                ),
+                                ),*/
                               ],
                             ),
 

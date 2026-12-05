@@ -82,7 +82,52 @@ class _EditProfileViewState extends State<_EditProfileView> {
       }
     }
   }
+  Future<void> _confirmRemoveBusinessLogo(
+      EditPhotoProvider provider,
+      ) async {
+    if (provider.logoS3Key.isEmpty) return;
 
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          title: const Text('Remove logo?'),
+          content: const Text(
+            'Are you sure you want to remove your logo?',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () =>
+                  Navigator.pop(dialogContext, false),
+              child: const Text('Cancel'),
+            ),
+            TextButton(
+              onPressed: () =>
+                  Navigator.pop(dialogContext, true),
+              child: const Text(
+                'Remove',
+                style: TextStyle(color: Colors.red),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (confirm != true || !mounted) return;
+
+    final success = await provider.removeBusinessLogo();
+
+    if (!mounted) return;
+
+    AppToast.show(
+      context,
+      success
+          ? 'Business logo removed successfully'
+          : provider.saveError ?? 'Failed to remove logo',
+      type: success ? ToastType.success : ToastType.error,
+    );
+  }
   Future<void> _saveProfile() async {
     final provider = context.read<EditPhotoProvider>();
 
@@ -344,14 +389,12 @@ class _EditProfileViewState extends State<_EditProfileView> {
           top: -6.h,
           right: -6.w,
           child: GestureDetector(
-            onTap: provider.isUploadingImage
-                ? null
-                : provider.removeSelectedImage,
+            onTap: null,
             child: Container(
               height: 22.h,
               width: 22.w,
               decoration: const BoxDecoration(
-                color: Colors.red,
+                color: Colors.grey,
                 shape: BoxShape.circle,
               ),
               child: Icon(
@@ -849,9 +892,9 @@ class _EditProfileViewState extends State<_EditProfileView> {
           top: -6.h,
           right: -6.w,
           child: GestureDetector(
-            onTap: provider.isUploadingImage
+            onTap: provider.isUploadingImage || provider.isSaving
                 ? null
-                : provider.removeSelectedImage,
+                : () => _confirmRemoveBusinessLogo(provider),
             child: Container(
               height: 22.h,
               width: 22.w,

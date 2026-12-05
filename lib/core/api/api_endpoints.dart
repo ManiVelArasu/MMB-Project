@@ -106,4 +106,5 @@ class ApiEndpoints {
 
   /// GET uploads?slot=media_library&limit=20
   static const String mediaLibrarySlot = 'media_library';
+  static const String faq = '/faq-categories';
 }

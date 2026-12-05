@@ -118,9 +118,7 @@ class EditPhotoProvider extends ChangeNotifier {
 
     businessNameController.text = me.data.name ?? '';
     emailController.text = me.data.email ?? '';
-    contactController.text = me.data.phone?? '';
-
-
+    contactController.text = me.data.phone ?? '';
 
     final accountType = me.data.accountType;
     final profileKey = me.data.profilePhotoS3Key;
@@ -202,12 +200,12 @@ class EditPhotoProvider extends ChangeNotifier {
 
       final uploadResult = await MediaUploadRepository.instance
           .uploadImageAndConfirm(
-        imageFile: imageFile,
-        filename: filename,
-        width: 1080,
-        height: 1080,
-        slot: uploadSlot,
-      );
+            imageFile: imageFile,
+            filename: filename,
+            width: 1080,
+            height: 1080,
+            slot: uploadSlot,
+          );
 
       bool success = false;
 
@@ -267,7 +265,7 @@ class EditPhotoProvider extends ChangeNotifier {
 
             debugPrint(
               '❌ Cannot assign S3 key. '
-                  'Account type: $accountType',
+              'Account type: $accountType',
             );
             return;
           }
@@ -572,7 +570,7 @@ class EditPhotoProvider extends ChangeNotifier {
 
           debugPrint(
             '❌ BUSINESS PATCH FAILED: '
-                '${error.message}',
+            '${error.message}',
           );
         },
       );
@@ -683,7 +681,7 @@ class EditPhotoProvider extends ChangeNotifier {
 
           debugPrint(
             '❌ PERSONAL PATCH FAILED: '
-                '${error.message}',
+            '${error.message}',
           );
         },
       );
@@ -738,6 +736,62 @@ class EditPhotoProvider extends ChangeNotifier {
     }
 
     notifyListeners();
+  }
+
+  Future<bool> removeBusinessLogo() async {
+    if (isSaving) return false;
+
+    isSaving = true;
+    saveError = null;
+    notifyListeners();
+
+    try {
+      final prefs = await SharedPreferences.getInstance();
+
+      final savedUid = prefs.getString('business_uid');
+      final businessUid = savedUid?.trim();
+
+      if (businessUid == null || businessUid.isEmpty) {
+        saveError = 'Business UID not found';
+        notifyListeners();
+        return false;
+      }
+      final result = await UpdateProfileRepository.instance.removeBusinessLogo(
+        businessUid: businessUid,
+      );
+
+      bool success = false;
+
+      await result.when(
+        success: (data) async {
+          success = true;
+
+          logoS3Key = '';
+          _selectedImage = null;
+          _uploadedImageKey = null;
+
+          final prefs = await SharedPreferences.getInstance();
+          await prefs.remove('logo_s3_key');
+
+          try {
+            await CommonProvider.instance.loadBusiness(forceRefresh: true);
+          } catch (e) {
+            debugPrint('Business refresh failed: $e');
+          }
+        },
+        failure: (error) {
+          saveError = error.message;
+        },
+      );
+
+      return success;
+    } catch (e) {
+      saveError = e.toString();
+      return false;
+    } finally {
+      isSaving = false;
+      notifyListeners();
+    }
   }
 
   void setBrandColors(List<Map<String, dynamic>> colors) {

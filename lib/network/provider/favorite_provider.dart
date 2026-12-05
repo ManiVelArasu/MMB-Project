@@ -1,6 +1,8 @@
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
+import 'package:mmb_app/component/app_toast.dart';
 
 import '../../Repository/home_repository.dart';
 
@@ -26,7 +28,7 @@ class FavoriteProvider extends ChangeNotifier {
   /// Sends: favorite   -> favourited: true,  likes_count: 1
   ///        unfavorite -> favourited: false, likes_count: 0
   /// Returns false only when the API call failed (UI is reverted).
-  Future<bool> toggle(String? id) async {
+  Future<bool> toggle(String? id,BuildContext context) async {
     if (id == null || id.isEmpty || _busy.contains(id)) {
       return false;
     }
@@ -71,10 +73,17 @@ class FavoriteProvider extends ChangeNotifier {
           }
 
           if (body['likes_count'] is num) {
-            _likes[id] =
-                (body['likes_count'] as num).toInt();
+            _likes[id] = (body['likes_count'] as num).toInt();
           }
         }
+
+        AppToast.show(
+          context,
+          newFav
+              ? 'Added to Favorites ❤️'
+              : 'Removed from Favorites',
+          type:newFav? ToastType.success:ToastType.error,
+        );
       }
     } catch (e) {
       debugPrint('Favorite error: $e');

@@ -733,7 +733,7 @@ class _TemplateCard extends StatelessWidget {
 Future<void> toggleFavorite(BuildContext context, String familyUid) async {
   if (familyUid.isEmpty) return;
 
-  final ok = await context.read<FavoriteProvider>().toggle(familyUid);
+  final ok = await context.read<FavoriteProvider>().toggle(familyUid,context);
 
   if (!ok && context.mounted) {
     AppToast.show(

@@ -107,7 +107,7 @@ class CommonEmptyState extends StatelessWidget {
                                   title: primaryButtonText,
                                   buttonColor: AppColors.appRed,
                                   textColor: Colors.white,
-                                  textStyle: TextStyle(fontSize: AppFontSize.fontSize13,fontWeight: FontWeight.w600,color: AppColors.appWhite),
+                                  textStyle: TextStyle(fontSize: AppFontSize.fontSize12,fontWeight: FontWeight.w600,color: AppColors.appWhite),
 
                                 ),
                               ),
@@ -117,7 +117,7 @@ class CommonEmptyState extends StatelessWidget {
                                   buttonPress: onSecondaryPressed,
                                   title: secondaryButtonText,
                                   buttonColor: AppColors.appRed,
-                                  textStyle: TextStyle(fontSize: AppFontSize.fontSize13,fontWeight: FontWeight.w600,color: AppColors.appWhite),
+                                  textStyle: TextStyle(fontSize: AppFontSize.fontSize12,fontWeight: FontWeight.w600,color: AppColors.appWhite),
 
 
                                 ),

@@ -217,7 +217,7 @@ class ProfileScreenProvider extends ChangeNotifier {
     ),
     QuickActionModel(
       title: "Festival\n Post",
-      iconPath: "assets/images/festival_calender.png",
+      iconPath: "assets/images/festival_post.png",
       gradientColors: [Color(0xFFFFFAF2), Color(0xFFFFE8C6)],
       onTap: (context) {
         Navigator.pushNamed(context, "/SmCalendarScreen");

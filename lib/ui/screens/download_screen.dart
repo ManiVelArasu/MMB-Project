@@ -12,7 +12,6 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:mmb_app/ui/screens/template_edit.dart';
 import 'package:mmb_app/ui/screens/widget/template_popup.dart';
 import 'package:mmb_app/utils/theme/app.colors.dart';
-import 'package:mmb_app/widgets/button_widget.dart';
 import 'package:provider/provider.dart';
 import '../../Api Model/project_list.dart';
 import '../../component/appbar_widget.dart';
@@ -55,56 +54,81 @@ class _MyUploadsView extends StatelessWidget {
 
       appBar: CustomAppBar(title: 'My Download', showRightIcon: false),
 
-      body: Consumer<UploadProvider>(
-        builder: (context, provider, child) {
-          return Column(
-            children: [
-              // Images / Videos tabs
-              Container(
-                width: double.infinity,
-                color: p.background,
-                padding: const EdgeInsets.only(left: 10, top: 14, bottom: 10),
-                child: Row(
-                  children: [
-                    _tab("Images", provider, p),
-                    const SizedBox(width: 24),
-                    _tab("Videos", provider, p),
-                  ],
+      body: SafeArea(
+        child: Consumer<UploadProvider>(
+          builder: (context, provider, child) {
+            return Column(
+              children: [
+                // Images / Videos tabs
+                Container(
+                  margin: EdgeInsets.fromLTRB(16.w, 10.h, 16.w, 4.h),
+                  padding: EdgeInsets.all(4.r),
+                  decoration: BoxDecoration(
+                    color: p.surface,
+                    borderRadius: BorderRadius.circular(14.r),
+                    border: Border.all(color: p.border),
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(child: _tab("Images", provider, p)),
+                      Expanded(child: _tab("Videos", provider, p)),
+                    ],
+                  ),
                 ),
-              ),
 
-              Expanded(
-                child: Consumer<ProjectProvider>(
-                  builder: (context, projectProvider, child) {
-                    // First open (no data yet): shimmer. Refresh / upload:
-                    // the screen stays and a normal loader shows on top.
-                    return AppLoadingView(
-                      isInitialLoading:
-                      projectProvider.isLoadingPlans &&
-                          projectProvider.plansData == null,
-                      isRefreshing: provider.isUploading,
-                      isDark: isDark,
-                      skeleton: AppShimmerGrid(isDark: isDark),
-                      child: Builder(
-                        builder: (context) {
-                          final downloadedProjects =
-                              projectProvider.plansData?.data ?? [];
-                          final uploadedImages = provider.uploads
-                              .where((item) => !item.isVideo)
-                              .toList();
+                Expanded(
+                  child: Consumer<ProjectProvider>(
+                    builder: (context, projectProvider, child) {
+                      // First open (no data yet): shimmer. Refresh / upload:
+                      // the screen stays and a normal loader shows on top.
+                      return AppLoadingView(
+                        isInitialLoading:
+                            projectProvider.isLoadingPlans &&
+                            projectProvider.plansData == null,
+                        isRefreshing: provider.isUploading,
+                        isDark: isDark,
+                        skeleton: AppShimmerGrid(isDark: isDark),
+                        child: Builder(
+                          builder: (context) {
+                            final downloadedProjects =
+                                projectProvider.plansData?.data ?? [];
+                            final uploadedImages = provider.uploads
+                                .where((item) => !item.isVideo)
+                                .toList();
+                            final uploadedVideos = provider.uploads
+                                .where((item) => item.isVideo)
+                                .toList();
 
-                          final uploadedVideos = provider.uploads
-                              .where((item) => item.isVideo)
-                              .toList();
+                            // VIDEOS TAB
+                            if (provider.selectedTab == "Videos") {
+                              if (uploadedVideos.isEmpty) {
+                                return _buildEmptyState(
+                                  p,
+                                  context,
+                                  isVideo: true,
+                                );
+                              }
 
-                          // IMAGES TAB
-                          if (provider.selectedTab == "Images") {
+                              return SingleChildScrollView(
+                                physics: const BouncingScrollPhysics(),
+                                padding: EdgeInsets.all(16.r),
+                                child: _buildMasonryGrid(
+                                  context,
+                                  uploadedVideos,
+                                  provider,
+                                  p,
+                                ),
+                              );
+                            }
+
+                            // IMAGES TAB
                             if (uploadedImages.isEmpty &&
                                 downloadedProjects.isEmpty) {
-                              return _buildEmptyState(p, context);
+                              return _buildEmptyState(p, context, isVideo: false);
                             }
 
                             return RefreshIndicator(
+                              color: AppColors.appRed,
                               onRefresh: () async {
                                 await projectProvider.fetchProject();
                               },
@@ -112,153 +136,197 @@ class _MyUploadsView extends StatelessWidget {
                                 physics: const AlwaysScrollableScrollPhysics(
                                   parent: BouncingScrollPhysics(),
                                 ),
-                                padding: const EdgeInsets.all(12),
+                                padding: EdgeInsets.all(16.r),
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     // Uploaded images
                                     if (uploadedImages.isNotEmpty) ...[
-                                      Text(
-                                        "My Uploads",
-                                        style: TextStyle(
-                                          fontSize: 16,
-                                          fontWeight: FontWeight.w700,
-                                          color: p.heading,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 10),
+                                      _sectionTitle('My Uploads', p),
                                       _buildMasonryGrid(
                                         context,
                                         uploadedImages,
                                         provider,
                                         p,
                                       ),
+                                      SizedBox(height: 12.h),
                                     ],
 
                                     // Downloaded projects
                                     if (downloadedProjects.isNotEmpty) ...[
+                                      _sectionTitle('My Designs', p),
                                       GridView.builder(
                                         shrinkWrap: true,
+                                        padding: EdgeInsets.zero,
                                         physics:
-                                        const NeverScrollableScrollPhysics(),
+                                            const NeverScrollableScrollPhysics(),
                                         itemCount: downloadedProjects.length,
                                         gridDelegate:
-                                        const SliverGridDelegateWithFixedCrossAxisCount(
-                                          crossAxisCount: 2,
-                                          crossAxisSpacing: 12,
-                                          mainAxisSpacing: 14,
-                                          childAspectRatio: 0.78,
-                                        ),
-                                        itemBuilder: (context, index) {
-                                          final project =
-                                          downloadedProjects[index];
-
-                                          return _buildDownloadedProjectCard(
-                                            context,
-                                            project,
-                                            p,
-                                            provider,
-                                          );
-                                        },
+                                            SliverGridDelegateWithFixedCrossAxisCount(
+                                              crossAxisCount: 2,
+                                              crossAxisSpacing: 12.w,
+                                              mainAxisSpacing: 14.h,
+                                              childAspectRatio: 0.78,
+                                            ),
+                                        itemBuilder: (context, index) =>
+                                            _buildDownloadedProjectCard(
+                                              context,
+                                              downloadedProjects[index],
+                                              p,
+                                              provider,
+                                            ),
                                       ),
                                     ],
                                   ],
                                 ),
                               ),
                             );
-                          }
-
-                          // VIDEOS TAB
-                          if (uploadedVideos.isEmpty) {
-                            return _buildEmptyState(p, context);
-                          }
-
-                          return _buildMasonryGrid(
-                            context,
-                            uploadedVideos,
-                            provider,
-                            p,
-                          );
-                        },
-                      ),
-                    );
-                  },
+                          },
+                        ),
+                      );
+                    },
+                  ),
                 ),
-              ),
-            ],
-          );
-        },
+              ],
+            );
+          },
+        ),
       ),
     );
   }
 
-  /// Shared "No Downloads Yet" state for the Images and Videos tabs.
-  Widget _buildEmptyState(AppPalette p, BuildContext context) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 15),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Image.asset(
-              "assets/images/no_downloads.png",
-              width: 140,
-              height: 140,
-            ),
-            AppText(
-              'No Downloads Yet',
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.w700,
-                color: p.heading,
-              ),
-            ),
+  Widget _sectionTitle(String title, AppPalette p) {
+    return Padding(
+      padding: EdgeInsets.only(bottom: 10.h),
+      child: AppText(
+        title,
+        style: TextStyle(
+          fontSize: 16.sp,
+          fontWeight: FontWeight.w700,
+          color: p.heading,
+        ),
+      ),
+    );
+  }
 
-            const SizedBox(height: 8),
-
-            AppText(
-              'Your downloaded designs will appear here. '
-                  'Create your first design and download it when it’s ready.',
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 13, color: p.subText),
-            ),
-
-            const SizedBox(height: 20),
-
-            Row(
+  Widget _buildEmptyState(
+    AppPalette p,
+    BuildContext context, {
+    required bool isVideo,
+  }) {
+    return LayoutBuilder(
+      builder: (context, constraints) => SingleChildScrollView(
+        physics: const BouncingScrollPhysics(),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: constraints.maxHeight),
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(28.w, 24.h, 28.w, 56.h),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Flexible(
-                  child: ButtonWidget(
-                    buttonPress: () {
-                      Navigator.pushNamed(context, "/BrowseTemplatesScreen");
-                    },
-                    title: "Explore Templates",
-                    textColor: AppColors.appRed,
-                    buttonColor: p.isDark
-                        ? Colors.transparent
-                        : AppColors.appWhite,
-                    decoration: BoxDecoration(
-                      border: Border.all(color: AppColors.appRed),
-                      borderRadius: const BorderRadius.all(Radius.circular(15)),
+                // Illustration on a soft circle
+                Container(
+                  width: 180.r,
+                  height: 180.r,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: AppColors.appRed.withValues(
+                      alpha: p.isDark ? 0.12 : 0.06,
+                    ),
+                  ),
+                  child: Image.asset(
+                    "assets/images/no_downloads.png",
+                    width: 128.r,
+                    height: 128.r,
+                    fit: BoxFit.contain,
+                  ),
+                ),
+
+                SizedBox(height: 24.h),
+
+                AppText(
+                  isVideo ? 'No Videos Yet' : 'No Downloads Yet',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 20.sp,
+                    fontWeight: FontWeight.w700,
+                    color: p.heading,
+                  ),
+                ),
+
+                SizedBox(height: 8.h),
+
+                AppText(
+                  isVideo
+                      ? 'Videos you download will appear here.'
+                      : 'Create a design and download it. '
+                            'You will find it here.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 14.sp,
+                    height: 1.5,
+                    color: p.subText,
+                  ),
+                ),
+
+                SizedBox(height: 28.h),
+
+                // Main action
+                SizedBox(
+                  width: double.infinity,
+                  height: 48.h,
+                  child: FilledButton.icon(
+                    onPressed: () =>
+                        context.read<BottomNavProvider>().updateIndex(0),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: AppColors.appRed,
+                      foregroundColor: AppColors.appWhite,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14.r),
+                      ),
+                    ),
+                    icon: Icon(Icons.add_rounded, size: 20.sp),
+                    label: AppText(
+                      'Create a Design',
+                      style: TextStyle(
+                        fontSize: AppFontSize.fontSize14,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.appWhite,
+                      ),
                     ),
                   ),
                 ),
 
-                const SizedBox(width: 8),
+                SizedBox(height: 12.h),
 
-                Flexible(
-                  child: ButtonWidget(
-                    buttonPress: () {
-                      context.read<BottomNavProvider>().updateIndex(0);
-                    },
-                    title: "Create a Design",
-                    textColor: AppColors.appWhite,
-                    buttonColor: AppColors.appRed,
+                // Second action
+                SizedBox(
+                  width: double.infinity,
+                  height: 48.h,
+                  child: OutlinedButton(
+                    onPressed: () =>
+                        Navigator.pushNamed(context, "/BrowseTemplatesScreen"),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: AppColors.appRed,
+                      side: BorderSide(color: AppColors.appRed),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14.r),
+                      ),
+                    ),
+                    child: AppText(
+                      'Explore Templates',
+                      style: TextStyle(
+                        fontSize: AppFontSize.fontSize14,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.appRed,
+                      ),
+                    ),
                   ),
                 ),
               ],
             ),
-          ],
+          ),
         ),
       ),
     );
@@ -298,10 +366,10 @@ class _MyUploadsView extends StatelessWidget {
   /// gallery-la save pannum.
   /// [imageUrl] = thumbnail_s3_key-oda full URL (video-na .mp4).
   Future<void> _downloadProject(
-      BuildContext context,
-      ProjectListModel project,
-      String imageUrl,
-      ) async {
+    BuildContext context,
+    ProjectListModel project,
+    String imageUrl,
+  ) async {
     final overlay = Overlay.of(context, rootOverlay: true);
     final isVideo = _isVideoUrl(imageUrl);
 
@@ -391,9 +459,9 @@ class _MyUploadsView extends StatelessWidget {
   }
 
   Future<void> _confirmDeleteProject(
-      BuildContext context,
-      ProjectListModel project,
-      ) async {
+    BuildContext context,
+    ProjectListModel project,
+  ) async {
     final projectProvider = context.read<ProjectProvider>();
     final overlay = Overlay.of(context, rootOverlay: true);
 
@@ -426,7 +494,7 @@ class _MyUploadsView extends StatelessWidget {
               const SizedBox(height: 12),
               AppText(
                 '\u201C$projectName\u201D will be removed from your downloads. '
-                    'Files you already downloaded stay on your device.',
+                'Files you already downloaded stay on your device.',
                 style: TextStyle(
                   fontSize: 15,
                   height: 1.45,
@@ -516,9 +584,9 @@ class _MyUploadsView extends StatelessWidget {
   /// Edit -> opens the saved project in the editor. The editor loads the
   /// project and calls the UPDATE project API as soon as it opens.
   Future<void> _openProjectInEditor(
-      BuildContext context,
-      ProjectListModel project,
-      ) async {
+    BuildContext context,
+    ProjectListModel project,
+  ) async {
     final projectProvider = context
         .read<ProjectProvider>(); // await-ku munnadi eduthukonga
     final uid = project.uid?.trim() ?? '';
@@ -568,11 +636,11 @@ class _MyUploadsView extends StatelessWidget {
   }
 
   Widget _buildDownloadedProjectCard(
-      BuildContext context,
-      ProjectListModel project,
-      AppPalette p,
-      UploadProvider provider,
-      ) {
+    BuildContext context,
+    ProjectListModel project,
+    AppPalette p,
+    UploadProvider provider,
+  ) {
     final key = project.thumbnailS3Key?.trim() ?? '';
 
     final imageUrl = key.isEmpty
@@ -603,51 +671,51 @@ class _MyUploadsView extends StatelessWidget {
                 Positioned.fill(
                   child: imageUrl.isEmpty
                       ? Container(
-                    color: p.placeholder,
-                    child: Icon(
-                      Icons.image_outlined,
-                      size: 40,
-                      color: p.mutedIcon,
-                    ),
-                  )
+                          color: p.placeholder,
+                          child: Icon(
+                            Icons.image_outlined,
+                            size: 40,
+                            color: p.mutedIcon,
+                          ),
+                        )
                       : isVideo
-                  // Video file-ah CachedNetworkImage-la kaattina broken
-                  // icon varum, so play icon kaattrom
+                      // Video file-ah CachedNetworkImage-la kaattina broken
+                      // icon varum, so play icon kaattrom
                       ? Container(
-                    color: p.isDark
-                        ? const Color(0xFF1E1E1E)
-                        : Colors.black,
-                    alignment: Alignment.center,
-                    child: const Icon(
-                      Icons.play_circle_outline,
-                      color: Colors.white,
-                      size: 42,
-                    ),
-                  )
+                          color: p.isDark
+                              ? const Color(0xFF1E1E1E)
+                              : Colors.black,
+                          alignment: Alignment.center,
+                          child: const Icon(
+                            Icons.play_circle_outline,
+                            color: Colors.white,
+                            size: 42,
+                          ),
+                        )
                       : CachedNetworkImage(
-                    imageUrl: imageUrl,
-                    cacheKey:
-                    '$imageUrl?v=${project.updatedAt?.millisecondsSinceEpoch ?? 0}',
-                    width: double.infinity,
-                    height: double.infinity,
-                    fit: BoxFit.cover,
-                    placeholder: (context, url) => Container(
-                      color: p.placeholder,
-                      child: const Center(
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      ),
-                    ),
-                    errorWidget: (context, url, error) => Container(
-                      color: p.placeholder,
-                      child: Center(
-                        child: Icon(
-                          Icons.broken_image_outlined,
-                          size: 35,
-                          color: p.mutedIcon,
+                          imageUrl: imageUrl,
+                          cacheKey:
+                              '$imageUrl?v=${project.updatedAt?.millisecondsSinceEpoch ?? 0}',
+                          width: double.infinity,
+                          height: double.infinity,
+                          fit: BoxFit.cover,
+                          placeholder: (context, url) => Container(
+                            color: p.placeholder,
+                            child: const Center(
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            ),
+                          ),
+                          errorWidget: (context, url, error) => Container(
+                            color: p.placeholder,
+                            child: Center(
+                              child: Icon(
+                                Icons.broken_image_outlined,
+                                size: 35,
+                                color: p.mutedIcon,
+                              ),
+                            ),
+                          ),
                         ),
-                      ),
-                    ),
-                  ),
                 ),
 
                 // Three Dot Menu - Top Right
@@ -725,11 +793,11 @@ class _MyUploadsView extends StatelessWidget {
   }
 
   Widget _buildMasonryGrid(
-      BuildContext context,
-      List<UploadItem> items,
-      UploadProvider provider,
-      AppPalette p,
-      ) {
+    BuildContext context,
+    List<UploadItem> items,
+    UploadProvider provider,
+    AppPalette p,
+  ) {
     final leftItems = <UploadItem>[];
     final rightItems = <UploadItem>[];
 
@@ -741,31 +809,27 @@ class _MyUploadsView extends StatelessWidget {
       }
     }
 
-    return SingleChildScrollView(
-      physics: const BouncingScrollPhysics(),
-
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(
-            child: Column(
-              children: leftItems.map((item) {
-                return _buildUploadItem(context, item, provider, p);
-              }).toList(),
-            ),
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          child: Column(
+            children: leftItems.map((item) {
+              return _buildUploadItem(context, item, provider, p);
+            }).toList(),
           ),
+        ),
 
-          const SizedBox(width: 14),
+        SizedBox(width: 12.w),
 
-          Expanded(
-            child: Column(
-              children: rightItems.map((item) {
-                return _buildUploadItem(context, item, provider, p);
-              }).toList(),
-            ),
+        Expanded(
+          child: Column(
+            children: rightItems.map((item) {
+              return _buildUploadItem(context, item, provider, p);
+            }).toList(),
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 
@@ -790,11 +854,11 @@ class _MyUploadsView extends StatelessWidget {
   }
 
   Widget _buildUploadItem(
-      BuildContext context,
-      UploadItem item,
-      UploadProvider provider,
-      AppPalette p,
-      ) {
+    BuildContext context,
+    UploadItem item,
+    UploadProvider provider,
+    AppPalette p,
+  ) {
     return Container(
       width: double.infinity,
       margin: const EdgeInsets.only(bottom: 8),
@@ -910,25 +974,23 @@ class _MyUploadsView extends StatelessWidget {
     final selected = provider.selectedTab == title;
 
     return GestureDetector(
-      onTap: () {
-        provider.selectTab(title);
-      },
-      child: Container(
-        padding: const EdgeInsets.only(bottom: 5),
+      behavior: HitTestBehavior.opaque,
+      onTap: () => provider.selectTab(title),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 200),
+        curve: Curves.easeOut,
+        height: 38.h,
+        alignment: Alignment.center,
         decoration: BoxDecoration(
-          border: Border(
-            bottom: BorderSide(
-              color: selected ? const Color(0xFFED1C24) : Colors.transparent,
-              width: 2,
-            ),
-          ),
+          color: selected ? AppColors.appRed : Colors.transparent,
+          borderRadius: BorderRadius.circular(10.r),
         ),
         child: AppText(
           title,
           style: TextStyle(
             fontSize: AppFontSize.fontSize14,
-            fontWeight: FontWeight.w500,
-            color: selected ? p.tabActive : p.tabInactive,
+            fontWeight: FontWeight.w600,
+            color: selected ? AppColors.appWhite : p.subText,
           ),
         ),
       ),

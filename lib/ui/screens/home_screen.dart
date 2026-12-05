@@ -490,34 +490,15 @@ class _HomeScreenView extends StatelessWidget {
     BuildContext context,
     HomeScreenProvider provider,
   ) {
-    final range = provider.specialDaysRange;
-
-    final List<DateTime> dates = [];
-    int month;
-
-    if (range == null) {
-      dates.add(DateTime.now());
-      month = DateTime.now().month;
-    } else {
-      final fromDate = range.from;
-      final toDate = range.to;
-      if (fromDate == null || toDate == null) return const SizedBox.shrink();
-
-      final from = DateTime(fromDate.year, fromDate.month, fromDate.day);
-      final to = DateTime(toDate.year, toDate.month, toDate.day);
-
-      var current = from;
-      while (!current.isAfter(to)) {
-        dates.add(current);
-        current = current.add(const Duration(days: 1));
-      }
-      month = from.month;
-    }
+    final dates = provider.availableDates;
+    final selected = provider.selectedSpecialDate;
+    final month =
+        (selected ?? provider.specialDaysRange?.from ?? DateTime.now()).month;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _buildDateContainer(provider, dates, month),
+        _buildDateContainer(provider, dates, selected, month),
         SizedBox(height: 12.h),
         if (provider.isLoadingSpecialDays)
           _buildRowShimmer(
@@ -565,29 +546,12 @@ class _HomeScreenView extends StatelessWidget {
   Widget _buildDateContainer(
     HomeScreenProvider provider,
     List<DateTime> dates,
+    DateTime? selected,
     int month,
   ) {
-    final now = DateTime.now();
-    final selected = provider.selectedDates;
-
-    int selectedIndex = dates.indexWhere((date) {
-      if (selected == null || selected.isEmpty) return false;
-      final parsed = DateTime.tryParse(selected);
-      return parsed != null &&
-          parsed.year == date.year &&
-          parsed.month == date.month &&
-          parsed.day == date.day;
-    });
-
-    if (selectedIndex < 0) {
-      selectedIndex = dates.indexWhere(
-        (date) =>
-            date.year == now.year &&
-            date.month == now.month &&
-            date.day == now.day,
-      );
-    }
-    if (selectedIndex < 0 && dates.isNotEmpty) selectedIndex = 0;
+    final index = selected == null ? -1 : dates.indexOf(selected);
+    final hasPrevious = index > 0;
+    final hasNext = index >= 0 && index < dates.length - 1;
 
     return Container(
       height: 40.h,
@@ -612,66 +576,32 @@ class _HomeScreenView extends StatelessWidget {
               ),
             ),
           ),
-          Expanded(
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              padding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 8.h),
-              physics: const BouncingScrollPhysics(),
-              itemCount: dates.length,
-              separatorBuilder: (_, __) => SizedBox(width: 8.w),
-              itemBuilder: (context, index) {
-                final date = dates[index];
-                final isSelected = index == selectedIndex;
 
-                return GestureDetector(
-                  onTap: () => provider.setSelectedDate(date),
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 180),
-                    width: 24,
-                    height: 24,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: isSelected
-                          ? Colors.white
-                          : const Color(0xFFFFF7F7),
-                      borderRadius: BorderRadius.circular(8.r),
-                      border: Border.all(
-                        color: isSelected
-                            ? const Color(0xFFF51B23)
-                            : Colors.transparent,
-                        width: 1.5,
-                      ),
-                    ),
+          Expanded(
+            child: dates.isEmpty
+                ? Center(
                     child: AppText(
-                      '${date.day}',
+                      'No special days this month',
                       style: TextStyle(
                         fontSize: AppFontSize.fontSize12,
                         fontWeight: FontWeight.w600,
-                        color: Colors.black,
+                        color: Colors.black54,
                       ),
                     ),
+                  )
+                : _SpecialDateStrip(
+                    dates: dates,
+                    selected: selected,
+                    onSelected: provider.setSelectedDate,
                   ),
-                );
-              },
-            ),
           ),
-          Padding(
-            padding: EdgeInsets.only(right: 12.w, left: 2.w),
-            child: GestureDetector(
-              onTap: provider.specialDaysRange == null
-                  ? null
-                  : provider.loadNextSpecialDaysRange,
-              child: Icon(
-                Icons.arrow_forward_ios_rounded,
-                size: 19.sp,
-                color: Colors.black,
-              ),
-            ),
-          ),
+
         ],
       ),
     );
   }
+
+
 
   String _monthName(int month) {
     const months = [
@@ -696,21 +626,31 @@ class _HomeScreenView extends StatelessWidget {
     BuildContext context,
     HomeScreenProvider provider,
   ) {
-    final List<Template> allTemplates = [];
+    final List<Widget> cards = [];
     final Set<String> addedKeys = {};
 
     for (final event in provider.specialDays) {
+      // No templates yet: show the event's own image (same as web).
+      if (event.templates.isEmpty) {
+        if (event.thumbnailS3Key?.trim().isNotEmpty ?? false) {
+          cards.add(_buildSpecialDayEventCard(context, event));
+        }
+        continue;
+      }
+
       for (final template in event.templates) {
         final uid = template.uid?.trim() ?? '';
         final uniqueKey = uid.isNotEmpty
             ? uid
             : '${template.id ?? ''}_${template.name ?? ''}';
 
-        if (addedKeys.add(uniqueKey)) allTemplates.add(template);
+        if (addedKeys.add(uniqueKey)) {
+          cards.add(_buildSpecialDayTemplateCard(context, template));
+        }
       }
     }
 
-    if (allTemplates.isEmpty) {
+    if (cards.isEmpty) {
       return Padding(
         padding: EdgeInsets.only(left: 4.w, top: 2.h),
         child: Center(
@@ -732,10 +672,37 @@ class _HomeScreenView extends StatelessWidget {
         scrollDirection: Axis.horizontal,
         physics: const BouncingScrollPhysics(),
         padding: EdgeInsets.only(left: 2.w, right: 12.w),
-        itemCount: allTemplates.length,
+        itemCount: cards.length,
         separatorBuilder: (_, __) => SizedBox(width: 12.w),
-        itemBuilder: (context, index) =>
-            _buildSpecialDayTemplateCard(context, allTemplates[index]),
+        itemBuilder: (context, index) => cards[index],
+      ),
+    );
+  }
+
+  /// Event without templates: thumbnail only.
+  Widget _buildSpecialDayEventCard(
+    BuildContext context,
+    SpecialDaysList event,
+  ) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => AppToast.show(context, 'Templates coming soon'),
+      child: Container(
+        width: 145.w,
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(16.r),
+          border: Border.all(color: Colors.grey.shade200, width: 1),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: CachedNetworkImage(
+          imageUrl: _cdnUrl(event.thumbnailS3Key),
+          width: double.infinity,
+          height: double.infinity,
+          fit: BoxFit.cover,
+          placeholder: (_, __) => _imageShimmer(),
+          errorWidget: (_, __, ___) => _specialDayPlaceholder(),
+        ),
       ),
     );
   }
@@ -853,13 +820,16 @@ class _HomeScreenView extends StatelessWidget {
   Future<void> _toggleFavorite(BuildContext context, String familyUid) async {
     if (familyUid.isEmpty) return;
 
-    final ok = await context.read<FavoriteProvider>().toggle(familyUid);
+    final ok = await context.read<FavoriteProvider>().toggle(
+      familyUid,
+      context,
+    );
 
     if (!ok && context.mounted) {
       AppToast.show(
         context,
         'Something went wrong. Try again.',
-        type: ToastType.success,
+        type: ToastType.error,
       );
     }
   }
@@ -894,11 +864,7 @@ class _HomeScreenView extends StatelessWidget {
   }
 
   void _showUidMissing(BuildContext context) {
-    AppToast.show(
-      context,
-      'Template UID not available',
-      type: ToastType.success,
-    );
+    AppToast.show(context, 'Template UID not available', type: ToastType.error);
   }
 
   /// Template tap -> Template Detail screen
@@ -1453,9 +1419,9 @@ class _HomeScreenView extends StatelessWidget {
   // =====================================================================
 
   Future<void> _onDownloadMyZone(BuildContext context) async {
-    final messenger = ScaffoldMessenger.of(context);
+    final overlay = Overlay.of(context, rootOverlay: true);
     final message = await context.read<HomeScreenProvider>().downloadMyZone();
-    AppToast.show(context, message, type: ToastType.success);
+    AppToast.showOn(overlay, message);
   }
 
   Widget _buildMyZoneSlider(HomeScreenProvider provider, bool isDark) {
@@ -1477,10 +1443,7 @@ class _HomeScreenView extends StatelessWidget {
               ),
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(16.r),
-                child: Image.asset(
-                  'assets/images/BName.png',
-                  fit: BoxFit.cover,
-                ),
+                child: _noImage(),
               ),
             )
           : PageView.builder(
@@ -1888,7 +1851,7 @@ class _HomeScreenView extends StatelessWidget {
   }
 
   Widget buildProfileImage(String imageUrl) {
-    if (imageUrl.isEmpty) return _defaultLogo();
+    if (imageUrl.isEmpty) return _noImage();
 
     final path = Uri.tryParse(imageUrl)?.path.toLowerCase() ?? '';
 
@@ -1898,7 +1861,7 @@ class _HomeScreenView extends StatelessWidget {
         width: 50.w,
         height: 50.w,
         fit: BoxFit.cover,
-        placeholderBuilder: (_) => _defaultLogo(),
+        placeholderBuilder: (_) => _imageShimmer(),
       );
     }
 
@@ -1908,10 +1871,41 @@ class _HomeScreenView extends StatelessWidget {
       width: 50.w,
       height: 50.w,
       fit: BoxFit.cover,
-      placeholder: (_, __) => _defaultLogo(),
+      placeholder: (_, __) => _imageShimmer(),
       errorWidget: (_, url, error) {
         debugPrint('Image load failed: $url | $error');
-        return _defaultLogo();
+        return _noImage();
+      },
+    );
+  }
+
+  /// Shown while a template image is loading.
+  Widget _imageShimmer() {
+    return Builder(
+      builder: (context) => AppShimmer(
+        isDark: context.watch<CustomThemeProvider>().isDarkMode,
+        child: SizedBox.expand(
+          child: ShimmerBox(width: double.infinity, radius: 16.r),
+        ),
+      ),
+    );
+  }
+
+  /// No image / load failed.
+  Widget _noImage() {
+    return Builder(
+      builder: (context) {
+        final isDark = context.watch<CustomThemeProvider>().isDarkMode;
+        return ColoredBox(
+          color: isDark ? const Color(0xFF2C2C2C) : Colors.grey.shade200,
+          child: Center(
+            child: Icon(
+              Icons.image_outlined,
+              size: 36.sp,
+              color: Colors.grey.shade400,
+            ),
+          ),
+        );
       },
     );
   }
@@ -1927,6 +1921,108 @@ class _HomeScreenView extends StatelessWidget {
         height: 50.w,
         color: const Color(0xFFE91E63),
         child: const Icon(Icons.business, color: Colors.white),
+      ),
+    );
+  }
+}
+
+/// Horizontal date chips. Keeps the selected date in view.
+class _SpecialDateStrip extends StatefulWidget {
+  final List<DateTime> dates;
+  final DateTime? selected;
+  final ValueChanged<DateTime> onSelected;
+
+  const _SpecialDateStrip({
+    required this.dates,
+    required this.selected,
+    required this.onSelected,
+  });
+
+  @override
+  State<_SpecialDateStrip> createState() => _SpecialDateStripState();
+}
+
+class _SpecialDateStripState extends State<_SpecialDateStrip> {
+  final ScrollController _controller = ScrollController();
+  final GlobalKey _selectedKey = GlobalKey();
+
+  @override
+  void initState() {
+    super.initState();
+    _showSelected(animate: false);
+  }
+
+  @override
+  void didUpdateWidget(covariant _SpecialDateStrip oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.selected != widget.selected) _showSelected();
+  }
+
+  void _showSelected({bool animate = true}) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final chip = _selectedKey.currentContext?.findRenderObject();
+      if (!mounted || chip == null || !_controller.hasClients) return;
+
+      // Scrolls only this strip, not the whole home page.
+      _controller.position.ensureVisible(
+        chip,
+        alignment: 0.5,
+        duration: animate ? const Duration(milliseconds: 250) : Duration.zero,
+        curve: Curves.easeOut,
+      );
+    });
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SingleChildScrollView(
+      controller: _controller,
+      scrollDirection: Axis.horizontal,
+      physics: const BouncingScrollPhysics(),
+      padding: EdgeInsets.symmetric(horizontal: 4.w, vertical: 8.h),
+      child: Row(
+        children: [
+          for (final date in widget.dates)
+            Padding(
+              key: date == widget.selected ? _selectedKey : null,
+              padding: EdgeInsets.symmetric(horizontal: 4.w),
+              child: _buildChip(date, date == widget.selected),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildChip(DateTime date, bool isSelected) {
+    return GestureDetector(
+      onTap: () => widget.onSelected(date),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        width: 24,
+        height: 24,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: isSelected ? Colors.white : const Color(0xFFFFF7F7),
+          borderRadius: BorderRadius.circular(8.r),
+          border: Border.all(
+            color: isSelected ? const Color(0xFFF51B23) : Colors.transparent,
+            width: 1.5,
+          ),
+        ),
+        child: AppText(
+          '${date.day}',
+          style: TextStyle(
+            fontSize: AppFontSize.fontSize12,
+            fontWeight: FontWeight.w600,
+            color: Colors.black,
+          ),
+        ),
       ),
     );
   }

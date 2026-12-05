@@ -12,6 +12,8 @@ import '../industry/widgets/scaffold_widget.dart';
 class FaqScreen extends StatelessWidget {
   const FaqScreen({super.key});
 
+  static const String _supportEmail = 'support@makemybrand.com';
+
   @override
   Widget build(BuildContext context) {
     return ChangeNotifierProvider(
@@ -20,106 +22,148 @@ class FaqScreen extends StatelessWidget {
         builder: (context, provider, themeProvider, child) {
           final isDark = themeProvider.isDarkMode;
 
+          final cardBg = isDark ? const Color(0xFF1E1E1E) : Colors.white;
+          final cardBorder = isDark
+              ? Colors.white12
+              : const Color(0xFFE6E6E6);
+          final tileBg = isDark
+              ? const Color(0xFF2A2A2A)
+              : const Color(0xFFF7F7F7);
+          final titleColor = isDark ? Colors.white : const Color(0xFF1B1B1B);
+          final mutedColor = isDark ? Colors.white54 : const Color(0xFF6B6B6B);
+
+          Widget faqTile(int index) {
+            final faq = provider.faqList[index];
+
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Material(
+                color: tileBg,
+                borderRadius: BorderRadius.circular(12),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(12),
+                  onTap: () => provider.toggleExpansion(index),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 16,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: AppText(
+                                faq.question,
+                                style: TextStyle(
+                                  fontSize: AppFontSize.fontSize14,
+                                  fontWeight: FontWeight.w600,
+                                  color: titleColor,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            AnimatedRotation(
+                              turns: faq.isExpanded ? 0.5 : 0,
+                              duration: const Duration(milliseconds: 180),
+                              child: Icon(
+                                Icons.keyboard_arrow_down_rounded,
+                                size: 22,
+                                color: titleColor,
+                              ),
+                            ),
+                          ],
+                        ),
+                        AnimatedSize(
+                          duration: const Duration(milliseconds: 180),
+                          curve: Curves.easeOut,
+                          alignment: Alignment.topCenter,
+                          child: faq.isExpanded
+                              ? Padding(
+                            padding: const EdgeInsets.only(top: 12),
+                            child: AppText(
+                              faq.answer,
+                              style: TextStyle(
+                                fontSize: AppFontSize.fontSize13,
+                                height: 1.6,
+                                color: mutedColor,
+                              ),
+                            ),
+                          )
+                              : const SizedBox(width: double.infinity),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            );
+          }
+
           return CommonScaffold(
             extendBodyBehindAppBar: false,
             isDarkMode: isDark,
             appBar: const CustomAppBar(title: "FAQs", showRightIcon: false),
             body: SingleChildScrollView(
               padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const SizedBox(height: 10),
-
-                  Center(
-                    child: AppText(
-                      "Got questions? We've got answers!",
-                      textAlign: TextAlign.center,
+              child: Container(
+                width: double.infinity,
+                padding: const EdgeInsets.fromLTRB(16, 20, 16, 16),
+                decoration: BoxDecoration(
+                  color: cardBg,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: cardBorder),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    AppText(
+                      'FAQs',
                       style: TextStyle(
-                        fontSize: AppFontSize.fontSize20,
-                        fontWeight: FontWeight.w600,
-                        color: isDark ? Colors.white70 : Colors.black87,
+                        fontSize: AppFontSize.fontSize18,
+                        fontWeight: FontWeight.w700,
+                        color: titleColor,
                       ),
                     ),
-                  ),
-
-                  const SizedBox(height: 24),
-
-                  ListView.separated(
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    itemCount: provider.faqList.length,
-                    separatorBuilder: (_, _) => Divider(
-                      height: 30,
-                      color: isDark
-                          ? Colors.grey.shade800
-                          : Colors.grey.shade300,
+                    const SizedBox(height: 4),
+                    AppText(
+                      'Your Questions, Answered.',
+                      style: TextStyle(
+                        fontSize: AppFontSize.fontSize13,
+                        color: mutedColor,
+                      ),
                     ),
-                    itemBuilder: (context, index) {
-                      final faq = provider.faqList[index];
+                    const SizedBox(height: 16),
 
-                      return Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          InkWell(
-                            onTap: () {
-                              provider.toggleExpansion(index);
-                            },
-                            child: Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    faq.question,
-                                    style: TextStyle(
-                                      fontSize: AppFontSize.fontSize22,
-                                      fontWeight: FontWeight.w600,
-                                      color: isDark
-                                          ? Colors.white
-                                          : Colors.black,
-                                    ),
-                                  ),
-                                ),
-                                Container(
-                                  width: 28,
-                                  height: 28,
-                                  decoration: BoxDecoration(
-                                    color: isDark
-                                        ? const Color(0xFF2C2C2C)
-                                        : const Color(0xFFE5E7EB),
-                                    borderRadius: BorderRadius.circular(8),
-                                  ),
-                                  child: Icon(
-                                    faq.isExpanded ? Icons.remove : Icons.add,
-                                    size: 18,
-                                    color: isDark
-                                        ? Colors.white70
-                                        : Colors.black87,
-                                  ),
-                                ),
-                              ],
-                            ),
+                    for (var i = 0; i < provider.faqList.length; i++)
+                      faqTile(i),
+
+                    const SizedBox(height: 6),
+                    Center(
+                      child: Text.rich(
+                        TextSpan(
+                          text: 'Have more questions? Write to us ',
+                          style: TextStyle(
+                            fontSize: AppFontSize.fontSize12,
+                            color: mutedColor,
                           ),
-
-                          if (faq.isExpanded) ...[
-                            const SizedBox(height: 18),
-
-                            AppText(
-                              faq.answer,
+                          children: [
+                            TextSpan(
+                              text: _supportEmail,
                               style: TextStyle(
-                                fontSize: AppFontSize.fontSize17,
-                                height: 1.6,
-                                color: isDark
-                                    ? Colors.grey.shade400
-                                    : const Color(0xFF4B5563),
+                                fontWeight: FontWeight.w600,
+                                decoration: TextDecoration.underline,
+                                color: titleColor,
                               ),
                             ),
                           ],
-                        ],
-                      );
-                    },
-                  ),
-                ],
+                        ),
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           );

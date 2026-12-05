@@ -78,8 +78,8 @@ class HomeScreenProvider extends ChangeNotifier {
 
       debugPrint(
         "🔑 KEYWORDS CHECK [$i/$maxRetries] "
-        "accountType=$accountType "
-        "categorySlug=$categorySlug",
+            "accountType=$accountType "
+            "categorySlug=$categorySlug",
       );
 
       if (accountType == 'personal') {
@@ -99,7 +99,7 @@ class HomeScreenProvider extends ChangeNotifier {
 
     debugPrint(
       "❌ Keywords API not called. "
-      "CommonProvider data was not ready.",
+          "CommonProvider data was not ready.",
     );
   }
 
@@ -140,6 +140,42 @@ class HomeScreenProvider extends ChangeNotifier {
   String? _selectedDates;
 
   String? get selectedDates => _selectedDates;
+
+  /// Days (current range) that have a special day to show.
+  List<DateTime> _availableDates = [];
+
+  List<DateTime> get availableDates => _availableDates;
+
+  /// The tapped date, else today, else the next day with templates.
+  DateTime? get selectedSpecialDate {
+    if (_availableDates.isEmpty) return null;
+
+    final tapped = DateTime.tryParse(_selectedDates ?? '');
+    if (tapped != null && _availableDates.contains(tapped)) return tapped;
+
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    return _availableDates.firstWhere(
+          (date) => !date.isBefore(today),
+      orElse: () => _availableDates.last,
+    );
+  }
+
+  /// Same rule as web: a day is shown if its event has templates or at least
+  /// its own thumbnail.
+  void _updateAvailableDates() {
+    final dates = <DateTime>{};
+
+    for (final event in _specialDays) {
+      final day = event.occursOn;
+      final hasThumbnail = event.thumbnailS3Key?.trim().isNotEmpty ?? false;
+      if (day == null || (event.templates.isEmpty && !hasThumbnail)) continue;
+
+      dates.add(DateTime(day.year, day.month, day.day));
+    }
+
+    _availableDates = dates.toList()..sort();
+  }
 
   Future<void> setSelectedDate(DateTime date) async {
     final selected = _formatApiDate(date);
@@ -209,7 +245,7 @@ class HomeScreenProvider extends ChangeNotifier {
         for (final keyword in _keyWords) {
           debugPrint(
             "Keyword: ${keyword.name} | "
-            "Slug: ${keyword.slug}",
+                "Slug: ${keyword.slug}",
           );
         }
 
@@ -366,7 +402,7 @@ class HomeScreenProvider extends ChangeNotifier {
 
               final treeCategory =
                   (slug.isNotEmpty ? treeBySlug[slug] : null) ??
-                  (name.isNotEmpty ? treeByName[name] : null);
+                      (name.isNotEmpty ? treeByName[name] : null);
 
               if (treeCategory != null && treeCategory.children.isNotEmpty) {
                 return category.copyWith(children: treeCategory.children);
@@ -379,7 +415,7 @@ class HomeScreenProvider extends ChangeNotifier {
             _templateCategories = homepageCategories;
             debugPrint(
               "⚠️ Tree category API failed: "
-              "${treeResult.error?.message ?? 'Unknown error'}",
+                  "${treeResult.error?.message ?? 'Unknown error'}",
             );
           }
 
@@ -399,8 +435,8 @@ class HomeScreenProvider extends ChangeNotifier {
 
             final bool isSpecialParent =
                 categoryName == 'celebrate moments' ||
-                categoryName == 'devotional/daily posts' ||
-                categoryName == 'devotional / daily posts';
+                    categoryName == 'devotional/daily posts' ||
+                    categoryName == 'devotional / daily posts';
 
             if (isSpecialParent) {
               debugPrint("⭐ SPECIAL CATEGORY: ${category.name}");
@@ -414,7 +450,7 @@ class HomeScreenProvider extends ChangeNotifier {
 
                 debugPrint(
                   "   └── CHILD: ${child.name} "
-                  "[$childSlug]",
+                      "[$childSlug]",
                 );
 
                 templateRequests.add(fetchTemplatesByCategory(childSlug));
@@ -454,6 +490,8 @@ class HomeScreenProvider extends ChangeNotifier {
     }
   }
 
+  int _specialDaysRequest = 0;
+
   Future<void> fetchSpecialDays({
     String? range,
     String? from,
@@ -465,6 +503,8 @@ class HomeScreenProvider extends ChangeNotifier {
       notifyListeners();
     }
     _specialDaysError = null;
+    // Only the latest request may update the UI (fast arrow taps).
+    final request = ++_specialDaysRequest;
 
     if (range != null && range.isNotEmpty) {
       _selectedSpecialDaysRange = range;
@@ -477,6 +517,7 @@ class HomeScreenProvider extends ChangeNotifier {
         from: from,
         to: to,
       );
+      if (request != _specialDaysRequest) return;
 
       if (result.isSuccess && result.data != null) {
         final response = result.data!;
@@ -484,22 +525,30 @@ class HomeScreenProvider extends ChangeNotifier {
           _specialDays = response.data;
           if (!preserveCalendarRange) {
             _specialDaysRange = response.meta?.range;
+            _selectedDates = null;
+            _updateAvailableDates();
           }
         } else {
           _specialDays = [];
-          if (!preserveCalendarRange) _specialDaysRange = null;
+          if (!preserveCalendarRange) {
+            _specialDaysRange = null;
+            _availableDates = [];
+          }
         }
       } else {
         _specialDays = [];
         _specialDaysError = result.error?.message ?? "No data found";
       }
     } catch (e) {
+      if (request != _specialDaysRequest) return;
       debugPrint("❌ Special Days API Error: $e");
       _specialDays = [];
       _specialDaysError = "No data found";
     } finally {
-      _isLoadingSpecialDays = false;
-      notifyListeners();
+      if (request == _specialDaysRequest) {
+        _isLoadingSpecialDays = false;
+        notifyListeners();
+      }
     }
   }
 
@@ -552,8 +601,8 @@ class HomeScreenProvider extends ChangeNotifier {
 
   String _formatApiDate(DateTime date) =>
       '${date.year.toString().padLeft(4, '0')}-'
-      '${date.month.toString().padLeft(2, '0')}-'
-      '${date.day.toString().padLeft(2, '0')}';
+          '${date.month.toString().padLeft(2, '0')}-'
+          '${date.day.toString().padLeft(2, '0')}';
 
   Future<void> fetchTemplatesByCategory(String slug) async {
     final categorySlug = slug.trim();
@@ -705,8 +754,8 @@ class HomeScreenProvider extends ChangeNotifier {
       final all = templatesForCategory(slug);
       debugPrint(
         '👤 $slug: total=${all.length} '
-        'free=${all.where(_isFreeTemplate).length} '
-        'error=${templateError(slug)}',
+            'free=${all.where(_isFreeTemplate).length} '
+            'error=${templateError(slug)}',
       );
       for (final template in all) {
         Object key = template;
@@ -927,22 +976,22 @@ class HomeScreenProvider extends ChangeNotifier {
     {
       "thumbnail": "assets/images/bakedcaks.png",
       "videoUrl":
-          "https://flutter.github.io/assets-for-api-docs/assets/videos/bee.mp4",
+      "https://flutter.github.io/assets-for-api-docs/assets/videos/bee.mp4",
     },
     {
       "thumbnail": "assets/images/bakedcaks.png",
       "videoUrl":
-          "https://flutter.github.io/assets-for-api-docs/assets/videos/butterfly.mp4",
+      "https://flutter.github.io/assets-for-api-docs/assets/videos/butterfly.mp4",
     },
     {
       "thumbnail": "assets/images/bakedcaks.png",
       "videoUrl":
-          "https://flutter.github.io/assets-for-api-docs/assets/videos/bee.mp4",
+      "https://flutter.github.io/assets-for-api-docs/assets/videos/bee.mp4",
     },
     {
       "thumbnail": "assets/images/bakedcaks.png",
       "videoUrl":
-          "https://flutter.github.io/assets-for-api-docs/assets/videos/butterfly.mp4",
+      "https://flutter.github.io/assets-for-api-docs/assets/videos/butterfly.mp4",
     },
   ];
 
@@ -995,8 +1044,8 @@ class HomeScreenProvider extends ChangeNotifier {
           : 0;
 
       final boundary =
-          _zoneKeys[index]?.currentContext?.findRenderObject()
-              as RenderRepaintBoundary?;
+      _zoneKeys[index]?.currentContext?.findRenderObject()
+      as RenderRepaintBoundary?;
 
       if (boundary == null) return 'Nothing to download';
 
@@ -1040,6 +1089,7 @@ class HomeScreenProvider extends ChangeNotifier {
     selectedDate = "2";
     _specialDays = [];
     _specialDaysRange = null;
+    _availableDates = [];
     _selectedSpecialDaysRange = "month";
     _specialDaysError = null;
     _isLoadingSpecialDays = false;

@@ -418,19 +418,32 @@ class _HomeCustomAppBarState extends State<HomeCustomAppBar> {
   // =========================================================
 
   Widget _defaultLogo() {
-    return Image.asset(
-      "assets/images/BName.png",
+    final commonProvider = CommonProvider.instance;
+
+    final accountType = commonProvider.accountType?.toLowerCase();
+
+    final String name = accountType == "personal"
+        ? (commonProvider.me?.data.name ?? "").trim()
+        : (commonProvider.business?.name ?? "").trim();
+
+    final String firstLetter = name.isNotEmpty ? name[0].toUpperCase() : "U";
+
+    return Container(
       width: 50.w,
       height: 50.w,
-      fit: BoxFit.cover,
-      errorBuilder: (context, error, stackTrace) {
-        return Container(
-          width: 50.w,
-          height: 50.w,
-          color: const Color(0xFFE91E63),
-          child: const Icon(Icons.business, color: Colors.white),
-        );
-      },
+      decoration: const BoxDecoration(
+        color: Color(0xFFE91E63),
+        shape: BoxShape.circle,
+      ),
+      alignment: Alignment.center,
+      child: Text(
+        firstLetter,
+        style: TextStyle(
+          color: Colors.white,
+          fontSize: 22.sp,
+          fontWeight: FontWeight.bold,
+        ),
+      ),
     );
   }
 }

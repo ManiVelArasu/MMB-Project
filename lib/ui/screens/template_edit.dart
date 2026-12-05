@@ -21,7 +21,8 @@ import 'package:mmb_app/global/native_picker.dart';
 import 'package:mmb_app/ui/screens/widget/canva_color_picker.dart';
 import 'package:mmb_app/ui/screens/widget/dwonload_widget.dart';
 import 'package:mmb_app/ui/screens/widget/empty_state.dart';
-import 'package:mmb_app/ui/screens/video_widget/editor_video.dart' show kExportVideoSeekers, kExportVideoLengthsMs;
+import 'package:mmb_app/ui/screens/video_widget/editor_video.dart'
+    show kExportVideoSeekers, kExportVideoLengthsMs;
 import 'package:mmb_app/utils/theme/app.colors.dart';
 import 'package:mmb_app/utils/theme/app.fonts.dart';
 import 'package:path_provider/path_provider.dart';
@@ -59,6 +60,10 @@ import 'package:mmb_app/network/provider/business_provider.dart';
 /// The image mask picker is a docked panel and does not use it.
 const double _kSheetHeightFactor = 0.5;
 
+/// Taller sheets with long scrolling content (Templates, Media / Elements,
+/// Background). Change this one value to make them taller or shorter.
+const double _kBigSheetHeightFactor = 0.75;
+
 /// [showModalBottomSheet] with the common editor sheet height.
 Future<T?> _showEditorSheet<T>({
   required BuildContext context,
@@ -66,6 +71,9 @@ Future<T?> _showEditorSheet<T>({
   bool isScrollControlled = true,
   Color? backgroundColor,
   Color? barrierColor,
+  // true = sheet height follows its content (capped at the common height).
+  bool fitContent = false,
+  double heightFactor = _kSheetHeightFactor,
 }) {
   return showModalBottomSheet<T>(
     context: context,
@@ -73,14 +81,24 @@ Future<T?> _showEditorSheet<T>({
     isScrollControlled: true,
     backgroundColor: backgroundColor,
     barrierColor: barrierColor,
-    builder: (_) => _FixedHeightSheet(child: Builder(builder: builder)),
+    builder: (_) => _FixedHeightSheet(
+      fitContent: fitContent,
+      heightFactor: heightFactor,
+      child: Builder(builder: builder),
+    ),
   );
 }
 
 class _FixedHeightSheet extends StatelessWidget {
   final Widget child;
+  final bool fitContent;
+  final double heightFactor;
 
-  const _FixedHeightSheet({required this.child});
+  const _FixedHeightSheet({
+    required this.child,
+    this.fitContent = false,
+    this.heightFactor = _kSheetHeightFactor,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -91,9 +109,16 @@ class _FixedHeightSheet extends StatelessWidget {
     // The sheet moves above the keyboard, so search fields stay visible.
     return Padding(
       padding: EdgeInsets.only(bottom: keyboard),
-      child: SizedBox(
+      child: Container(
         width: double.infinity,
-        height: math.min(mq.size.height * _kSheetHeightFactor, available),
+        height: fitContent
+            ? null
+            : math.min(mq.size.height * heightFactor, available),
+        constraints: fitContent
+            ? BoxConstraints(
+                maxHeight: math.min(mq.size.height * heightFactor, available),
+              )
+            : null,
         child: MediaQuery.removeViewInsets(
           context: context,
           removeBottom: true,
@@ -2038,6 +2063,7 @@ class _EditorViewState extends State<EditorView> {
 
     _showEditorSheet(
       context: context,
+      heightFactor: _kBigSheetHeightFactor,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (modalContext) {
@@ -2085,10 +2111,12 @@ class _EditorViewState extends State<EditorView> {
                       child: AppText(
                         chips[index].name,
                         maxLines: 1,
-                        style:TextStyle(
+                        style: TextStyle(
                           color: selected
                               ? Colors.redAccent
-                              :  isDark ? Colors.white70 : Colors.black87,
+                              : isDark
+                              ? Colors.white70
+                              : Colors.black87,
                           fontSize: AppFontSize.fontSize14,
                           fontWeight: FontWeight.w400,
                         ),
@@ -2573,93 +2601,95 @@ class _EditorViewState extends State<EditorView> {
                 top: Radius.circular(28),
               ),
             ),
-            child: SingleChildScrollView(child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    AppText(
-                      "Add Text",
-                      style: TextStyle(
-                        fontSize: AppFontSize.fontSize18,
-                        fontWeight: FontWeight.w600,
-                        color: isDark ? Colors.white : Colors.black,
-                      ),
-                    ),
-                    InkWell(
-                      onTap: () => Navigator.pop(modalContext),
-                      child: Container(
-                        padding: const EdgeInsets.all(6),
-                        decoration: BoxDecoration(
-                          color: isDark
-                              ? const Color(0xFF2A1A1C)
-                              : Colors.red.shade50,
-                          shape: BoxShape.circle,
-                        ),
-                        child: const Icon(
-                          Icons.close,
-                          color: Colors.red,
-                          size: 18,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      AppText(
+                        "Add Text",
+                        style: TextStyle(
+                          fontSize: AppFontSize.fontSize18,
+                          fontWeight: FontWeight.w600,
+                          color: isDark ? Colors.white : Colors.black,
                         ),
                       ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 16),
-
-                // ADD HEADLINE
-                _textOptionTile(
-                  label: "ADD HEADLINE",
-                  fontWeight: FontWeight.w800,
-                  isDark: isDark,
-                  onTap: () {
-                    _addTextCentered(provider, "My Heading");
-                    Navigator.pop(modalContext);
-                  },
-                ),
-
-                // ADD SUB HEADLINE
-                _textOptionTile(
-                  label: "ADD SUB HEADLINE",
-                  fontWeight: FontWeight.w700,
-                  isDark: isDark,
-                  onTap: () {
-                    _addTextCentered(provider, "My Sub Title");
-                    Navigator.pop(modalContext);
-                  },
-                ),
-
-                // ADD DEFAULT TEXT
-                _textOptionTile(
-                  label: "ADD DEFAULT TEXT",
-                  fontWeight: FontWeight.w400,
-                  isDark: isDark,
-                  onTap: () {
-                    _addTextCentered(provider, "My Text");
-                    Navigator.pop(modalContext);
-                  },
-                ),
-
-                // HELP ME TO WRITE (red + crown)
-                _textOptionTile(
-                  label: "HELP ME TO WRITE",
-                  fontWeight: FontWeight.w800,
-                  isDark: isDark,
-                  textColor: Colors.red,
-                  trailing: const Icon(
-                    Icons.workspace_premium_rounded, // crown-style icon
-                    color: Color(0xFFE8A93B),
-                    size: 22,
+                      InkWell(
+                        onTap: () => Navigator.pop(modalContext),
+                        child: Container(
+                          padding: const EdgeInsets.all(6),
+                          decoration: BoxDecoration(
+                            color: isDark
+                                ? const Color(0xFF2A1A1C)
+                                : Colors.red.shade50,
+                            shape: BoxShape.circle,
+                          ),
+                          child: const Icon(
+                            Icons.close,
+                            color: Colors.red,
+                            size: 18,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                  onTap: () {
-                    _addTextCentered(provider, "My Text");
-                    Navigator.pop(modalContext);
-                  },
-                ),
-              ],
-            )),
+                  const SizedBox(height: 16),
+
+                  // ADD HEADLINE
+                  _textOptionTile(
+                    label: "ADD HEADLINE",
+                    fontWeight: FontWeight.w800,
+                    isDark: isDark,
+                    onTap: () {
+                      _addTextCentered(provider, "My Heading");
+                      Navigator.pop(modalContext);
+                    },
+                  ),
+
+                  // ADD SUB HEADLINE
+                  _textOptionTile(
+                    label: "ADD SUB HEADLINE",
+                    fontWeight: FontWeight.w700,
+                    isDark: isDark,
+                    onTap: () {
+                      _addTextCentered(provider, "My Sub Title");
+                      Navigator.pop(modalContext);
+                    },
+                  ),
+
+                  // ADD DEFAULT TEXT
+                  _textOptionTile(
+                    label: "ADD DEFAULT TEXT",
+                    fontWeight: FontWeight.w400,
+                    isDark: isDark,
+                    onTap: () {
+                      _addTextCentered(provider, "My Text");
+                      Navigator.pop(modalContext);
+                    },
+                  ),
+
+                  // HELP ME TO WRITE (red + crown)
+                  _textOptionTile(
+                    label: "HELP ME TO WRITE",
+                    fontWeight: FontWeight.w800,
+                    isDark: isDark,
+                    textColor: Colors.red,
+                    trailing: const Icon(
+                      Icons.workspace_premium_rounded, // crown-style icon
+                      color: Color(0xFFE8A93B),
+                      size: 22,
+                    ),
+                    onTap: () {
+                      _addTextCentered(provider, "My Text");
+                      Navigator.pop(modalContext);
+                    },
+                  ),
+                ],
+              ),
+            ),
           ),
         );
       },
@@ -2834,6 +2864,7 @@ class _EditorViewState extends State<EditorView> {
 
     _showEditorSheet(
       context: context,
+      heightFactor: _kBigSheetHeightFactor,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (modalContext) {
@@ -3333,12 +3364,14 @@ class _EditorViewState extends State<EditorView> {
                         onTap: () async {
                           final images = await ImagePicker().pickMultiImage();
                           if (images.isEmpty || !sheetOpen) return;
-                          final files =
-                              images.map((x) => File(x.path)).toList();
+                          final files = images
+                              .map((x) => File(x.path))
+                              .toList();
                           // Start uploads without waiting so the bottom sheet
                           // rebuilds immediately and shows local previews + loaders.
-                          final uploadFuture =
-                              provider.uploadPickedMediaImages(files);
+                          final uploadFuture = provider.uploadPickedMediaImages(
+                            files,
+                          );
                           if (sheetContext.mounted && sheetOpen) {
                             setSheetState(() {});
                           }
@@ -3348,8 +3381,8 @@ class _EditorViewState extends State<EditorView> {
                           final failed = files.length - okCount;
                           _toast(
                             failed == 0
-                                    ? '$okCount image${okCount == 1 ? '' : 's'} uploaded'
-                                    : '$okCount uploaded, $failed failed',
+                                ? '$okCount image${okCount == 1 ? '' : 's'} uploaded'
+                                : '$okCount uploaded, $failed failed',
                             failed == 0 ? ToastType.success : ToastType.error,
                           );
                         },
@@ -3575,7 +3608,7 @@ class _EditorViewState extends State<EditorView> {
                     ),
                     child: AppText(
                       title,
-                      style:TextStyle(
+                      style: TextStyle(
                         color: isDark ? Colors.white70 : Colors.black87,
                         fontSize: AppFontSize.fontSize14,
                         fontWeight: FontWeight.w400,
@@ -4171,6 +4204,7 @@ class _EditorViewState extends State<EditorView> {
 
     _showEditorSheet(
       context: context,
+      heightFactor: _kBigSheetHeightFactor,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (modalContext) {
@@ -5653,6 +5687,10 @@ class _EditorViewState extends State<EditorView> {
       origin: origin,
       canvasWidth: canvasSize.width,
       canvasHeight: canvasSize.height,
+      onLayer: () {
+        final isDark = Theme.of(context).brightness == Brightness.dark;
+        _showLayerSheet(context, provider, selected!.id ?? '', isDark);
+      },
     );
   }
 
@@ -5937,7 +5975,7 @@ class _EditorViewState extends State<EditorView> {
               backgroundColor: const Color(0xFFE0E0E0),
               iconColor: const Color(0xFF555555),
               tooltip: 'Pages',
-              image: 'assets/images/copy.png',
+              image: 'assets/images/duplicate.png',
               onPressed: () async {
                 await _captureCurrentPageThumb(provider);
                 if (!mounted) return;
@@ -8886,7 +8924,7 @@ class _EditorViewState extends State<EditorView> {
                     () {
                       _showLayerSheet(context, provider, id, isDark);
                     },
-                    image: "assets/images/layer_effect.png",
+                    image: "assets/images/layer.png",
                     danger: true,
                   ),
                   quick(Icons.align_horizontal_left_rounded, () {
@@ -9052,15 +9090,50 @@ class _EditorViewState extends State<EditorView> {
     _showEditorSheet<void>(
       context: context,
       backgroundColor: Colors.transparent,
+      fitContent: true,
       builder: (ctx) {
+        // Brand red + gray, same grey rounded-tile look as the other sheets.
+        const brandRed = Color(0xFFFF252D);
+        final grayText = isDark ? Colors.white70 : const Color(0xFF6B6B6B);
+        final tileBg = isDark
+            ? const Color(0xFF2A2A2A)
+            : const Color(0xFFF6F6F6);
+
         Widget btn(IconData icon, String label, String where) {
-          return OutlinedButton.icon(
-            onPressed: () {
-              alignTo(where);
-              Navigator.pop(ctx);
-            },
-            icon: Icon(icon, size: 18),
-            label: Text(label, style: const TextStyle(fontSize: 12)),
+          return Material(
+            color: tileBg,
+            borderRadius: BorderRadius.circular(10),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(10),
+              onTap: () {
+                alignTo(where);
+                Navigator.pop(ctx);
+              },
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(icon, size: 18, color: brandRed),
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          label,
+                          maxLines: 1,
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: grayText,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
           );
         }
 
@@ -9068,7 +9141,9 @@ class _EditorViewState extends State<EditorView> {
           child: _sheetShell(
             isDark: isDark,
             title: 'Align to page',
+            shrink: true,
             child: GridView.count(
+              shrinkWrap: true,
               crossAxisCount: 3,
               childAspectRatio: 2.3,
               mainAxisSpacing: 8,
@@ -9325,131 +9400,133 @@ class _EditorViewState extends State<EditorView> {
             ),
             child: SafeArea(
               top: false,
-              child: SingleChildScrollView(child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    width: 42,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: Colors.grey.shade400,
-                      borderRadius: BorderRadius.circular(8),
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 42,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: Colors.grey.shade400,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: AppText(
-                          'Format',
-                          style: TextStyle(
-                            color: fg,
-                            fontSize: AppFontSize.fontSize18,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                      InkWell(
-                        onTap: () => Navigator.pop(sheetContext),
-                        child: Container(
-                          width: 28,
-                          height: 28,
-                          decoration: const BoxDecoration(
-                            color: Color(0xFFFFE5E5),
-                            shape: BoxShape.circle,
-                          ),
-                          child: const Icon(
-                            Icons.close,
-                            color: Colors.red,
-                            size: 17,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 16),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      iconButton(
-                        Icons.format_bold_rounded,
-                        provider.textWeight(id) == FontWeight.bold,
-                        () => provider.toggleTextBold(id),
-                      ),
-                      // "Tт": toggles UPPERCASE <-> normal case.
-                      // (Font picker is still available from the FONT tool.)
-                      iconButton(
-                        Icons.text_fields_rounded,
-                        provider.isTextUpperCase(id),
-                        () => provider.toggleTextCase(id),
-                      ),
-                      iconButton(
-                        Icons.format_italic_rounded,
-                        provider.textStyle(id) == FontStyle.italic,
-                        () => provider.toggleTextItalic(id),
-                      ),
-                      iconButton(
-                        Icons.format_underlined_rounded,
-                        provider.textUnderline(id),
-                        () => provider.toggleTextUnderline(id),
-                      ),
-                      iconButton(
-                        Icons.strikethrough_s_rounded,
-                        provider.textStrike(id),
-                        () => provider.toggleTextStrike(id),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceAround,
-                    children: alignments
-                        .map(
-                          (a) => Expanded(
-                            child: Center(
-                              child: iconButton(
-                                a['icon'] as IconData,
-                                provider.textAlignment(id) == a['value'],
-                                () {
-                                  // Align ONLY inside the text's own editor box
-                                  // (the selection line). The item is not moved
-                                  // on the page.
-                                  provider.updateTextAlignment(
-                                    id,
-                                    a['value'] as TextAlign,
-                                  );
-                                },
-                              ),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: AppText(
+                            'Format',
+                            style: TextStyle(
+                              color: fg,
+                              fontSize: AppFontSize.fontSize18,
+                              fontWeight: FontWeight.w600,
                             ),
                           ),
-                        )
-                        .toList(),
-                  ),
-                  const SizedBox(height: 12),
-                  sliderRow(
-                    'Text Size',
-                    current.fontSize,
-                    8,
-                    300,
-                    (v) => provider.updateFontSize(id, v),
-                  ),
-                  sliderRow(
-                    'Rotate',
-                    // item.rotation is in RADIANS; the slider works in degrees.
-                    _degFromRad(current.rotation),
-                    -180,
-                    180,
-                    (v) => provider.updateRotation(id, v * math.pi / 180),
-                  ),
-                  sliderRow(
-                    'Transparency',
-                    current.opacity * 100,
-                    0,
-                    100,
-                    (v) => provider.updateOpacity(id, v / 100),
-                  ),
-                ],
-              )),
+                        ),
+                        InkWell(
+                          onTap: () => Navigator.pop(sheetContext),
+                          child: Container(
+                            width: 28,
+                            height: 28,
+                            decoration: const BoxDecoration(
+                              color: Color(0xFFFFE5E5),
+                              shape: BoxShape.circle,
+                            ),
+                            child: const Icon(
+                              Icons.close,
+                              color: Colors.red,
+                              size: 17,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        iconButton(
+                          Icons.format_bold_rounded,
+                          provider.textWeight(id) == FontWeight.bold,
+                          () => provider.toggleTextBold(id),
+                        ),
+                        // "Tт": toggles UPPERCASE <-> normal case.
+                        // (Font picker is still available from the FONT tool.)
+                        iconButton(
+                          Icons.text_fields_rounded,
+                          provider.isTextUpperCase(id),
+                          () => provider.toggleTextCase(id),
+                        ),
+                        iconButton(
+                          Icons.format_italic_rounded,
+                          provider.textStyle(id) == FontStyle.italic,
+                          () => provider.toggleTextItalic(id),
+                        ),
+                        iconButton(
+                          Icons.format_underlined_rounded,
+                          provider.textUnderline(id),
+                          () => provider.toggleTextUnderline(id),
+                        ),
+                        iconButton(
+                          Icons.strikethrough_s_rounded,
+                          provider.textStrike(id),
+                          () => provider.toggleTextStrike(id),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceAround,
+                      children: alignments
+                          .map(
+                            (a) => Expanded(
+                              child: Center(
+                                child: iconButton(
+                                  a['icon'] as IconData,
+                                  provider.textAlignment(id) == a['value'],
+                                  () {
+                                    // Align ONLY inside the text's own editor box
+                                    // (the selection line). The item is not moved
+                                    // on the page.
+                                    provider.updateTextAlignment(
+                                      id,
+                                      a['value'] as TextAlign,
+                                    );
+                                  },
+                                ),
+                              ),
+                            ),
+                          )
+                          .toList(),
+                    ),
+                    const SizedBox(height: 12),
+                    sliderRow(
+                      'Text Size',
+                      current.fontSize,
+                      8,
+                      300,
+                      (v) => provider.updateFontSize(id, v),
+                    ),
+                    sliderRow(
+                      'Rotate',
+                      // item.rotation is in RADIANS; the slider works in degrees.
+                      _degFromRad(current.rotation),
+                      -180,
+                      180,
+                      (v) => provider.updateRotation(id, v * math.pi / 180),
+                    ),
+                    sliderRow(
+                      'Transparency',
+                      current.opacity * 100,
+                      0,
+                      100,
+                      (v) => provider.updateOpacity(id, v / 100),
+                    ),
+                  ],
+                ),
+              ),
             ),
           );
         },
@@ -9500,6 +9577,7 @@ class _EditorViewState extends State<EditorView> {
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
+      fitContent: true,
       builder: (sheetContext) {
         return StatefulBuilder(
           builder: (sheetContext, setSheetState) {
@@ -9687,44 +9765,52 @@ class _EditorViewState extends State<EditorView> {
   ) {
     _showEditorSheet<void>(
       context: context,
-      builder: (sheetContext) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 14, 12, 4),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: AppText(
-                      'Order',
-                      style: TextStyle(
-                        fontSize: AppFontSize.fontSize18,
-                        fontWeight: FontWeight.w600,
+      backgroundColor: Colors.transparent,
+      fitContent: true,
+      builder: (sheetContext) => Container(
+        decoration: BoxDecoration(
+          color: isDark ? const Color(0xFF1E1E1E) : Colors.white,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
+        ),
+        child: SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 14, 12, 4),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: AppText(
+                        'Order',
+                        style: TextStyle(
+                          fontSize: AppFontSize.fontSize18,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                     ),
-                  ),
-                  _sheetCloseButton(sheetContext, isDark: isDark),
-                ],
+                    _sheetCloseButton(sheetContext, isDark: isDark),
+                  ],
+                ),
               ),
-            ),
-            ListTile(
-              leading: const Icon(Icons.flip_to_front),
-              title: const AppText('Bring to front'),
-              onTap: () {
-                provider.bringToFront(id);
-                Navigator.pop(sheetContext);
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.flip_to_back),
-              title: const AppText('Send to back'),
-              onTap: () {
-                provider.sendToBack(id);
-                Navigator.pop(sheetContext);
-              },
-            ),
-          ],
+              ListTile(
+                leading: const Icon(Icons.flip_to_front),
+                title: const AppText('Bring to front'),
+                onTap: () {
+                  provider.bringToFront(id);
+                  Navigator.pop(sheetContext);
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.flip_to_back),
+                title: const AppText('Send to back'),
+                onTap: () {
+                  provider.sendToBack(id);
+                  Navigator.pop(sheetContext);
+                },
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -11309,6 +11395,7 @@ class _EditorViewState extends State<EditorView> {
     required bool isDark,
     required String title,
     required Widget child,
+    bool shrink = false,
   }) {
     return Container(
       padding: const EdgeInsets.fromLTRB(14, 8, 14, 12),
@@ -11317,6 +11404,7 @@ class _EditorViewState extends State<EditorView> {
         borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
       ),
       child: Column(
+        mainAxisSize: shrink ? MainAxisSize.min : MainAxisSize.max,
         children: [
           Container(
             width: 58,
@@ -11346,7 +11434,7 @@ class _EditorViewState extends State<EditorView> {
               ),
             ],
           ),
-          Expanded(child: child),
+          if (shrink) child else Expanded(child: child),
         ],
       ),
     );
@@ -12171,14 +12259,18 @@ class _EditorViewState extends State<EditorView> {
     String id,
     bool isDark,
   ) {
+    final grayText = isDark ? Colors.white70 : const Color(0xFF6B6B6B);
     _showEditorSheet<void>(
       context: context,
       backgroundColor: Colors.transparent,
+      fitContent: true,            // 1. add this line
       builder: (ctx) => SafeArea(
         child: _sheetShell(
           isDark: isDark,
           title: 'Layer',
+          shrink: true,            // 2. add this line
           child: Column(
+            mainAxisSize: MainAxisSize.min,   // 3. add this line
             children: [
               Row(
                 children: [
@@ -12188,8 +12280,9 @@ class _EditorViewState extends State<EditorView> {
                         provider.bringToFront(id);
                         Navigator.pop(ctx);
                       },
-                      icon: const Icon(Icons.flip_to_front),
-                      label: const Text('Forward'),
+                      icon: Image.asset("assets/images/forward-item.png",width: 20,height: 20,),
+
+                      label:  AppText('Forward',style: TextStyle(color: grayText),),
                     ),
                   ),
                   const SizedBox(width: 8),
@@ -12199,8 +12292,8 @@ class _EditorViewState extends State<EditorView> {
                         provider.sendToBack(id);
                         Navigator.pop(ctx);
                       },
-                      icon: const Icon(Icons.flip_to_back),
-                      label: const Text('Backward'),
+                      icon: Image.asset("assets/images/backward-item.png",width: 20,height: 20,),
+                      label:  AppText('Backward',style: TextStyle(color: grayText),),
                     ),
                   ),
                 ],
@@ -12208,27 +12301,29 @@ class _EditorViewState extends State<EditorView> {
               Row(
                 children: [
                   Expanded(
-                    child: ElevatedButton(
+                    child: ElevatedButton.icon(
                       onPressed: () {
                         provider.bringToFront(id);
                         Navigator.pop(ctx);
                       },
-                      child: const Text('To Front'),
+                      icon: Image.asset("assets/images/to_front.png",width: 20,height: 20,),
+                      label:  AppText('To Front',style: TextStyle(color: grayText),),
                     ),
                   ),
                   const SizedBox(width: 8),
                   Expanded(
-                    child: ElevatedButton(
+                    child: ElevatedButton.icon(
                       onPressed: () {
                         provider.sendToBack(id);
                         Navigator.pop(ctx);
                       },
-                      child: const Text('To Back'),
+                      icon: Image.asset("assets/images/to_back.png",width: 20,height: 20,),
+                      label:  AppText('To Back',style: TextStyle(color: grayText),),
                     ),
                   ),
                 ],
               ),
-              const Align(
+            /*  const Align(
                 alignment: Alignment.centerLeft,
                 child: AppText(
                   'Nudge',
@@ -12237,7 +12332,7 @@ class _EditorViewState extends State<EditorView> {
               ),
               const Text(
                 'Use arrow keys or drag the selected image to adjust its position.',
-              ),
+              ),*/
             ],
           ),
         ),
@@ -12245,21 +12340,6 @@ class _EditorViewState extends State<EditorView> {
     );
   }
 
-  void _showRemoveBackgroundSheet(
-    BuildContext context,
-    bool isDark, {
-    required VoidCallback onSlideComplete,
-  }) {
-    _showEditorSheet<void>(
-      context: context,
-      backgroundColor: Colors.transparent,
-      isScrollControlled: true,
-      builder: (ctx) => _RemoveBackgroundSlideSheet(
-        isDark: isDark,
-        onSlideComplete: onSlideComplete,
-      ),
-    );
-  }
 
   Widget _flipOption(IconData icon, String label, VoidCallback onTap) {
     return InkWell(
@@ -12630,7 +12710,8 @@ class _EditorViewState extends State<EditorView> {
                           Expanded(
                             child: ElevatedButton.icon(
                               // TODO: TTS API ready aana _showTextToAudioBottomSheet
-                              onPressed: () => _toast('Coming soon', ToastType.info),
+                              onPressed: () =>
+                                  _toast('Coming soon', ToastType.info),
                               icon: const Icon(Icons.graphic_eq, size: 16),
                               label: const Text('TEXT TO AUDIO'),
                               style: ElevatedButton.styleFrom(
@@ -12767,218 +12848,220 @@ class _EditorViewState extends State<EditorView> {
                 ),
                 child: SafeArea(
                   top: false,
-                  child: SingleChildScrollView(child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      // Drag handle
-                      Center(
-                        child: Container(
-                          width: 48,
-                          height: 3,
-                          decoration: BoxDecoration(
-                            color: Colors.grey.shade300,
-                            borderRadius: BorderRadius.circular(5),
+                  child: SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        // Drag handle
+                        Center(
+                          child: Container(
+                            width: 48,
+                            height: 3,
+                            decoration: BoxDecoration(
+                              color: Colors.grey.shade300,
+                              borderRadius: BorderRadius.circular(5),
+                            ),
                           ),
                         ),
-                      ),
 
-                      const SizedBox(height: 10),
+                        const SizedBox(height: 10),
 
-                      // Header
-                      Row(
-                        children: [
-                          Expanded(
-                            child: AppText(
-                              'Text to Audio',
+                        // Header
+                        Row(
+                          children: [
+                            Expanded(
+                              child: AppText(
+                                'Text to Audio',
+                                style: TextStyle(
+                                  fontSize: AppFontSize.fontSize18,
+                                  fontWeight: FontWeight.w600,
+                                  color: Colors.black,
+                                ),
+                              ),
+                            ),
+                            InkWell(
+                              onTap: isConverting
+                                  ? null
+                                  : () => Navigator.pop(sheetContext),
+                              borderRadius: BorderRadius.circular(20),
+                              child: Container(
+                                width: 25,
+                                height: 25,
+                                decoration: const BoxDecoration(
+                                  color: Color(0xFFFFE7E7),
+                                  shape: BoxShape.circle,
+                                ),
+                                child: const Icon(
+                                  Icons.close,
+                                  size: 16,
+                                  color: Colors.red,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+
+                        const SizedBox(height: 12),
+
+                        // Text input
+                        TextField(
+                          controller: textController,
+                          minLines: 4,
+                          maxLines: 5,
+                          maxLength: 1000,
+                          decoration: InputDecoration(
+                            hintText: 'Type the text to convert',
+                            hintStyle: TextStyle(
+                              fontSize: AppFontSize.fontSize11,
+                              color: Colors.grey.shade600,
+                            ),
+                            counterStyle: const TextStyle(fontSize: 10),
+                            contentPadding: const EdgeInsets.all(10),
+                            filled: true,
+                            fillColor: Colors.white,
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(8),
+                              borderSide: const BorderSide(
+                                color: Color(0xFFF0F0F0),
+                              ),
+                            ),
+                            enabledBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(8),
+                              borderSide: const BorderSide(
+                                color: Color(0xFFF0F0F0),
+                              ),
+                            ),
+                            focusedBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(8),
+                              borderSide: const BorderSide(
+                                color: Color(0xFFFFBDBD),
+                              ),
+                            ),
+                          ),
+                        ),
+
+                        const SizedBox(height: 4),
+
+                        // Voice selection and convert button
+                        Row(
+                          children: [
+                            AppText(
+                              'Select voice',
                               style: TextStyle(
-                                fontSize: AppFontSize.fontSize18,
-                                fontWeight: FontWeight.w600,
+                                fontSize: AppFontSize.fontSize11,
+                                fontWeight: FontWeight.w700,
                                 color: Colors.black,
                               ),
                             ),
-                          ),
-                          InkWell(
-                            onTap: isConverting
-                                ? null
-                                : () => Navigator.pop(sheetContext),
-                            borderRadius: BorderRadius.circular(20),
-                            child: Container(
-                              width: 25,
-                              height: 25,
-                              decoration: const BoxDecoration(
-                                color: Color(0xFFFFE7E7),
-                                shape: BoxShape.circle,
-                              ),
-                              child: const Icon(
-                                Icons.close,
-                                size: 16,
-                                color: Colors.red,
-                              ),
+
+                            const SizedBox(width: 8),
+
+                            _voiceButton(
+                              icon: Icons.record_voice_over,
+                              selected: selectedVoice == 'Female',
+                              color: const Color(0xFFFFD8ED),
+                              onTap: () {
+                                setSheetState(() {
+                                  selectedVoice = 'Female';
+                                });
+                              },
                             ),
-                          ),
-                        ],
-                      ),
 
-                      const SizedBox(height: 12),
+                            const SizedBox(width: 8),
 
-                      // Text input
-                      TextField(
-                        controller: textController,
-                        minLines: 4,
-                        maxLines: 5,
-                        maxLength: 1000,
-                        decoration: InputDecoration(
-                          hintText: 'Type the text to convert',
-                          hintStyle: TextStyle(
-                            fontSize: AppFontSize.fontSize11,
-                            color: Colors.grey.shade600,
-                          ),
-                          counterStyle: const TextStyle(fontSize: 10),
-                          contentPadding: const EdgeInsets.all(10),
-                          filled: true,
-                          fillColor: Colors.white,
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(8),
-                            borderSide: const BorderSide(
-                              color: Color(0xFFF0F0F0),
+                            _voiceButton(
+                              icon: Icons.face_rounded,
+                              selected: selectedVoice == 'Male',
+                              color: const Color(0xFFDCE7FF),
+                              onTap: () {
+                                setSheetState(() {
+                                  selectedVoice = 'Male';
+                                });
+                              },
                             ),
-                          ),
-                          enabledBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(8),
-                            borderSide: const BorderSide(
-                              color: Color(0xFFF0F0F0),
-                            ),
-                          ),
-                          focusedBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(8),
-                            borderSide: const BorderSide(
-                              color: Color(0xFFFFBDBD),
-                            ),
-                          ),
-                        ),
-                      ),
 
-                      const SizedBox(height: 4),
+                            const Spacer(),
 
-                      // Voice selection and convert button
-                      Row(
-                        children: [
-                          AppText(
-                            'Select voice',
-                            style: TextStyle(
-                              fontSize: AppFontSize.fontSize11,
-                              fontWeight: FontWeight.w700,
-                              color: Colors.black,
-                            ),
-                          ),
-
-                          const SizedBox(width: 8),
-
-                          _voiceButton(
-                            icon: Icons.record_voice_over,
-                            selected: selectedVoice == 'Female',
-                            color: const Color(0xFFFFD8ED),
-                            onTap: () {
-                              setSheetState(() {
-                                selectedVoice = 'Female';
-                              });
-                            },
-                          ),
-
-                          const SizedBox(width: 8),
-
-                          _voiceButton(
-                            icon: Icons.face_rounded,
-                            selected: selectedVoice == 'Male',
-                            color: const Color(0xFFDCE7FF),
-                            onTap: () {
-                              setSheetState(() {
-                                selectedVoice = 'Male';
-                              });
-                            },
-                          ),
-
-                          const Spacer(),
-
-                          SizedBox(
-                            height: 34,
-                            child: ElevatedButton(
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: Colors.black,
-                                foregroundColor: Colors.white,
-                                elevation: 0,
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 16,
+                            SizedBox(
+                              height: 34,
+                              child: ElevatedButton(
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: Colors.black,
+                                  foregroundColor: Colors.white,
+                                  elevation: 0,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 16,
+                                  ),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(7),
+                                  ),
                                 ),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(7),
-                                ),
-                              ),
-                              onPressed: isConverting
-                                  ? null
-                                  : () async {
-                                      final text = textController.text.trim();
+                                onPressed: isConverting
+                                    ? null
+                                    : () async {
+                                        final text = textController.text.trim();
 
-                                      if (text.isEmpty) {
-                                        _toast(
-                                          'Please enter text to convert',
-                                          ToastType.info,
-                                        );
-                                        return;
-                                      }
-
-                                      setSheetState(() {
-                                        isConverting = true;
-                                      });
-
-                                      try {
-                                        // Connect your TTS API here.
-                                        // It should return an audio file or URL.
-
-                                        if (!sheetContext.mounted) return;
-
-                                        Navigator.pop(sheetContext);
-
-                                        _toast(
-                                          'Audio generated successfully',
-                                          ToastType.success,
-                                        );
-                                      } catch (e) {
-                                        if (!sheetContext.mounted) return;
+                                        if (text.isEmpty) {
+                                          _toast(
+                                            'Please enter text to convert',
+                                            ToastType.info,
+                                          );
+                                          return;
+                                        }
 
                                         setSheetState(() {
-                                          isConverting = false;
+                                          isConverting = true;
                                         });
 
-                                        _toast(
-                                          'Audio generation failed. Please try again.',
-                                          ToastType.error,
-                                        );
-                                      }
-                                    },
-                              child: isConverting
-                                  ? const SizedBox(
-                                      width: 15,
-                                      height: 15,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2,
-                                        color: Colors.white,
+                                        try {
+                                          // Connect your TTS API here.
+                                          // It should return an audio file or URL.
+
+                                          if (!sheetContext.mounted) return;
+
+                                          Navigator.pop(sheetContext);
+
+                                          _toast(
+                                            'Audio generated successfully',
+                                            ToastType.success,
+                                          );
+                                        } catch (e) {
+                                          if (!sheetContext.mounted) return;
+
+                                          setSheetState(() {
+                                            isConverting = false;
+                                          });
+
+                                          _toast(
+                                            'Audio generation failed. Please try again.',
+                                            ToastType.error,
+                                          );
+                                        }
+                                      },
+                                child: isConverting
+                                    ? const SizedBox(
+                                        width: 15,
+                                        height: 15,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                          color: Colors.white,
+                                        ),
+                                      )
+                                    : AppText(
+                                        'CONVERT',
+                                        style: TextStyle(
+                                          fontSize: AppFontSize.fontSize11,
+                                          fontWeight: FontWeight.w600,
+                                        ),
                                       ),
-                                    )
-                                  : AppText(
-                                      'CONVERT',
-                                      style: TextStyle(
-                                        fontSize: AppFontSize.fontSize11,
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
+                              ),
                             ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  )),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
               ),
             );
@@ -13326,13 +13409,22 @@ class _EditorViewState extends State<EditorView> {
                         color: Colors.black54,
                       ),
                     ),
-                    perk('Premium Templates', '1000 Templates & 1000 AI Credits'),
-                    perk('AI Creative Tools',
-                        'Create images, content, logos and more with AI.'),
-                    perk('More Design Options',
-                        'More assets, elements and creative possibilities.'),
-                    perk('Download & Publish',
-                        'Export your design, watermark-free, ready to share.'),
+                    perk(
+                      'Premium Templates',
+                      '1000 Templates & 1000 AI Credits',
+                    ),
+                    perk(
+                      'AI Creative Tools',
+                      'Create images, content, logos and more with AI.',
+                    ),
+                    perk(
+                      'More Design Options',
+                      'More assets, elements and creative possibilities.',
+                    ),
+                    perk(
+                      'Download & Publish',
+                      'Export your design, watermark-free, ready to share.',
+                    ),
                   ],
                 ),
               ),
@@ -13480,12 +13572,14 @@ class _EditorViewState extends State<EditorView> {
                   row(
                     Icons.north_east_rounded,
                     'PNG 1x',
-                        () => run(() => _downloadProjectExport(context, scale: 1.0)),
+                    () =>
+                        run(() => _downloadProjectExport(context, scale: 1.0)),
                   ),
                   row(
                     Icons.north_east_rounded,
                     'PNG 2x',
-                        () => run(() => _downloadProjectExport(context, scale: 2.0)),
+                    () =>
+                        run(() => _downloadProjectExport(context, scale: 2.0)),
                   ),
                   if (_hasAnimatedContent(provider)) ...[
                     divider(),
@@ -13510,11 +13604,12 @@ class _EditorViewState extends State<EditorView> {
                                       min: _kMinExportSeconds.toDouble(),
                                       max: _kMaxExportSeconds.toDouble(),
                                       divisions:
-                                      _kMaxExportSeconds - _kMinExportSeconds,
+                                          _kMaxExportSeconds -
+                                          _kMinExportSeconds,
                                       label: '${_exportSeconds}s',
                                       activeColor: const Color(0xFFED1C24),
                                       onChanged: (v) => setSheetState(
-                                            () => _exportSeconds = v.round(),
+                                        () => _exportSeconds = v.round(),
                                       ),
                                     ),
                                   ),
@@ -13531,16 +13626,14 @@ class _EditorViewState extends State<EditorView> {
                           row(
                             Icons.movie_creation_outlined,
                             'MP4 · ${(_exportLengthMs(provider) / 1000).round()}s',
-                                () => run(
-                                  () => _exportAnimated(context, gif: false),
-                            ),
+                            () =>
+                                run(() => _exportAnimated(context, gif: false)),
                           ),
                           row(
                             Icons.gif_box_outlined,
                             'GIF · ${(_exportLengthMs(provider) / 1000).round()}s',
-                                () => run(
-                                  () => _exportAnimated(context, gif: true),
-                            ),
+                            () =>
+                                run(() => _exportAnimated(context, gif: true)),
                           ),
                         ],
                       ),
@@ -13550,14 +13643,14 @@ class _EditorViewState extends State<EditorView> {
                   row(
                     Icons.data_object_rounded,
                     'JSON · page data',
-                        () => run(() => _exportCurrentPageJson(context)),
+                    () => run(() => _exportCurrentPageJson(context)),
                   ),
                   row(
                     Icons.folder_zip_rounded,
                     provider.selectedMusicPath != null
                         ? 'ZIP · JSON + PNG + Music'
                         : 'ZIP · JSON + PNG',
-                        () => run(() => _exportCurrentPageZip(context)),
+                    () => run(() => _exportCurrentPageZip(context)),
                   ),
                   const SizedBox(height: 8),
                 ],
@@ -13568,8 +13661,6 @@ class _EditorViewState extends State<EditorView> {
       },
     );
   }
-
-
 
   /// Pixel ratio that gives the real design size (e.g. 1080 px wide) times
   /// [scale], independent of how big the canvas is on this phone.
@@ -14366,9 +14457,13 @@ class _TransformSelectionOverlay extends StatefulWidget {
   /// tappable.
   final Offset origin;
 
+  /// Opens the Layer sheet for this item (toolbar layer button).
+  final VoidCallback? onLayer;
+
   const _TransformSelectionOverlay({
     super.key,
     this.origin = Offset.zero,
+    this.onLayer,
     required this.item,
     required this.scaleX,
     required this.scaleY,
@@ -14608,7 +14703,7 @@ class _TransformSelectionOverlayState
     final ac = math.cos(_rotation).abs(), as_ = math.sin(_rotation).abs();
     final ex = (width * ac + height * as_) / 2;
     final ey = (width * as_ + height * ac) / 2;
-    final barCount = _isText ? 3 : 2;
+    final barCount = (_isText ? 3 : 2) + (widget.onLayer != null ? 1 : 0);
     final barW = barCount * 44.0 + 16.0;
     const barH = 44.0;
 
@@ -14653,7 +14748,17 @@ class _TransformSelectionOverlayState
                 ),
                 image: 'assets/images/edits.png',
               ),
-            barBtn(Icons.layers_rounded, () => _provider.duplicateItem(itemId)),
+            if (widget.onLayer != null)
+              barBtn(
+                Icons.layers_rounded,
+                widget.onLayer!,
+                image: 'assets/images/layer.png',
+              ),
+            barBtn(
+              Icons.copy_rounded,
+              () => _provider.duplicateItem(itemId),
+              image: "assets/images/copy.png",
+            ),
             barBtn(
               Icons.delete_outline_rounded,
               () => _provider.removeItem(itemId),

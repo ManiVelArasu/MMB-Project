@@ -115,12 +115,10 @@ class UpdateProfileRepository {
 
     if (profile_photo_s3_key != null &&
         profile_photo_s3_key.trim().isNotEmpty) {
-      payload["profile_photo_s3_key"] =
-          profile_photo_s3_key.trim();
+      payload["profile_photo_s3_key"] = profile_photo_s3_key.trim();
     }
 
-    if (coverS3Key != null &&
-        coverS3Key.trim().isNotEmpty) {
+    if (coverS3Key != null && coverS3Key.trim().isNotEmpty) {
       payload["cover_s3_key"] = coverS3Key.trim();
     }
 
@@ -161,6 +159,21 @@ class UpdateProfileRepository {
         endpoint: ApiEndpoints.user,
         method: ApiMethod.patch,
         body: payload,
+      ),
+      fromJson: (json) {
+        return json;
+      },
+    );
+  }
+
+  Future<ApiResult<dynamic>> removeBusinessLogo({
+    required String businessUid,
+  }) async {
+    return ApiRepository.instance.request<dynamic>(
+      config: ApiRequestConfig(
+        endpoint: "${ApiEndpoints.Business}/$businessUid",
+        method: ApiMethod.put,
+        body: {"logo_s3_key": null},
       ),
       fromJson: (json) {
         return json;

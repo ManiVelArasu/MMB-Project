@@ -47,7 +47,7 @@ class FavoriteButton extends StatelessWidget {
         return GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: () async {
-            final ok = await fav.toggle(templateId);
+            final ok = await fav.toggle(templateId,context);
             if (!ok && context.mounted) {
               AppToast.show(
                 context,

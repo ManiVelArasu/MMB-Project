@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
+import 'package:mmb_app/utils/theme/app.colors.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../Repository/get_me_repository.dart';
@@ -756,6 +757,7 @@ class _SplashScreenState extends State<SplashScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: AppColors.appRedColor,
       body: SizedBox.expand(
         child: Center(
           child: Image.asset(
