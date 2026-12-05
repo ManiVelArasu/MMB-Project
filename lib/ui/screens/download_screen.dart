@@ -277,8 +277,10 @@ class _MyUploadsView extends StatelessWidget {
                   width: double.infinity,
                   height: 48.h,
                   child: FilledButton.icon(
-                    onPressed: () =>
-                        context.read<BottomNavProvider>().updateIndex(0),
+                    onPressed: () {
+                      context.read<BottomNavProvider>().updateIndex(0);
+                      Navigator.of(context).popUntil((route) => route.isFirst);
+                    },
                     style: FilledButton.styleFrom(
                       backgroundColor: AppColors.appRed,
                       foregroundColor: AppColors.appWhite,

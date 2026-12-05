@@ -19,7 +19,6 @@ import '../../network/provider/my_upload_provider.dart';
 import '../../network/provider/prpject_provider.dart';
 import '../../utils/theme/app.colors.dart';
 import '../../utils/theme/app.fonts.dart';
-import '../../widgets/button_widget.dart';
 import '../../widgets/color_widget.dart';
 import '../industry/widgets/scaffold_widget.dart';
 import '../shimmer/app_loading.dart';
@@ -95,7 +94,6 @@ class _MyUploadsViewState extends State<_MyUploadsView> {
         elevation: 0,
         scrolledUnderElevation: 0,
         toolbarHeight: 64,
-
         leading: Padding(
           padding: const EdgeInsets.only(left: 10, top: 12, bottom: 12),
           child: Container(
@@ -114,9 +112,7 @@ class _MyUploadsViewState extends State<_MyUploadsView> {
             ),
           ),
         ),
-
         titleSpacing: 6,
-
         title: AppText(
           "My Uploads",
           style: TextStyle(
@@ -125,7 +121,6 @@ class _MyUploadsViewState extends State<_MyUploadsView> {
             fontWeight: FontWeight.w500,
           ),
         ),
-
         actions: [
           Padding(
             padding: const EdgeInsets.only(right: 10),
@@ -169,170 +164,219 @@ class _MyUploadsViewState extends State<_MyUploadsView> {
           ),
         ],
       ),
+      body: SafeArea(
+        child: Consumer<UploadProvider>(
+          builder: (context, provider, child) {
+            final isVideoTab = provider.selectedTab == "Videos";
 
-      body: Consumer<UploadProvider>(
-        builder: (context, provider, child) {
-          return Column(
-            children: [
-              Container(
-                width: double.infinity,
-                color: AppColors.appWhite,
-                padding: const EdgeInsets.only(left: 10, top: 14, bottom: 10),
-                child: Row(
-                  children: [
-                    _tab("Images", provider, p),
-                    const SizedBox(width: 24),
-                    _tab("Videos", provider, p),
-                  ],
-                ),
-              ),
-
-              Expanded(
-                child: Consumer<ProjectProvider>(
-                  builder: (context, projectProvider, child) {
-                    final files = projectProvider.myUploads
-                        .where(
-                          (file) =>
-                      file.isVideo ==
-                          (provider.selectedTab != "Images"),
-                    )
-                        .toList();
-
-                    return AppLoadingView(
-                      isInitialLoading:
-                      projectProvider.isLoadingUploads &&
-                          projectProvider.myUploads.isEmpty,
-                      isRefreshing: provider.isUploading,
-                      isDark: isDark,
-                      skeleton: AppShimmerGrid(isDark: isDark),
-                      child: RefreshIndicator(
-                        onRefresh: () =>
-                            projectProvider.fetchUploads(silent: true),
-                        child: files.isEmpty
-                            ? LayoutBuilder(
-                          builder: (context, box) => ListView(
-                            physics:
-                            const AlwaysScrollableScrollPhysics(),
-                            children: [
-                              SizedBox(
-                                height: box.maxHeight,
-                                child: _buildEmptyState(p),
-                              ),
-                            ],
-                          ),
-                        )
-                            : GridView.builder(
-                          physics: const AlwaysScrollableScrollPhysics(),
-                          padding: const EdgeInsets.all(12),
-                          itemCount: files.length,
-                          gridDelegate:
-                          const SliverGridDelegateWithFixedCrossAxisCount(
-                            crossAxisCount: 2,
-                            crossAxisSpacing: 12,
-                            mainAxisSpacing: 12,
-                            childAspectRatio: 0.85,
-                          ),
-                          itemBuilder: (context, index) =>
-                              _buildUploadCard(context, files[index], p),
-                        ),
-                      ),
-                    );
-                  },
-                ),
-              ),
-            ],
-          );
-        },
-      ),
-    );
-  }
-
-  /// Shared "No Downloads Yet" state for the Images and Videos tabs.
-  Widget _buildEmptyState(AppPalette p) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 15),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Image.asset(
-              "assets/images/no_downloads.png",
-              width: 120,
-              height: 120,
-            ),
-            AppText(
-              'No Uploads Yet',
-              style: TextStyle(
-                fontSize: AppFontSize.fontSize18,
-                fontWeight: FontWeight.w700,
-                color: p.heading,
-              ),
-            ),
-
-            const SizedBox(height: 8),
-
-            AppText(
-              'Your uploaded images and videos will appear here.',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: AppFontSize.fontSize13,
-                color: p.subText,
-              ),
-            ),
-
-            const SizedBox(height: 20),
-
-            Row(
+            return Column(
               children: [
-                Flexible(
-                  child: ButtonWidget(
-                    buttonPress: () {
-                      Navigator.pushNamed(context, "/BrowseTemplatesScreen");
-                    },
-                    title: "Explore Templates",
-                    textColor: AppColors.appRed,
-                    buttonColor: p.isDark
-                        ? Colors.transparent
-                        : AppColors.appWhite,
-                    decoration: BoxDecoration(
-                      border: Border.all(color: AppColors.appRed),
-                      borderRadius: const BorderRadius.all(Radius.circular(15)),
-                    ),
+                // MyDownloadScreen-style segmented tabs
+                Container(
+                  margin: EdgeInsets.fromLTRB(16.w, 10.h, 16.w, 4.h),
+                  padding: EdgeInsets.all(4.r),
+                  decoration: BoxDecoration(
+                    color: p.surface,
+                    borderRadius: BorderRadius.circular(14.r),
+                    border: Border.all(color: p.border),
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(child: _tab("Images", provider, p)),
+                      Expanded(child: _tab("Videos", provider, p)),
+                    ],
                   ),
                 ),
 
-                const SizedBox(width: 8),
+                Expanded(
+                  child: Consumer<ProjectProvider>(
+                    builder: (context, projectProvider, child) {
+                      final files = projectProvider.myUploads
+                          .where(
+                            (file) =>
+                                file.isVideo ==
+                                (provider.selectedTab != "Images"),
+                          )
+                          .toList();
 
-                Flexible(
-                  child: ButtonWidget(
-                    buttonPress: () {
-                      context.read<BottomNavProvider>().updateIndex(0);
+                      return AppLoadingView(
+                        isInitialLoading:
+                            projectProvider.isLoadingUploads &&
+                            projectProvider.myUploads.isEmpty,
+                        isRefreshing: provider.isUploading,
+                        isDark: isDark,
+                        skeleton: AppShimmerGrid(isDark: isDark),
+                        child: RefreshIndicator(
+                          color: AppColors.appRed,
+                          onRefresh: () =>
+                              projectProvider.fetchUploads(silent: true),
+                          child: files.isEmpty
+                              ? _buildEmptyState(p, isVideo: isVideoTab)
+                              : GridView.builder(
+                                  physics:
+                                      const AlwaysScrollableScrollPhysics(),
+                                  padding: EdgeInsets.all(16.r),
+                                  itemCount: files.length,
+                                  gridDelegate:
+                                      SliverGridDelegateWithFixedCrossAxisCount(
+                                        crossAxisCount: 2,
+                                        crossAxisSpacing: 12.w,
+                                        mainAxisSpacing: 14.h,
+                                        childAspectRatio: 0.85,
+                                      ),
+                                  itemBuilder: (context, index) =>
+                                      _buildUploadCard(
+                                        context,
+                                        files[index],
+                                        p,
+                                      ),
+                                ),
+                        ),
+                      );
                     },
-                    title: "Create a Design",
-                    textColor: AppColors.appWhite,
-                    buttonColor: AppColors.appRed,
                   ),
                 ),
               ],
-            ),
-          ],
+            );
+          },
         ),
       ),
     );
   }
 
-  // Image only (no name) + 3 dot menu.
+  /// MyDownloadScreen-style empty state keeping MyUploadsScreen actions.
+  Widget _buildEmptyState(AppPalette p, {required bool isVideo}) {
+    return LayoutBuilder(
+      builder: (context, constraints) => SingleChildScrollView(
+        physics: const AlwaysScrollableScrollPhysics(
+          parent: BouncingScrollPhysics(),
+        ),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: constraints.maxHeight),
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(28.w, 24.h, 28.w, 56.h),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Container(
+                  width: 180.r,
+                  height: 180.r,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: AppColors.appRed.withValues(
+                      alpha: p.isDark ? 0.12 : 0.06,
+                    ),
+                  ),
+                  child: Image.asset(
+                    "assets/images/no_downloads.png",
+                    width: 128.r,
+                    height: 128.r,
+                    fit: BoxFit.contain,
+                  ),
+                ),
+                SizedBox(height: 24.h),
+                AppText(
+                  isVideo ? 'No Videos Yet' : 'No Uploads Yet',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 20.sp,
+                    fontWeight: FontWeight.w700,
+                    color: p.heading,
+                  ),
+                ),
+                SizedBox(height: 8.h),
+                AppText(
+                  'Your uploaded images and videos will appear here.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 14.sp,
+                    height: 1.5,
+                    color: p.subText,
+                  ),
+                ),
+                SizedBox(height: 28.h),
+                SizedBox(
+                  width: double.infinity,
+                  height: 48.h,
+                  child: FilledButton.icon(
+                    onPressed: () {
+                      context.read<BottomNavProvider>().updateIndex(0);
+                      Navigator.of(context).popUntil((route) {
+                        return route.settings.name == '/' ||
+                            route.settings.name == '/CustomBottomNavScreen' ||
+                            route.isFirst;
+                      });
+                    },
+                    style: FilledButton.styleFrom(
+                      backgroundColor: AppColors.appRed,
+                      foregroundColor: AppColors.appWhite,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14.r),
+                      ),
+                    ),
+                    icon: Icon(Icons.add_rounded, size: 20.sp),
+                    label: AppText(
+                      'Create a Design',
+                      style: TextStyle(
+                        fontSize: AppFontSize.fontSize14,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.appWhite,
+                      ),
+                    ),
+                  ),
+                ),
+                SizedBox(height: 12.h),
+                SizedBox(
+                  width: double.infinity,
+                  height: 48.h,
+                  child: OutlinedButton(
+                    onPressed: () =>
+                        Navigator.pushNamed(context, "/BrowseTemplatesScreen"),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: AppColors.appRed,
+                      side: BorderSide(color: AppColors.appRed),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14.r),
+                      ),
+                    ),
+                    child: AppText(
+                      'Explore Templates',
+                      style: TextStyle(
+                        fontSize: AppFontSize.fontSize14,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.appRed,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildUploadCard(BuildContext context, UploadFile file, AppPalette p) {
-    return ClipRRect(
+    return Container(
       key: ValueKey(file.url),
-      borderRadius: BorderRadius.circular(12),
+      decoration: BoxDecoration(
+        color: p.surface,
+        borderRadius: BorderRadius.circular(14.r),
+        border: Border.all(color: p.border),
+        boxShadow: [
+          BoxShadow(color: p.shadow, blurRadius: 7, offset: const Offset(0, 2)),
+        ],
+      ),
+      clipBehavior: Clip.antiAlias,
       child: Stack(
         fit: StackFit.expand,
         children: [
           if (file.isVideo)
-            const ColoredBox(
-              color: Colors.black,
-              child: Icon(
+            ColoredBox(
+              color: p.isDark ? const Color(0xFF1E1E1E) : Colors.black,
+              child: const Icon(
                 Icons.play_circle_outline,
                 color: Colors.white,
                 size: 42,
@@ -363,7 +407,6 @@ class _MyUploadsViewState extends State<_MyUploadsView> {
             child: TemplateActionPopup(
               isFavorite: false,
               onDownload: () => _download(file),
-
               onDelete: () => _delete(file),
             ),
           ),
@@ -380,7 +423,11 @@ class _MyUploadsViewState extends State<_MyUploadsView> {
     try {
       if (!await Gal.hasAccess(toAlbum: true) &&
           !await Gal.requestAccess(toAlbum: true)) {
-        AppToast.showOn(overlay, 'Storage permission denied', type: ToastType.error);
+        AppToast.showOn(
+          overlay,
+          'Storage permission denied',
+          type: ToastType.error,
+        );
         return;
       }
       AppToast.showOn(overlay, 'Downloading...', type: ToastType.info);
@@ -454,25 +501,23 @@ class _MyUploadsViewState extends State<_MyUploadsView> {
     final selected = provider.selectedTab == title;
 
     return GestureDetector(
-      onTap: () {
-        provider.selectTab(title);
-      },
-      child: Container(
-        padding: const EdgeInsets.only(bottom: 5),
+      behavior: HitTestBehavior.opaque,
+      onTap: () => provider.selectTab(title),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 200),
+        curve: Curves.easeOut,
+        height: 38.h,
+        alignment: Alignment.center,
         decoration: BoxDecoration(
-          border: Border(
-            bottom: BorderSide(
-              color: selected ? const Color(0xFFED1C24) : Colors.transparent,
-              width: 2,
-            ),
-          ),
+          color: selected ? AppColors.appRed : Colors.transparent,
+          borderRadius: BorderRadius.circular(10.r),
         ),
         child: AppText(
           title,
           style: TextStyle(
             fontSize: AppFontSize.fontSize14,
             fontWeight: FontWeight.w600,
-            color: selected ? p.tabActive : p.tabInactive,
+            color: selected ? AppColors.appWhite : p.subText,
           ),
         ),
       ),
