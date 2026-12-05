@@ -23,6 +23,7 @@ import 'package:mmb_app/ui/screens/widget/dwonload_widget.dart';
 import 'package:mmb_app/ui/screens/widget/empty_state.dart';
 import 'package:mmb_app/ui/screens/video_widget/editor_video.dart'
     show kExportVideoSeekers, kExportVideoLengthsMs;
+import 'package:mmb_app/ui/screens/widget/subscriotion_refresh.dart';
 import 'package:mmb_app/utils/theme/app.colors.dart';
 import 'package:mmb_app/utils/theme/app.fonts.dart';
 import 'package:path_provider/path_provider.dart';
@@ -4759,9 +4760,19 @@ class _EditorViewState extends State<EditorView> {
     );
   }
 
+  /// Plan was bought while this editor is still open (stack not cleared):
+  /// ask the template API again so the watermark + download lock go away.
+  void _onSubscriptionChangedInEditor() {
+    if (!mounted) return;
+    _wmLog('LOCK subscription changed -> refreshing lock');
+    unawaited(_refreshLockNow());
+  }
+
   @override
   void initState() {
     super.initState();
+
+    SubscriptionRefresh.instance.addListener(_onSubscriptionChangedInEditor);
 
     _musicPositionSubscription = _musicPlayer.onPositionChanged.listen((
       position,
@@ -4795,6 +4806,9 @@ class _EditorViewState extends State<EditorView> {
 
   @override
   void dispose() {
+    SubscriptionRefresh.instance.removeListener(
+      _onSubscriptionChangedInEditor,
+    );
     _projectSaveTimer?.cancel();
 
     // Final save when the editor closes. dispose() must be synchronous: no

@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:mmb_app/component/custom_widget.dart';
+import 'package:mmb_app/core/api/api_handler.dart';
 import 'package:mmb_app/utils/theme/app.fonts.dart';
 import 'package:provider/provider.dart';
 
 import '../../network/provider/plan_provider.dart';
+import '../screens/widget/subscriotion_refresh.dart';
 import 'my_subscription.dart';
 
 class SubscriptionActivatedScreen extends StatefulWidget {
@@ -29,13 +31,37 @@ class _SubscriptionActivatedScreenState
   }
 
   Future<void> _loadSubscription() async {
-    final isActive = await _provider.fetchMySubscription();
+    var isActive = false;
 
-    if (!mounted) return;
+    // Razorpay success -> the backend turns the plan on a moment later
+    // (webhook). Ask a few times instead of trusting the very first answer.
+    for (var attempt = 0; attempt < 6; attempt++) {
+      try {
+        isActive = await _provider.fetchMySubscription();
+      } catch (e) {
+        debugPrint("❌ Subscription check failed: $e");
+        isActive = false;
+      }
+      if (isActive || !mounted) break;
+      await Future.delayed(const Duration(seconds: 2));
+      if (!mounted) break;
+    }
 
     debugPrint("📦 Subscription active: $isActive");
-    debugPrint("📦 Subscription data: ${_provider.subscriptionData}");
 
+    // Plan is really active: reload Home + Editor APIs so every template's
+    // `is_locked` becomes false (watermark + unlock dialog go away).
+    // Fired even if the user already left this screen.
+    if (isActive) {
+      // The access token was issued BEFORE the purchase, so the server may
+      // still treat this user as free (restart "fixes" it because the app
+      // refreshes the token on start). Get a fresh token first, THEN reload.
+      await ApiHandler.instance.forceRefreshToken();
+      SubscriptionRefresh.instance.notifyPurchased();
+    }
+
+    if (!mounted) return;
+    debugPrint("📦 Subscription data: ${_provider.subscriptionData}");
     setState(() {});
   }
 
@@ -59,7 +85,7 @@ class _SubscriptionActivatedScreenState
                 Navigator.pushNamedAndRemoveUntil(
                   context,
                   "/PlansAndPricingScreen",
-                  (route) => true,
+                      (route) => true,
                 );
               },
               child: const Scaffold(
@@ -100,15 +126,15 @@ class _SubscriptionActivatedScreenState
                   child: Column(
                     children: [
                       const SizedBox(height: 20),
-                  
+
                       Image.asset(
                         "assets/images/celebration.png",
                         width: 64,
                         height: 64,
                       ),
-                  
+
                       const SizedBox(height: 12),
-                  
+
                       AppText(
                         "SUBSCRIPTION ACTIVATED!",
                         style: TextStyle(
@@ -117,9 +143,9 @@ class _SubscriptionActivatedScreenState
                           color: Colors.black,
                         ),
                       ),
-                  
+
                       const SizedBox(height: 4),
-                  
+
                       AppText(
                         "$planName is now active on your account.",
                         textAlign: TextAlign.center,
@@ -129,9 +155,9 @@ class _SubscriptionActivatedScreenState
                           color: Colors.grey,
                         ),
                       ),
-                  
+
                       const SizedBox(height: 20),
-                  
+
                       // ------------------------------------------
                       // ACCESS LIST
                       // ------------------------------------------
@@ -157,57 +183,57 @@ class _SubscriptionActivatedScreenState
                             SizedBox(height: 12.h),
                             features.isEmpty
                                 ? const AppText(
-                                    "No features available",
-                                    style: TextStyle(color: Colors.grey),
-                                  )
+                              "No features available",
+                              style: TextStyle(color: Colors.grey),
+                            )
                                 : ListView.separated(
-                                    shrinkWrap: true,
-                                    physics: const NeverScrollableScrollPhysics(),
-                                    itemCount: features.length,
-                                    separatorBuilder: (_, __) =>
-                                        SizedBox(height: 10.h),
-                                    itemBuilder: (context, index) {
-                                      final feature = features[index];
-                  
-                                      if (feature is! Map<String, dynamic>) {
-                                        return const SizedBox();
-                                      }
-                  
-                                      // Correct label extraction from map
-                                      final label =
-                                          feature["label"]?.toString() ?? "";
-                                      final enabled = feature["enabled"];
-                  
-                                      return Row(
-                                        children: [
-                                          Icon(
-                                            Icons.check_circle,
-                                            color: Colors.amber,
-                                            size: 14.sp,
-                                          ),
-                                          SizedBox(width: 10.w),
-                                          Expanded(
-                                            child: AppText(
-                                              label,
-                                              style: TextStyle(
-                                                fontWeight: FontWeight.w600,
-                                                fontSize: AppFontSize.fontSize15,
-                                                color: enabled == true
-                                                    ? Colors.black87
-                                                    : Colors.grey.shade600,
-                                              ),
-                                            ),
-                                          ),
-                                        ],
-                                      );
-                                    },
-                                  ),
+                              shrinkWrap: true,
+                              physics: const NeverScrollableScrollPhysics(),
+                              itemCount: features.length,
+                              separatorBuilder: (_, __) =>
+                                  SizedBox(height: 10.h),
+                              itemBuilder: (context, index) {
+                                final feature = features[index];
+
+                                if (feature is! Map<String, dynamic>) {
+                                  return const SizedBox();
+                                }
+
+                                // Correct label extraction from map
+                                final label =
+                                    feature["label"]?.toString() ?? "";
+                                final enabled = feature["enabled"];
+
+                                return Row(
+                                  children: [
+                                    Icon(
+                                      Icons.check_circle,
+                                      color: Colors.amber,
+                                      size: 14.sp,
+                                    ),
+                                    SizedBox(width: 10.w),
+                                    Expanded(
+                                      child: AppText(
+                                        label,
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.w600,
+                                          fontSize: AppFontSize.fontSize15,
+                                          color: enabled == true
+                                              ? Colors.black87
+                                              : Colors.grey.shade600,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                );
+                              },
+                            ),
                           ],
                         ),
                       ),
-                  
+
                       const SizedBox(height: 16),
-                  
+
                       // ------------------------------------------
                       // START EXPLORING
                       // ------------------------------------------
@@ -236,9 +262,9 @@ class _SubscriptionActivatedScreenState
                           ),
                         ),
                       ),
-                  
+
                       const SizedBox(height: 12),
-                  
+
                       SizedBox(
                         width: double.infinity,
                         height: 50,
@@ -251,7 +277,7 @@ class _SubscriptionActivatedScreenState
                           ),
                           onPressed: () {
                             final planProvider = context.read<PlanProvider>();
-                  
+
                             Navigator.push(
                               context,
                               MaterialPageRoute(
@@ -271,7 +297,7 @@ class _SubscriptionActivatedScreenState
                           ),
                         ),
                       ),
-                  
+
                       const SizedBox(height: 20),
                     ],
                   ),

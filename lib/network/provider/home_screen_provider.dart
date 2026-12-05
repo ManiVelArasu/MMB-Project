@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -14,6 +15,7 @@ import '../../Api Model/templates_children.dart';
 import '../../Repository/business_profile_repository.dart';
 import '../../Repository/home_repository.dart';
 import '../../model/my_space_model.dart';
+import '../../ui/screens/widget/subscriotion_refresh.dart';
 import 'common_provider.dart';
 
 class HomeScreenProvider extends ChangeNotifier {
@@ -26,7 +28,25 @@ class HomeScreenProvider extends ChangeNotifier {
   bool get isInitialLoading => _isInitialLoading;
 
   HomeScreenProvider({bool loadSpecialDaysOnInit = true}) {
+    // Plan bought / activated -> reload every API so `is_locked` flips.
+    SubscriptionRefresh.instance.addListener(_onSubscriptionChanged);
     initialize(loadSpecialDaysOnInit: loadSpecialDaysOnInit);
+  }
+
+  bool _isDisposed = false;
+
+  void _onSubscriptionChanged() {
+    if (_isDisposed) return;
+    debugPrint('🔄 HOME: subscription changed -> refreshing all APIs');
+    // Silent refresh: old cards stay visible, then switch to the fresh
+    // `is_locked = false` data without a loading flash.
+    unawaited(refreshHomeScreen());
+  }
+
+  @override
+  void notifyListeners() {
+    if (_isDisposed) return;
+    super.notifyListeners();
   }
   String _selectedMySpace = '';
 
@@ -1121,6 +1141,8 @@ class HomeScreenProvider extends ChangeNotifier {
 
   @override
   void dispose() {
+    _isDisposed = true;
+    SubscriptionRefresh.instance.removeListener(_onSubscriptionChanged);
     zonePageController.dispose();
     leadPageController.dispose();
     super.dispose();

@@ -5,6 +5,7 @@ import 'package:mmb_app/network/provider/common_provider.dart';
 import 'package:mmb_app/ui/industry/widgets/editable.dart';
 
 import '../../Api Model/template_edit_model.dart';
+import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
@@ -33,6 +34,7 @@ import '../../core/api/models/api_error.dart';
 import '../../core/api/models/api_request_config.dart';
 import '../../core/api/models/api_result.dart';
 import '../../core/app_provider/my_notifier.dart';
+import '../../ui/screens/widget/subscriotion_refresh.dart';
 
 /// One chip of the editor's Templates sheet: a top-level category or one of
 /// its children, flattened into a single row (same as the web editor).
@@ -71,6 +73,24 @@ class EditorTemplateChip {
 }
 
 class EditorProvider extends ChangeNotifier with MyNotifier {
+  EditorProvider() {
+    // Plan bought / activated -> Templates sheet must reload with fresh
+    // `is_locked` values (it caches every category by slug).
+    SubscriptionRefresh.instance.addListener(_onSubscriptionChanged);
+  }
+
+  void _onSubscriptionChanged() {
+    if (_isDisposed) return;
+    debugPrint('🔄 EDITOR: subscription changed -> reload templates sheet');
+    _editorTemplatesByCategory.clear();
+    _editorTemplateErrorByCategory.clear();
+    notifyListeners();
+    if (_editorTemplateChips.isNotEmpty) {
+      // Reloads the selected chip (and its children) from the API.
+      unawaited(retrySelectedEditorCategory());
+    }
+  }
+
   /// User-uploaded media, available in Media > Uploads.
   /// `key` is the S3 object key; `url` is the CDN URL used for preview.
   final List<Map<String, String>> uploadedMediaImages = <Map<String, String>>[];
@@ -5183,6 +5203,7 @@ class EditorProvider extends ChangeNotifier with MyNotifier {
   @override
   void dispose() {
     _isDisposed = true;
+    SubscriptionRefresh.instance.removeListener(_onSubscriptionChanged);
     musicPositionNotifier.dispose();
     musicDurationNotifier.dispose();
     super.dispose();
@@ -6871,7 +6892,7 @@ class EditorProvider extends ChangeNotifier with MyNotifier {
 
     notifyListeners();
   }
-  
+
   String? _lastMovedId;
 
   void commitTransform() {

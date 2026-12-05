@@ -146,6 +146,42 @@ class ApiHandler {
   // TOKEN PRE-CHECK
   // ───────────────────────────────────────────────────────────────
 
+  /// Plan bought / changed: get a fresh access token from the backend so the
+  /// server stops treating this user as "free" (templates `is_locked`).
+  /// Logs the JWT payload before and after (debug only) so you can see
+  /// whether the plan claims really changed.
+  Future<void> forceRefreshToken() async {
+    final refresher = _tokenRefresher;
+    if (refresher == null) {
+      debugPrint('⚠️ forceRefreshToken: tokenRefresher is null');
+      return;
+    }
+    _logTokenClaims('BEFORE refresh');
+    try {
+      await refresher();
+    } catch (e) {
+      debugPrint('❌ forceRefreshToken error: $e');
+    }
+    _logTokenClaims('AFTER refresh');
+  }
+
+  void _logTokenClaims(String label) {
+    if (!kDebugMode) return;
+    try {
+      final parts = (_token ?? '').split('.');
+      if (parts.length != 3) {
+        debugPrint('🔑 JWT $label: token is not a JWT');
+        return;
+      }
+      final payload = utf8.decode(
+        base64Url.decode(base64Url.normalize(parts[1])),
+      );
+      debugPrint('🔑 JWT $label: $payload');
+    } catch (e) {
+      debugPrint('🔑 JWT $label: cannot decode ($e)');
+    }
+  }
+
   /// Token expire aagirundha (or 30s la expire aagum na) refresh mudiyura
   /// varai wait pannum. Refresh mudinjathum _token update aagidum.
   Future<void> _ensureFreshToken() async {
