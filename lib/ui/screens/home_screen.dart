@@ -5,7 +5,6 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:mmb_app/component/app_toast.dart';
 import 'package:mmb_app/network/provider/search_provider.dart';
 import 'package:mmb_app/ui/screens/template_detail_screen.dart';
-import 'package:mmb_app/ui/screens/template_edit.dart';
 import 'package:mmb_app/ui/screens/video_widget/video_widget.dart';
 import 'package:mmb_app/ui/screens/widget/download.dart';
 import 'package:mmb_app/ui/screens/widget/dwonload_widget.dart';
@@ -942,7 +941,8 @@ class _HomeScreenView extends StatelessWidget {
     await downloadThumbnail(url);
   }
 
-  /// Opens the detail screen (premium templates show the upgrade dialog).
+  /// Opens the quick view sheet (premium templates show the upgrade dialog).
+  /// The editor is opened from this sheet.
   void _customizeTemplate(BuildContext context, dynamic template) {
     final uid = (template.uid as String?)?.trim() ?? '';
     if (uid.isEmpty) {
@@ -1701,6 +1701,19 @@ class _HomeScreenView extends StatelessWidget {
     );
   }
 
+  /// The My Zone image that is on screen right now (same list as the slider).
+  dynamic _currentZoneTemplate(HomeScreenProvider provider) {
+    final zoneTemplates = provider.popularTemplates.take(4).toList();
+    if (zoneTemplates.isEmpty) return null;
+
+    final controller = provider.zonePageController;
+    int index = 0;
+    if (controller.hasClients && controller.page != null) {
+      index = controller.page!.round().clamp(0, zoneTemplates.length - 1);
+    }
+    return zoneTemplates[index];
+  }
+
   Widget _buildMyFrameHeader(bool isDark, BuildContext context) {
     return Row(
       children: [
@@ -1733,18 +1746,21 @@ class _HomeScreenView extends StatelessWidget {
           isDark: isDark,
           asset: 'assets/images/frame_edit.png',
           onTap: () {
-            final popular = context.read<HomeScreenProvider>().popularTemplates;
-            final template = popular.isNotEmpty ? popular.first : null;
-            final templateUid = template?.uid?.trim() ?? '';
+            final provider = context.read<HomeScreenProvider>();
+            final template = _currentZoneTemplate(provider);
 
-            Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (_) => templateUid.isNotEmpty
-                    ? TemplateEditScreen(templateUid: templateUid)
-                    : const TemplateEditScreen(),
-              ),
-            );
+            if (template == null) {
+              AppToast.show(
+                context,
+                'No template available',
+                type: ToastType.error,
+              );
+              return;
+            }
+
+            // Opens TemplateQuickViewSheet for the image shown in My Zone;
+            // the editor is opened from that sheet.
+            _customizeTemplate(context, template);
           },
         ),
         SizedBox(width: 8.w),

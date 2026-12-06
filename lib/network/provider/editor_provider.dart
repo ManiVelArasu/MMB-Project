@@ -6276,6 +6276,19 @@ class EditorProvider extends ChangeNotifier with MyNotifier {
     }
   }
 
+  /// Only the "Business Templates" category needs the industry.
+  /// Every other category is loaded with the category alone.
+  bool _isBusinessTemplatesCategory(String slug) {
+    final s = slug.trim().toLowerCase();
+
+    for (final chip in _editorTemplateChips) {
+      if (chip.slug.trim().toLowerCase() != s) continue;
+      final n = chip.name.trim().toLowerCase();
+      return n == 'business templates' || s == 'business-templates';
+    }
+    return s == 'business-templates';
+  }
+
   Future<void> fetchEditorTemplatesByCategory(
       String slug, {
         bool force = false,
@@ -6290,9 +6303,14 @@ class EditorProvider extends ChangeNotifier with MyNotifier {
     notifyListeners();
 
     try {
+      // Industry only for "Business Templates"; others: category only.
+      final industry = _isBusinessTemplatesCategory(categorySlug)
+          ? (provider.business?.businessCategory?.parent?.slug?.trim() ?? '')
+          : '';
+
       final result = await HomeRepository.instance.templatesByCategory(
         categorySlug,
-        provider.business?.businessCategory?.parent?.slug?.trim() ?? '',
+        industry,
       );
 
       if (result.isSuccess && result.data != null) {
@@ -6301,7 +6319,8 @@ class EditorProvider extends ChangeNotifier with MyNotifier {
         if (response.success == true) {
           _editorTemplatesByCategory[categorySlug] = response.data;
           debugPrint(
-            '[EditorTemplates] "$categorySlug" -> ${response.data.length} templates',
+            '[EditorTemplates] "$categorySlug" (industry="$industry") -> '
+                '${response.data.length} templates',
           );
         } else {
           // Do NOT cache a failure as an empty list (it was never retried).
