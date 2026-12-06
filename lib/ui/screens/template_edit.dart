@@ -4942,7 +4942,7 @@ class _EditorViewState extends State<EditorView> {
     final done = _assetsLoaded.clamp(0, total == 0 ? 0 : total);
     final String label = total == 0
         ? 'Preparing editor...'
-        : 'Loading images $done / $total';
+        : 'Hang tight,magic in progress...';
     return Scaffold(
       backgroundColor: isDark ? const Color(0xFF121212) : Colors.white,
       body: Center(
@@ -5893,7 +5893,7 @@ class _EditorViewState extends State<EditorView> {
               ),
               const SizedBox(height: 16),
               AppText(
-                'Loading template...',
+                'Hang tight,magic in progress...',
                 style: TextStyle(
                   fontSize: AppFontSize.fontSize14,
                   fontWeight: FontWeight.w600,
