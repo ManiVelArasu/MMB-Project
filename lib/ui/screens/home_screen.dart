@@ -1801,7 +1801,7 @@ class _HomeScreenView extends StatelessWidget {
     return Row(
       children: [
         Container(
-          height: 40.h,
+          height: 30.h,
           padding: EdgeInsets.symmetric(horizontal: 8.w),
           decoration: BoxDecoration(
             color: isDark ? const Color(0xFF3A2929) : const Color(0xFFFFE5E5),
@@ -1814,7 +1814,7 @@ class _HomeScreenView extends StatelessWidget {
                 icon: Icons.arrow_back_rounded,
                 isDark: isDark,
                 onTap: () {
-                  // TODO: previous frame
+
                 },
               ),
               SizedBox(width: 14.w),
@@ -1823,7 +1823,7 @@ class _HomeScreenView extends StatelessWidget {
                 style: TextStyle(
                   color: isDark ? Colors.white : AppColors.darkBlack,
                   fontSize: AppFontSize.fontSize16,
-                  fontWeight: FontWeight.w800,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
               SizedBox(width: 14.w),
@@ -1831,29 +1831,13 @@ class _HomeScreenView extends StatelessWidget {
                 icon: Icons.arrow_forward_rounded,
                 isDark: isDark,
                 onTap: () {
-                  // TODO: next frame
+                 
                 },
               ),
             ],
           ),
         ),
 
-        SizedBox(width: 8.w),
-        Container(
-          width: 28.w,
-          height: 28.w,
-          decoration: BoxDecoration(
-            color: isDark ? const Color(0xFF3A2929) : const Color(0xFFFFE5E5),
-            borderRadius: BorderRadius.circular(8.r),
-          ),
-          child: IconButton(
-            padding: EdgeInsets.zero,
-            onPressed: () {
-              // TODO: more options
-            },
-            icon: Icon(Icons.more_vert_rounded, color: Colors.red, size: 19.sp),
-          ),
-        ),
         const Spacer(),
         _circleAction(
           isDark: isDark,
@@ -1903,6 +1887,7 @@ class _HomeScreenView extends StatelessWidget {
       ],
     );
   }
+
   Widget _frameArrow({
     required IconData icon,
     required bool isDark,
