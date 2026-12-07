@@ -157,11 +157,7 @@ class FramePreview extends StatelessWidget {
           bottom: 10.h,
           child: Row(
             children: [
-              Icon(
-                Icons.language,
-                size: 16.sp,
-                color: const Color(0xFF1E3A8A),
-              ),
+              Icon(Icons.language, size: 16.sp, color: const Color(0xFF1E3A8A)),
               SizedBox(width: 4.w),
               AppText(
                 site,
@@ -182,56 +178,7 @@ class FramePreview extends StatelessWidget {
   // ------------------------------------------------------------------
 
   List<Widget> _buildDefaultBanner() {
-    return [
-      Positioned(
-        top: 20.h,
-        left: 16.w,
-        child: Image.asset("assets/images/abslogo.png", height: 40.h),
-      ),
-      Positioned(
-        bottom: 0,
-        right: 0,
-        left: 80.w,
-        child: Container(
-          height: 36.h,
-          padding: EdgeInsets.symmetric(horizontal: 12.w),
-          decoration: BoxDecoration(
-            color: const Color(0xFF0066FF),
-            borderRadius: BorderRadius.only(topLeft: Radius.circular(20.r)),
-          ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-            children: [
-              _bannerItem(
-                Icons.phone,
-                defaultPhone.isEmpty ? "+91 9876543210" : defaultPhone,
-              ),
-              _bannerItem(
-                Icons.email,
-                defaultEmail.isEmpty ? "sarahsteve@gmail.com" : defaultEmail,
-              ),
-            ],
-          ),
-        ),
-      ),
-    ];
-  }
-
-  Widget _bannerItem(IconData icon, String text) {
-    return Row(
-      children: [
-        Icon(icon, color: Colors.white, size: 12.sp),
-        SizedBox(width: 4.w),
-        AppText(
-          text,
-          style: TextStyle(
-            color: Colors.white,
-            fontSize: 10.sp,
-            fontWeight: FontWeight.w500,
-          ),
-        ),
-      ],
-    );
+    return [];
   }
 }
 

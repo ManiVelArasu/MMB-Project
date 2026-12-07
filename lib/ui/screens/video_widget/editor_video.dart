@@ -17,6 +17,62 @@ final Set<Future<void> Function(double ms)> kExportVideoSeekers = {};
 /// video is exactly as long as its longest video.
 final Map<int, int> kExportVideoLengthsMs = {};
 
+// ---------------- PRELOAD (before the editor is shown) ----------------
+// The editor downloads + initialises every video of the open page BEFORE the
+// canvas appears, so a video never pops in with a spinner. The initialised
+// controller is handed to the widget (see _startVideo).
+const Map<String, String> _kVideoHeaders = {
+  // Browser-like headers to avoid 403 Forbidden.
+  'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)',
+  'Accept': 'video/webm,video/ogg,video/mp4;q=0.9,*/*;q=0.8',
+};
+
+final Map<String, VideoPlayerController> _preloadedVideos = {};
+final Map<String, Future<void>> _preloadingVideos = {};
+
+/// Initialises [url] (first frame ready, paused). Never throws.
+Future<void> preloadEditorVideo(
+    String url, {
+      Duration timeout = const Duration(seconds: 30),
+    }) {
+  final key = url.trim();
+  if (key.isEmpty || !(key.startsWith('http://') || key.startsWith('https://'))) {
+    return Future<void>.value();
+  }
+  if (_preloadedVideos.containsKey(key)) return Future<void>.value();
+  return _preloadingVideos.putIfAbsent(key, () async {
+    VideoPlayerController? c;
+    try {
+      c = VideoPlayerController.networkUrl(
+        Uri.parse(key),
+        httpHeaders: _kVideoHeaders,
+      );
+      await c.initialize().timeout(timeout);
+      await c.setLooping(true);
+      _preloadedVideos[key] = c;
+      c = null; // ownership moved to the map
+    } catch (e) {
+      debugPrint('Editor video preload error: $e');
+    } finally {
+      // Failed / timed out: do not leave a half-initialised player behind.
+      c?.dispose();
+      _preloadingVideos.remove(key);
+    }
+  });
+}
+
+/// Hands the preloaded controller to the caller (it must dispose it).
+VideoPlayerController? takePreloadedEditorVideo(String url) =>
+    _preloadedVideos.remove(url.trim());
+
+/// Editor closed: dispose every preloaded video that was never used.
+void disposePreloadedEditorVideos() {
+  for (final c in _preloadedVideos.values) {
+    c.dispose();
+  }
+  _preloadedVideos.clear();
+}
+
 class EditorVideoWidget extends StatefulWidget {
   final String videoUrl;
   const EditorVideoWidget({super.key, required this.videoUrl});
@@ -50,7 +106,7 @@ class _EditorVideoWidgetState extends State<EditorVideoWidget> {
     super.initState();
     kExportVideoSeekers.add(_seekForExport);
     kExportClockMs.addListener(_onExportClockChanged);
-    _initVideo();
+    _startVideo();
   }
 
   @override
@@ -62,8 +118,24 @@ class _EditorVideoWidgetState extends State<EditorVideoWidget> {
       _exportFileFuture = null;
       _clearExportFrames();
       _isInitialized = false;
-      _initVideo();
+      _startVideo();
     }
+  }
+
+  /// Uses the controller the editor already initialised (no spinner, first
+  /// frame is there from the very first build); otherwise loads it here.
+  void _startVideo() {
+    final pre = takePreloadedEditorVideo(widget.videoUrl);
+    if (pre == null) {
+      _initVideo();
+      return;
+    }
+    _generation++;
+    _controller = pre;
+    _isInitialized = true;
+    kExportVideoLengthsMs[hashCode] = pre.value.duration.inMilliseconds;
+    pre.setLooping(true);
+    pre.play(); // auto-play like a background video
   }
 
   /// Export finished (clock back to null): show the live video again.

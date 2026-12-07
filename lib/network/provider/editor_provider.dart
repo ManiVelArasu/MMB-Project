@@ -5949,6 +5949,17 @@ class EditorProvider extends ChangeNotifier with MyNotifier {
   int _currentPageIndex = 0;
 
   int get pageCount => _pages.isEmpty ? 1 : _pages.length;
+
+  /// Items of EVERY page (the open page uses the live list). Used to
+  /// preload all pictures before the editor is shown.
+  List<EditorItem> get allPageItems {
+    if (_pages.isEmpty) return List<EditorItem>.of(_items);
+    final out = <EditorItem>[];
+    for (var i = 0; i < _pages.length; i++) {
+      out.addAll(i == _currentPageIndex ? _items : _pages[i]);
+    }
+    return out;
+  }
   int get currentPageIndex => _currentPageIndex;
 
   // ============================================================

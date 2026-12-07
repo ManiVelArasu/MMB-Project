@@ -1,9 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:mmb_app/utils/theme/app.colors.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:video_player/video_player.dart';
 
 import '../../Repository/get_me_repository.dart';
 import '../../core/api/api_handler.dart';
@@ -11,6 +11,15 @@ import '../../core/api/api_interceptor.dart';
 import '../../core/api/enums/refreh_result.dart';
 import '../../network/provider/common_provider.dart';
 
+/// Splash screen that plays assets/video/mmb_video.mp4 full screen.
+///
+/// pubspec.yaml needs:
+///   dependencies:
+///     video_player: ^2.9.2
+///   flutter:
+///     assets:
+///       - assets/images/
+///       - assets/video/
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
 
@@ -19,15 +28,78 @@ class SplashScreen extends StatefulWidget {
 }
 
 class _SplashScreenState extends State<SplashScreen> {
+  static const String _videoAsset = 'assets/video/mmb_video.mp4';
+
+  /// The app never waits longer than this for the video.
+  static const Duration _maxVideoWait = Duration(seconds: 6);
+
   bool _isChecking = false;
+
+  VideoPlayerController? _videoController;
+  final Completer<void> _videoDone = Completer<void>();
 
   @override
   void initState() {
     super.initState();
 
+    _initVideo();
+
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _checkUserStatusAndNavigate();
     });
+  }
+
+  @override
+  void dispose() {
+    _videoController?.removeListener(_onVideoTick);
+    _videoController?.dispose();
+    super.dispose();
+  }
+
+  // ============================================================
+  // VIDEO
+  // ============================================================
+
+  Future<void> _initVideo() async {
+    try {
+      final c = VideoPlayerController.asset(
+        _videoAsset,
+        videoPlayerOptions: VideoPlayerOptions(mixWithOthers: true),
+      );
+      _videoController = c;
+
+      await c.initialize();
+      await c.setLooping(false);
+      await c.setVolume(0); // remove this line if the video has sound
+      c.addListener(_onVideoTick);
+
+      if (!mounted) return;
+      setState(() {});
+      await c.play();
+    } catch (e) {
+      debugPrint('❌ SPLASH VIDEO ERROR: $e');
+      _finishVideo(); // video failed → don't block the app
+    }
+  }
+
+  void _onVideoTick() {
+    final v = _videoController?.value;
+    if (v == null) return;
+
+    if (v.hasError) {
+      _finishVideo();
+      return;
+    }
+
+    if (v.isInitialized &&
+        v.duration > Duration.zero &&
+        v.position >= v.duration - const Duration(milliseconds: 80)) {
+      _finishVideo();
+    }
+  }
+
+  void _finishVideo() {
+    if (!_videoDone.isCompleted) _videoDone.complete();
   }
 
   // ============================================================
@@ -41,10 +113,10 @@ class _SplashScreenState extends State<SplashScreen> {
 
     try {
       // ========================================================
-      // SPLASH DELAY
+      // SPLASH VIDEO (replaces the old 2 second delay)
       // ========================================================
 
-      await Future.delayed(const Duration(seconds: 2));
+      await _videoDone.future.timeout(_maxVideoWait, onTimeout: () {});
 
       if (!mounted) return;
 
@@ -115,12 +187,12 @@ class _SplashScreenState extends State<SplashScreen> {
 
       debugPrint(
         "🔑 ACCESS TOKEN EXISTS: "
-            "${accessToken != null && accessToken!.isNotEmpty}",
+            "${accessToken != null && accessToken.isNotEmpty}",
       );
 
       debugPrint(
         "🔄 REFRESH TOKEN EXISTS: "
-            "${refreshToken != null && refreshToken!.isNotEmpty}",
+            "${refreshToken != null && refreshToken.isNotEmpty}",
       );
 
       // ========================================================
@@ -270,7 +342,6 @@ class _SplashScreenState extends State<SplashScreen> {
         // ======================================================
         // SUCCESS
         // ======================================================
-
         success: (meApiData) async {
           debugPrint("✅ GET ME API SUCCESS");
 
@@ -756,17 +827,24 @@ class _SplashScreenState extends State<SplashScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final c = _videoController;
+    final ready = c != null && c.value.isInitialized;
+
     return Scaffold(
-      backgroundColor: AppColors.appRedColor,
+      backgroundColor: AppColors.appRedColor, // shown until the video is ready
       body: SizedBox.expand(
-        child: Center(
-          child: Image.asset(
-            'assets/images/app_icon.png',
-            width: 120.w,
-            height: 120.h,
-            fit: BoxFit.contain,
+        child: ready
+            ? ClipRect(
+          child: FittedBox(
+            fit: BoxFit.cover, // fills the full screen on every phone
+            child: SizedBox(
+              width: c.value.size.width,
+              height: c.value.size.height,
+              child: VideoPlayer(c),
+            ),
           ),
-        ),
+        )
+            : const SizedBox.shrink(),
       ),
     );
   }

@@ -1109,7 +1109,14 @@ class EditableItemWidget extends StatelessWidget {
       final isHttp =
           source.startsWith('http://') || source.startsWith('https://');
 
-      final image = isHttp
+      final cleanSource = source.toLowerCase().split('?').first.split('#').first;
+      final isSvgUrl = cleanSource.endsWith('.svg') || cleanSource.endsWith('.svgz');
+      final image = isHttp && isSvgUrl
+          ? _FallbackNetworkImage(
+        url: source,
+        fit: isBackground ? BoxFit.cover : BoxFit.fill,
+      )
+          : isHttp
           ? Image.network(
         source,
         // Per-image loader while this image downloads.
@@ -2405,7 +2412,6 @@ class _FabricAbsoluteClipper extends CustomClipper<Path> {
 /// Down-sampled alpha masks of item images, used for pixel-accurate tapping.
 class ItemAlphaCache {
   static final Map<String, _AlphaMask?> _masks = {};
-  static final Set<String> _loading = {};
   static const int _maxSide = 192;
 
   static final Map<String, double> _opaque = {};
@@ -2431,8 +2437,18 @@ class ItemAlphaCache {
   /// Returns the mask when ready; otherwise starts decoding and returns null.
   static _AlphaMask? maskFor(String url) {
     if (_masks.containsKey(url)) return _masks[url];
-    if (_loading.add(url)) _load(url);
+    _inflight.putIfAbsent(url, () => _load(url));
     return null;
+  }
+
+  static final Map<String, Future<void>> _inflight = {};
+
+  /// Completes when the picture is downloaded, decoded and its alpha mask is
+  /// ready (also when decoding failed). The editor awaits this before it is
+  /// shown, so the first tap / background detection are right from the start.
+  static Future<void> ensureLoaded(String url) {
+    if (_masks.containsKey(url)) return Future<void>.value();
+    return _inflight.putIfAbsent(url, () => _load(url));
   }
 
   static Future<void> _load(String url) async {
@@ -2551,6 +2567,14 @@ class _FallbackData {
   const _FallbackData({this.svgText, this.png});
   final String? svgText;
   final Uint8List? png;
+}
+
+/// Downloads + converts an image the native decoder can not read (SVG, ...)
+/// ahead of time; the layer then shows it instantly. Never throws.
+Future<void> preloadFallbackImage(String url) async {
+  try {
+    await _FallbackNetworkImage.load(url);
+  } catch (_) {}
 }
 
 /// Used when Android's native decoder rejects a network image. Downloads the

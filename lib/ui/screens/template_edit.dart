@@ -22,7 +22,11 @@ import 'package:mmb_app/ui/screens/widget/canva_color_picker.dart';
 import 'package:mmb_app/ui/screens/widget/dwonload_widget.dart';
 import 'package:mmb_app/ui/screens/widget/empty_state.dart';
 import 'package:mmb_app/ui/screens/video_widget/editor_video.dart'
-    show kExportVideoSeekers, kExportVideoLengthsMs;
+    show
+        kExportVideoSeekers,
+        kExportVideoLengthsMs,
+        preloadEditorVideo,
+        disposePreloadedEditorVideos;
 import 'package:mmb_app/ui/screens/widget/subscriotion_refresh.dart';
 import 'package:mmb_app/utils/theme/app.colors.dart';
 import 'package:mmb_app/utils/theme/app.fonts.dart';
@@ -4842,6 +4846,7 @@ class _EditorViewState extends State<EditorView> {
       }
     }
 
+    disposePreloadedEditorVideos();
     _musicPositionSubscription?.cancel();
     _musicDurationSubscription?.cancel();
     _musicCompleteSubscription?.cancel();
@@ -4860,7 +4865,6 @@ class _EditorViewState extends State<EditorView> {
   // images popping in one by one.
   bool _initDone = false;
   bool _assetsReady = false;
-  bool _assetsPreloadStarted = false;
   int _assetsTotal = 0;
   int _assetsLoaded = 0;
 
@@ -4869,72 +4873,153 @@ class _EditorViewState extends State<EditorView> {
     caseSensitive: false,
   );
 
-  Future<void> _preloadCanvasAssets() async {
-    if (_assetsPreloadStarted || !mounted) return;
-    _assetsPreloadStarted = true;
-    try {
-      final provider = context.read<EditorProvider>();
-      final imageSources = <String>{};
-      final otherSources = <String>{};
-      for (final it in provider.items) {
-        final type = (it.type ?? '').trim().toLowerCase();
-        final src = (it.contentUrl ?? '').trim();
-        if (src.isEmpty) continue;
-        if (type == 'image') {
-          imageSources.add(src);
-        } else if ((type == 'svg_group' || type == 'svg_element') &&
-            src.startsWith('http') &&
-            _rasterUrl.hasMatch(src)) {
-          otherSources.add(src);
-        }
-      }
-      final all = <String>{...imageSources, ...otherSources};
-      // Masks saved with the project: download them now so they are ready
-      // (and cached) before the canvas is shown.
-      final maskSources = <String>{};
-      for (final it in provider.items) {
-        final m = provider.imageMaskUrl(it.id ?? '')?.trim() ?? '';
-        if (m.isNotEmpty) maskSources.add(m);
-      }
-      if (mounted) {
-        setState(() {
-          _assetsTotal = all.length;
-          _assetsLoaded = 0;
-        });
-      }
+  bool _assetsPreloading = false;
+  final Set<String> _preloadedSources = <String>{};
+  final Set<String> _preloadedMasks = <String>{};
+  final Set<String> _preloadedFontKeys = <String>{};
 
-      await Future.wait(
-        all.map((src) async {
-          try {
-            if (!mounted) return;
-            final ImageProvider p =
-                (src.startsWith('http://') || src.startsWith('https://'))
-                ? CachedNetworkImageProvider(src)
-                : FileImage(
-                    File(
-                      src.startsWith('file://')
-                          ? src.replaceFirst('file://', '')
-                          : src,
-                    ),
-                  );
-            await precacheImage(
-              p,
-              context,
-              onError: (_, __) {},
-            ).timeout(const Duration(seconds: 25), onTimeout: () {});
-            // Warm the alpha mask used for pixel-accurate tapping.
-            if (imageSources.contains(src)) ItemAlphaCache.maskFor(src);
-          } catch (_) {}
-          if (mounted) setState(() => _assetsLoaded++);
-        }),
-      );
-      await Future.wait(
-        maskSources.map(
-          (u) => ItemMaskCache.load(u).then<void>((_) {}, onError: (_) {}),
-        ),
-      );
+  /// Starts downloading the Google Font of every text layer and waits until
+  /// all of them are ready. Text is measured with the real font from the very
+  /// first frame, so a word never wraps ("SAL" / "E") because the box was
+  /// measured with the narrower fallback font.
+  Future<void> _preloadFonts(EditorProvider provider) async {
+    try {
+      var any = false;
+      for (final it in provider.allPageItems) {
+        if (!EditableItemWidget.isTextType(it.type)) continue;
+        final key = '${it.id}|${it.fontFamily}';
+        if (!_preloadedFontKeys.add(key)) continue;
+        // Building the style is what makes google_fonts start the download.
+        EditableItemWidget.buildTextStyle(it, provider);
+        any = true;
+      }
+      if (any) {
+        await GoogleFonts.pendingFonts().timeout(const Duration(seconds: 20));
+      }
     } catch (_) {}
-    if (mounted) setState(() => _assetsReady = true);
+  }
+
+  static bool _isSvgUrl(String src) {
+    final clean = src.toLowerCase().split('?').first.split('#').first;
+    return clean.endsWith('.svg') || clean.endsWith('.svgz');
+  }
+
+  /// Everything the editor shows that is not loaded yet. Pictures of ALL pages
+  /// (so changing page never pops images in), videos of the open page only
+  /// (each initialised video holds a native player).
+  /// Result: source -> 'image' | 'raster' | 'svgurl' | 'video'.
+  Map<String, String> _collectPreloadSources(EditorProvider provider) {
+    final out = <String, String>{};
+    for (final it in provider.allPageItems) {
+      final type = (it.type ?? '').trim().toLowerCase();
+      final src = (it.contentUrl ?? '').trim();
+      if (src.isEmpty || type == 'video') continue;
+      if (_preloadedSources.contains(src)) continue;
+      final isHttp = src.startsWith('http://') || src.startsWith('https://');
+      if (_isSvgUrl(src)) {
+        // Rendered through the cached fallback loader (editable.dart).
+        if (isHttp && type == 'image') out[src] = 'svgurl';
+        continue;
+      }
+      if (type == 'image') {
+        out[src] = 'image';
+      } else if (_rasterUrl.hasMatch(src) ||
+          provider.isCanvasBackgroundItem(it)) {
+        // svg_group / svg_element rasters, page background (any item type).
+        out[src] = 'raster';
+      }
+    }
+    for (final it in provider.items) {
+      if ((it.type ?? '').trim().toLowerCase() != 'video') continue;
+      final src = (it.contentUrl ?? '').trim();
+      if (!src.startsWith('http') || _preloadedSources.contains(src)) continue;
+      out[src] = 'video';
+    }
+    return out;
+  }
+
+  Future<void> _preloadCanvasAssets() async {
+    if (_assetsPreloading || !mounted) return;
+    _assetsPreloading = true;
+    try {
+      // Decoded pictures must stay in memory until the canvas has used them
+      // (the default 100 MB cache would evict big backgrounds again).
+      final imageCache = PaintingBinding.instance.imageCache;
+      if (imageCache.maximumSizeBytes < 256 * 1024 * 1024) {
+        imageCache.maximumSizeBytes = 256 * 1024 * 1024;
+      }
+      final provider = context.read<EditorProvider>();
+      // Items can still arrive while we download (brand frame, project
+      // create, other pages): keep going until nothing new is left.
+      for (var pass = 0; pass < 6 && mounted; pass++) {
+        await _preloadFonts(provider);
+        if (!mounted) break;
+        final fresh = _collectPreloadSources(provider);
+        final maskSources = <String>{};
+        for (final it in provider.allPageItems) {
+          final m = provider.imageMaskUrl(it.id ?? '')?.trim() ?? '';
+          if (m.isNotEmpty && _preloadedMasks.add(m)) maskSources.add(m);
+        }
+        if (fresh.isEmpty && maskSources.isEmpty) break;
+        _preloadedSources.addAll(fresh.keys);
+        if (mounted) setState(() => _assetsTotal += fresh.length);
+
+        await Future.wait(
+          fresh.entries.map((e) async {
+            final src = e.key;
+            final kind = e.value;
+            try {
+              if (!mounted) return;
+              if (kind == 'video') {
+                await preloadEditorVideo(src);
+              } else if (kind == 'svgurl') {
+                await preloadFallbackImage(
+                  src,
+                ).timeout(const Duration(seconds: 20));
+              } else {
+                // Same provider the canvas uses (Image.network ->
+                // NetworkImage), otherwise the canvas downloads it again.
+                final ImageProvider p =
+                    (src.startsWith('http://') || src.startsWith('https://'))
+                    ? NetworkImage(src)
+                    : FileImage(
+                        File(
+                          src.startsWith('file://')
+                              ? src.replaceFirst('file://', '')
+                              : src,
+                        ),
+                      );
+                await precacheImage(
+                  p,
+                  context,
+                  onError: (_, __) {},
+                ).timeout(const Duration(seconds: 25), onTimeout: () {});
+                // Alpha mask: until it is ready a canvas-sized picture is
+                // treated as a normal layer and would change role
+                // (background <-> image) after the editor is visible.
+                if (kind == 'image') {
+                  await ItemAlphaCache.ensureLoaded(
+                    src,
+                  ).timeout(const Duration(seconds: 10));
+                }
+              }
+            } catch (_) {}
+            if (mounted) setState(() => _assetsLoaded++);
+          }),
+        );
+        await Future.wait(
+          maskSources.map(
+            (u) => ItemMaskCache.load(u).then<void>((_) {}, onError: (_) {}),
+          ),
+        );
+      }
+    } catch (_) {}
+    _assetsPreloading = false;
+    // Only open the editor once the design is imported (_initDone) AND the
+    // last pass found nothing left to download.
+    if (mounted && _initDone && !_assetsReady) {
+      setState(() => _assetsReady = true);
+    }
   }
 
   Widget _buildEditorLoader(bool isDark) {
@@ -15678,6 +15763,56 @@ class _InteractiveBackgroundLayerState
   double _startScale = 1.0;
   double _startRotation = 0.0;
 
+  // Loader shown on top of the background until its picture is downloaded
+  // and decoded (so the template never shows a half-drawn canvas).
+  bool _bgReady = true;
+  String _bgSrc = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _watchBackgroundSource();
+  }
+
+  @override
+  void didUpdateWidget(covariant _InteractiveBackgroundLayer oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if ((oldWidget.item.contentUrl ?? '').trim() !=
+        (widget.item.contentUrl ?? '').trim()) {
+      _watchBackgroundSource();
+    }
+  }
+
+  void _watchBackgroundSource() {
+    final src = (widget.item.contentUrl ?? '').trim();
+    final type = (widget.item.type ?? '').trim().toLowerCase();
+    _bgSrc = src;
+    final clean = src.toLowerCase().split('?').first;
+    final isRaster =
+        src.startsWith('http') &&
+        type != 'video' &&
+        !clean.endsWith('.svg') &&
+        !clean.endsWith('.svgz');
+    if (!isRaster) {
+      _bgReady = true;
+      return;
+    }
+    _bgReady = false;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      try {
+        await precacheImage(
+          NetworkImage(src),
+          context,
+          onError: (_, __) {},
+        ).timeout(const Duration(seconds: 25), onTimeout: () {});
+      } catch (_) {}
+      if (mounted && _bgSrc == src && !_bgReady) {
+        setState(() => _bgReady = true);
+      }
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final item = widget.item;
@@ -15776,6 +15911,27 @@ class _InteractiveBackgroundLayerState
                       ),
                     ),
                   ),
+                ),
+              ),
+            ),
+            // Loader until the background picture is ready.
+            Positioned.fill(
+              child: IgnorePointer(
+                child: AnimatedOpacity(
+                  opacity: _bgReady ? 0.0 : 1.0,
+                  duration: const Duration(milliseconds: 220),
+                  child: _bgReady
+                      ? const SizedBox.shrink()
+                      : const ColoredBox(
+                          color: Color(0xFFECEFF1),
+                          child: Center(
+                            child: SizedBox(
+                              width: 28,
+                              height: 28,
+                              child: CircularProgressIndicator(strokeWidth: 2.5),
+                            ),
+                          ),
+                        ),
                 ),
               ),
             ),
