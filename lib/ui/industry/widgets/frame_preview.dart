@@ -207,12 +207,7 @@ class BrandHeaderBar extends StatelessWidget {
             'Selected Brand Frame',
             style: TextStyle(fontSize: 14.sp, fontWeight: FontWeight.w700),
           ),
-          const Spacer(),
-          AppText(
-            'Enable/Disable',
-            style: TextStyle(fontSize: 12.sp, fontWeight: FontWeight.w500),
-          ),
-          SizedBox(width: 6.w),
+          Spacer(),
           Switch(
             value: enabled,
             activeTrackColor: kBrandRed,

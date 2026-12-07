@@ -1773,13 +1773,7 @@ class _EditorViewState extends State<EditorView> {
     return true;
   }
 
-  /// Edit button + ON / OFF toggle shown in the "My Frames" header.
-  Widget _brandFrameActions({
-    required BuildContext sheetContext,
-    required BusinessProfileProvider bp,
-    required bool hasFrames,
-    required Color textColor,
-  }) {
+  Widget _brandFrameSwitch() {
     const accent = Color(0xFFFF252D);
 
     return ListenableBuilder(
@@ -1787,41 +1781,50 @@ class _EditorViewState extends State<EditorView> {
         ActiveBrandFrame.instance,
         _showBrandFrame,
       ]),
-      builder: (_, __) {
-        final isActive = ActiveBrandFrame.instance.isActive;
-        if (!hasFrames && !isActive) return const SizedBox.shrink();
+      builder: (context, child) {
+        if (!ActiveBrandFrame.instance.isActive) {
+          return const SizedBox.shrink();
+        }
 
-        return Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            InkWell(
-              onTap: () {
-                Navigator.pop(sheetContext);
-                _openBusinessFrames(bp);
-              },
-              child: Image.asset(
-                "assets/images/edit_profile1.png",
-                width: 25,
-                height: 25,
-              ),
-            ),
-            SizedBox(width: 2),
-            if (isActive) ...[
-              AppText(
-                _showBrandFrame.value ? 'ON' : 'OFF',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: textColor,
-                ),
-              ),
-              Switch(
-                value: _showBrandFrame.value,
-                activeTrackColor: accent,
-                onChanged: _setBrandFrameVisible,
-              ),
-            ],
-          ],
+        return Transform.scale(
+          scale: 0.85,
+          child: Switch(
+            value: _showBrandFrame.value,
+            activeTrackColor: accent,
+            materialTapTargetSize:
+            MaterialTapTargetSize.shrinkWrap,
+            onChanged: _setBrandFrameVisible,
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _brandFrameActions({
+    required BuildContext sheetContext,
+    required BusinessProfileProvider bp,
+    required bool hasFrames,
+    required Color textColor,
+  }) {
+    return ListenableBuilder(
+      listenable: ActiveBrandFrame.instance,
+      builder: (context, child) {
+        final isActive = ActiveBrandFrame.instance.isActive;
+
+        if (!hasFrames && !isActive) {
+          return const SizedBox.shrink();
+        }
+
+        return InkWell(
+          onTap: () {
+            Navigator.pop(sheetContext);
+            _openBusinessFrames(bp);
+          },
+          child: Image.asset(
+            'assets/images/edit_profile1.png',
+            width: 25,
+            height: 25,
+          ),
         );
       },
     );
@@ -2030,15 +2033,26 @@ class _EditorViewState extends State<EditorView> {
                                 color: textColor,
                               ),
                             ),
+
+                            const SizedBox(width: 8),
+
+                            _brandFrameSwitch(),
+
                             const Spacer(),
+
                             _brandFrameActions(
                               sheetContext: modalContext,
                               bp: p,
                               hasFrames: frames.isNotEmpty,
                               textColor: textColor,
                             ),
-                            const SizedBox(width: 4),
-                            _sheetCloseButton(modalContext, isDark: isDark),
+
+                            const SizedBox(width: 8),
+
+                            _sheetCloseButton(
+                              modalContext,
+                              isDark: isDark,
+                            ),
                           ],
                         ),
                       ),
@@ -4810,9 +4824,7 @@ class _EditorViewState extends State<EditorView> {
 
   @override
   void dispose() {
-    SubscriptionRefresh.instance.removeListener(
-      _onSubscriptionChangedInEditor,
-    );
+    SubscriptionRefresh.instance.removeListener(_onSubscriptionChangedInEditor);
     _projectSaveTimer?.cancel();
 
     // Final save when the editor closes. dispose() must be synchronous: no
@@ -12434,14 +12446,14 @@ class _EditorViewState extends State<EditorView> {
     _showEditorSheet<void>(
       context: context,
       backgroundColor: Colors.transparent,
-      fitContent: true,            // 1. add this line
+      fitContent: true, // 1. add this line
       builder: (ctx) => SafeArea(
         child: _sheetShell(
           isDark: isDark,
           title: 'Layer',
-          shrink: true,            // 2. add this line
+          shrink: true, // 2. add this line
           child: Column(
-            mainAxisSize: MainAxisSize.min,   // 3. add this line
+            mainAxisSize: MainAxisSize.min, // 3. add this line
             children: [
               Row(
                 children: [
@@ -12451,9 +12463,16 @@ class _EditorViewState extends State<EditorView> {
                         provider.bringToFront(id);
                         Navigator.pop(ctx);
                       },
-                      icon: Image.asset("assets/images/forward-item.png",width: 20,height: 20,),
+                      icon: Image.asset(
+                        "assets/images/forward-item.png",
+                        width: 20,
+                        height: 20,
+                      ),
 
-                      label:  AppText('Forward',style: TextStyle(color: grayText),),
+                      label: AppText(
+                        'Forward',
+                        style: TextStyle(color: grayText),
+                      ),
                     ),
                   ),
                   const SizedBox(width: 8),
@@ -12463,8 +12482,15 @@ class _EditorViewState extends State<EditorView> {
                         provider.sendToBack(id);
                         Navigator.pop(ctx);
                       },
-                      icon: Image.asset("assets/images/backward-item.png",width: 20,height: 20,),
-                      label:  AppText('Backward',style: TextStyle(color: grayText),),
+                      icon: Image.asset(
+                        "assets/images/backward-item.png",
+                        width: 20,
+                        height: 20,
+                      ),
+                      label: AppText(
+                        'Backward',
+                        style: TextStyle(color: grayText),
+                      ),
                     ),
                   ),
                 ],
@@ -12477,8 +12503,15 @@ class _EditorViewState extends State<EditorView> {
                         provider.bringToFront(id);
                         Navigator.pop(ctx);
                       },
-                      icon: Image.asset("assets/images/to_front.png",width: 20,height: 20,),
-                      label:  AppText('To Front',style: TextStyle(color: grayText),),
+                      icon: Image.asset(
+                        "assets/images/to_front.png",
+                        width: 20,
+                        height: 20,
+                      ),
+                      label: AppText(
+                        'To Front',
+                        style: TextStyle(color: grayText),
+                      ),
                     ),
                   ),
                   const SizedBox(width: 8),
@@ -12488,13 +12521,20 @@ class _EditorViewState extends State<EditorView> {
                         provider.sendToBack(id);
                         Navigator.pop(ctx);
                       },
-                      icon: Image.asset("assets/images/to_back.png",width: 20,height: 20,),
-                      label:  AppText('To Back',style: TextStyle(color: grayText),),
+                      icon: Image.asset(
+                        "assets/images/to_back.png",
+                        width: 20,
+                        height: 20,
+                      ),
+                      label: AppText(
+                        'To Back',
+                        style: TextStyle(color: grayText),
+                      ),
                     ),
                   ),
                 ],
               ),
-            /*  const Align(
+              /*  const Align(
                 alignment: Alignment.centerLeft,
                 child: AppText(
                   'Nudge',
@@ -12510,7 +12550,6 @@ class _EditorViewState extends State<EditorView> {
       ),
     );
   }
-
 
   Widget _flipOption(IconData icon, String label, VoidCallback onTap) {
     return InkWell(
@@ -15928,7 +15967,9 @@ class _InteractiveBackgroundLayerState
                             child: SizedBox(
                               width: 28,
                               height: 28,
-                              child: CircularProgressIndicator(strokeWidth: 2.5),
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2.5,
+                              ),
                             ),
                           ),
                         ),

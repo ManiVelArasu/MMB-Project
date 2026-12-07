@@ -24,11 +24,17 @@ class TemplateRepository {
 
   Future<ApiResult<TemplatesResponseModel>> templateApi({
     String? category,
+    String? industry,
   }) async {
     final Map<String, dynamic> queryParams = {};
 
     if (category != null && category.trim().isNotEmpty) {
       queryParams["category"] = category.trim();
+    }
+
+    // Celebrate Moments / Devotional children send the industry too.
+    if (industry != null && industry.trim().isNotEmpty) {
+      queryParams["industry"] = industry.trim();
     }
 
     return await ApiRepository.instance.request<TemplatesResponseModel>(

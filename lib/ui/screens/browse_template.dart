@@ -27,10 +27,16 @@ import '../shimmer/app_loading.dart';
 /// "Browse Categories" screen: category sheet + IMAGE / VIDEO / POST SIZE
 /// tabs + templates grid (HomeRepository.templatesByCategory).
 class BrowseTemplatesScreen extends StatelessWidget {
-  const BrowseTemplatesScreen({super.key, this.initialSlug, this.initialTag});
+  const BrowseTemplatesScreen({
+    super.key,
+    this.initialSlug,
+    this.initialTag,
+    this.initialTagLabel,
+  });
 
   final String? initialSlug;
   final String? initialTag;
+  final String? initialTagLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -38,17 +44,23 @@ class BrowseTemplatesScreen extends StatelessWidget {
 
     String? slug = initialSlug;
     String? tag = initialTag;
+    String? tagLabel = initialTagLabel;
 
     if (args is Map) {
       final s = args['slug']?.toString().trim() ?? '';
       final t = args['tag']?.toString().trim() ?? '';
+      final l = args['tagLabel']?.toString().trim() ?? '';
       if (s.isNotEmpty) slug = s;
       if (t.isNotEmpty) tag = t;
+      if (l.isNotEmpty) tagLabel = l;
     }
 
     return ChangeNotifierProvider(
-      create: (_) =>
-          BrowseTemplatesProvider(initialSlug: slug, initialTag: tag),
+      create: (_) => BrowseTemplatesProvider(
+        initialSlug: slug,
+        initialTag: tag,
+        initialTagLabel: tagLabel,
+      ),
       child: const _BrowseView(),
     );
   }

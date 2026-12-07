@@ -48,6 +48,7 @@ class HomeScreenProvider extends ChangeNotifier {
     if (_isDisposed) return;
     super.notifyListeners();
   }
+
   String _selectedMySpace = '';
 
   String get selectedMySpace => _selectedMySpace;
@@ -376,6 +377,43 @@ class HomeScreenProvider extends ChangeNotifier {
   }
 
   // ============================================================
+  // NETWORK HELPERS (retry + batching)
+  // ============================================================
+
+  /// Last successful `template-categories?tree=1` result. Used when a later
+  /// call fails, so "Celebrate Moments" / "Devotional" do not disappear.
+  List<dynamic> _lastTreeCategories = [];
+
+  /// Calls the tree API and retries (the server sometimes answers with
+  /// "Connection reset by peer").
+  Future<dynamic> _fetchCategoryTree() async {
+    dynamic result;
+    for (var attempt = 0; attempt < 3; attempt++) {
+      if (attempt > 0) {
+        await Future.delayed(Duration(milliseconds: 700 * attempt));
+      }
+      result = await HomeRepository.instance.templateCategoryTree();
+      if (result.isSuccess && result.data?.success == true) return result;
+      debugPrint(
+        '⚠️ Tree API attempt ${attempt + 1}/3 failed: '
+            '${result.error?.message}',
+      );
+    }
+    return result;
+  }
+
+  /// Runs the requests a few at a time, so the server is not flooded with
+  /// ~20 calls at once.
+  Future<void> _runInBatches(
+      List<Future<void> Function()> tasks, {
+        int size = 4,
+      }) async {
+    for (var i = 0; i < tasks.length; i += size) {
+      await Future.wait(tasks.skip(i).take(size).map((task) => task()));
+    }
+  }
+
+  // ============================================================
   // LOAD CATEGORIES
   // ============================================================
 
@@ -395,12 +433,22 @@ class HomeScreenProvider extends ChangeNotifier {
         if (response.success == true) {
           final homepageCategories = response.data ?? [];
 
-          final treeResult = await HomeRepository.instance
-              .templateCategoryTree();
+          // Tree (children of the categories) - retried, and the last good
+          // tree is kept if this call fails.
+          final treeResult = await _fetchCategoryTree();
 
           if (treeResult.isSuccess && treeResult.data?.success == true) {
-            final treeCategories = treeResult.data?.data ?? [];
+            _lastTreeCategories = treeResult.data?.data ?? [];
+          } else {
+            debugPrint(
+              "⚠️ Tree category API failed: "
+                  "${treeResult.error?.message ?? 'Unknown error'}",
+            );
+          }
 
+          final treeCategories = _lastTreeCategories;
+
+          if (treeCategories.isNotEmpty) {
             final treeBySlug = <String, dynamic>{};
             final treeByName = <String, dynamic>{};
 
@@ -433,15 +481,11 @@ class HomeScreenProvider extends ChangeNotifier {
           } else {
             // Keep homepage categories even if the optional tree request fails.
             _templateCategories = homepageCategories;
-            debugPrint(
-              "⚠️ Tree category API failed: "
-                  "${treeResult.error?.message ?? 'Unknown error'}",
-            );
           }
 
           debugPrint("✅ Homepage Categories: ${_templateCategories.length}");
 
-          final templateRequests = <Future<void>>[];
+          final templateRequests = <Future<void> Function()>[];
 
           for (final category in _templateCategories) {
             final categoryName = category.name?.trim().toLowerCase() ?? '';
@@ -473,7 +517,7 @@ class HomeScreenProvider extends ChangeNotifier {
                       "[$childSlug]",
                 );
 
-                templateRequests.add(fetchTemplatesByCategory(childSlug));
+                templateRequests.add(() => fetchTemplatesByCategory(childSlug));
               }
 
               continue;
@@ -484,11 +528,14 @@ class HomeScreenProvider extends ChangeNotifier {
             // =====================================================
 
             if (categorySlug.isNotEmpty) {
-              templateRequests.add(fetchTemplatesByCategory(categorySlug));
+              templateRequests.add(
+                    () => fetchTemplatesByCategory(categorySlug),
+              );
             }
           }
 
-          await Future.wait(templateRequests);
+          // A few requests at a time (not ~20 together).
+          await _runInBatches(templateRequests);
 
           _categoryErrorMessage = null;
         } else {
@@ -624,6 +671,11 @@ class HomeScreenProvider extends ChangeNotifier {
           '${date.month.toString().padLeft(2, '0')}-'
           '${date.day.toString().padLeft(2, '0')}';
 
+  bool _isYoutubeCategory(String slug) {
+    final s = slug.trim().toLowerCase();
+    return s == 'youtube-thumbnails' || s.contains('youtube');
+  }
+
   Future<void> fetchTemplatesByCategory(String slug) async {
     final categorySlug = slug.trim();
 
@@ -636,9 +688,16 @@ class HomeScreenProvider extends ChangeNotifier {
     _templateErrorByCategory[categorySlug] = null;
 
     try {
+      // Only "YouTube Thumbnails" is loaded with the industry.
+      var industry = '';
+      if (_isYoutubeCategory(categorySlug)) {
+        final prefs = await SharedPreferences.getInstance();
+        industry = await _resolveIndustrySlug(prefs);
+      }
+
       final result = await HomeRepository.instance.templatesByCategory(
         categorySlug,
-        '',
+        industry,
       );
 
       if (result.isSuccess && result.data != null) {
@@ -1116,6 +1175,7 @@ class HomeScreenProvider extends ChangeNotifier {
 
     // Templates
     _templateCategories = [];
+    _lastTreeCategories = []; // new user -> do not reuse the old tree
     _templatesByCategory.clear();
     _templateLoadingByCategory.clear();
     _templateErrorByCategory.clear();

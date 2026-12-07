@@ -24,9 +24,15 @@ class BrowseCategory {
 /// Provider for the "Browse Categories" screen.
 /// Uses HomeRepository.templatesByCategory(slug).
 class BrowseTemplatesProvider extends ChangeNotifier {
-  BrowseTemplatesProvider({String? initialSlug, String? initialTag}) {
+  BrowseTemplatesProvider({
+    String? initialSlug,
+    String? initialTag,
+    String? initialTagLabel,
+  }) {
     final tag = initialTag?.trim() ?? '';
     _tag = tag.isEmpty ? null : tag;
+    final label = initialTagLabel?.trim() ?? '';
+    _tagLabel = (_tag == null || label.isEmpty) ? null : label;
     _init(initialSlug);
     _loadLanguages();
     _loadSizes();
@@ -223,13 +229,32 @@ class BrowseTemplatesProvider extends ChangeNotifier {
   }
 
   // ---------------- actions ----------------
+  /// Industry (parent category) slug of the user's business - "My Brand
+  /// Posts" are the templates of this category.
+  String _businessSlug() {
+    try {
+      return (commonProvider.business?.businessCategory?.parent?.slug ?? '')
+          .toString()
+          .trim();
+    } catch (_) {
+      return '';
+    }
+  }
+
   Future<void> _init(String? initialSlug) async {
     var slug = initialSlug?.trim() ?? '';
+
+    // Opened with a tag (My Brand Posts) but no slug: use the business
+    // category, so the tag's templates load (and, once the tag is removed,
+    // all the templates of that category).
+    if (slug.isEmpty && _tag != null) slug = _businessSlug();
 
     if (slug.isEmpty) {
       final prefs = await SharedPreferences.getInstance();
       slug = (prefs.getString('saved_category_slug') ?? '').trim();
     }
+
+    if (slug.isEmpty) slug = _businessSlug();
 
     if (slug.isEmpty && _categories.isNotEmpty) {
       slug = _categories.first.slug;

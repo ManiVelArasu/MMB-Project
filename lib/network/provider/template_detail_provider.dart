@@ -413,7 +413,7 @@ class TemplateDetailProvider extends ChangeNotifier {
     return (w / h) < 0.6 ? 'Story / Reel (9:16)' : 'Post Portrait (4:5)';
   }
 
-  Future<void> getTemplatesByCategory(String slug) async {
+  Future<void> getTemplatesByCategory(String slug, {String industry = ''}) async {
     final category = slug.trim();
     if (category.isEmpty) {
       debugPrint("❌ Category slug empty");
@@ -430,7 +430,10 @@ class TemplateDetailProvider extends ChangeNotifier {
     notifyListeners();
 
     try {
-      final result = await repository.templateApi(category: category);
+      final result = await repository.templateApi(
+        category: category,
+        industry: industry,
+      );
 
       result.when(
         success: (TemplatesResponseModel response) {
