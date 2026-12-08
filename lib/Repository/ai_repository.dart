@@ -27,8 +27,14 @@ class AiRepository {
   );
 
   /// POST ai/operations/image.standard  -> job id
-  Future<ApiResult<dynamic>> generateImage(String prompt) =>
-      _operation(ApiEndpoints.aiOpImageStandard, {"prompt": prompt});
+  /// Body: {"aspect_ratio": "9:16", "prompt": "..."}
+  Future<ApiResult<dynamic>> generateImage({
+    required String prompt,
+    required String aspectRatio,
+  }) => _operation(ApiEndpoints.aiOpImageStandard, {
+    "aspect_ratio": aspectRatio,
+    "prompt": prompt,
+  });
 
   /// GET ai/jobs/{jobId}
   Future<ApiResult<dynamic>> job(String jobId) =>

@@ -20,6 +20,8 @@ import kotlin.math.min
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlin.coroutines.suspendCoroutine
+import android.os.Bundle
+import android.view.WindowManager
 
 class MainActivity : FlutterActivity() {
     private val CHANNEL = "com.mobile.mmb.project_mmb/background_removal"
@@ -128,8 +130,6 @@ class MainActivity : FlutterActivity() {
 
         applyMaskToBitmapFast(bitmap, mask)
     }
-
-    // 🔥 ULTRA-FAST BULK PIXEL PROCESSING (10x faster than setPixel loop)
     private fun applyMaskToBitmapFast(
         original: Bitmap,
         mask: SegmentationMask
@@ -247,5 +247,12 @@ class MainActivity : FlutterActivity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         if (picker?.onActivityResult(requestCode, resultCode, data) == true) return
         super.onActivityResult(requestCode, resultCode, data)
+    }
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        window.setFlags(
+            WindowManager.LayoutParams.FLAG_SECURE,
+            WindowManager.LayoutParams.FLAG_SECURE
+        )
     }
 }

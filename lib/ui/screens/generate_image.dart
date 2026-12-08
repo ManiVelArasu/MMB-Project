@@ -3,8 +3,6 @@ import 'package:mmb_app/component/app_toast.dart';
 import 'package:mmb_app/component/custom_widget.dart';
 import 'package:provider/provider.dart';
 
-
-
 import '../../component/appbar_widget.dart';
 import '../../network/provider/ai_hub_provider.dart';
 import '../../utils/theme/app.fonts.dart';
@@ -22,7 +20,7 @@ class GenerateImagesScreen extends StatelessWidget {
     // If AiHubProvider is already registered above this route, remove this
     // ChangeNotifierProvider wrapper and return const _GenerateImagesView().
     return ChangeNotifierProvider<AiHubProvider>(
-      create: (_) => AiHubProvider(),
+      create: (_) => AiHubProvider()..loadCredits(),
       child: const _GenerateImagesView(),
     );
   }
@@ -110,7 +108,6 @@ class _GenerateImagesView extends StatelessWidget {
                               controller: provider.promptImageController,
                               minLines: 4,
                               maxLines: 5,
-                              onChanged: provider.updateImagePrompt,
                               decoration: const InputDecoration(
                                 hintText: 'Describe the image you want to generate...',
                                 hintStyle: TextStyle(fontSize: 11, color: Color(0xFFBDBDBD)),
@@ -174,11 +171,17 @@ class _GenerateImagesView extends StatelessWidget {
                         children: [
                           const Icon(Icons.auto_awesome, color: _red, size: 14),
                           const SizedBox(width: 8),
-                          AppText('${provider.creditsAvailable} AI Credits Available',
-                              style:  TextStyle(fontSize: AppFontSize.fontSize14, fontWeight: FontWeight.w400, )),
-                          const SizedBox(width: 5),
-                          AppText('${provider.creditsUsed} credits will be used',
-                              style:  TextStyle(fontSize: AppFontSize.fontSize14, fontWeight: FontWeight.w400,color: _red)),
+                          Expanded(
+                            child: Wrap(
+                              spacing: 5,
+                              children: [
+                                AppText('${provider.creditsLabel} AI Credits Available',
+                                    style: TextStyle(fontSize: AppFontSize.fontSize14, fontWeight: FontWeight.w400)),
+                                AppText('${provider.creditsUsed} credit will be used',
+                                    style: TextStyle(fontSize: AppFontSize.fontSize14, fontWeight: FontWeight.w400, color: _red)),
+                              ],
+                            ),
+                          ),
                         ],
                       ),
                       if (provider.errorMessage != null) ...[

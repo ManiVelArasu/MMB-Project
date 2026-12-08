@@ -10,9 +10,13 @@ import 'package:path_provider/path_provider.dart';
 
 import '../../Repository/ai_repository.dart';
 import '../../Repository/image_upload_repository.dart';
+import '../../Repository/plan_repository.dart';
 import '../../core/api/api_endpoints.dart';
 
 class AiHubProvider extends ChangeNotifier {
+  AiHubProvider() {
+    loadCredits(); // initial call
+  }
   // ---------------- CONTENT GENERATOR ----------------
 
   final TextEditingController promptController = TextEditingController();
@@ -65,7 +69,7 @@ class AiHubProvider extends ChangeNotifier {
     notifyListeners();
 
     try {
-      // TODO: Connect your content-generation API.
+
       await Future<void>.delayed(const Duration(milliseconds: 500));
 
       final prompt = promptController.text.trim().toLowerCase();
@@ -98,6 +102,46 @@ class AiHubProvider extends ChangeNotifier {
     await generateContent();
   }
 
+  // ---------------- AI CREDITS ----------------
+
+  int availableCredits = 0;
+  bool creditsLoaded = false;
+  bool isUnlimitedCredits = false;
+  final int creditsPerImage = 1;
+
+  /// Text shown on screen: "--" until the API answers.
+  String get creditsLabel => !creditsLoaded
+      ? '--'
+      : isUnlimitedCredits
+      ? 'Unlimited'
+      : '$availableCredits';
+
+  /// Plan usage API -> features[key == ai_credits].remaining
+  Future<void> loadCredits() async {
+    debugPrint('AI credits: calling plan usage API');
+    try {
+      final result = await PlanRepository.instance.planUsageRaw();
+      if (!result.isSuccess) {
+        debugPrint('AI credits API failed: ${result.error?.message}');
+        return;
+      }
+
+      final credit = _findMap(result.data, (m) => m['key'] == 'ai_credits');
+      if (credit == null) {
+        debugPrint('ai_credits not found: ${result.data}');
+        return;
+      }
+
+      isUnlimitedCredits = credit['unlimited'] == true;
+      availableCredits = int.tryParse('${credit['remaining']}') ?? 0;
+      creditsLoaded = true;
+      debugPrint('AI credits remaining: $availableCredits');
+      notifyListeners();
+    } catch (e) {
+      debugPrint('AI credits load error: $e');
+    }
+  }
+
   // ---------------- IMAGE GENERATOR ----------------
 
   final TextEditingController promptImageController = TextEditingController(
@@ -114,9 +158,6 @@ class AiHubProvider extends ChangeNotifier {
   bool isGeneratingImage = false;
   String? generatedImageUrl;
   String? errorMessage;
-
-  int availableCredits = 20;
-  final int creditsPerImage = 6;
 
   final List<String> styles = const [
     'Realistic',
@@ -185,7 +226,10 @@ class AiHubProvider extends ChangeNotifier {
 
     if (isGeneratingImage) return false;
 
-    if (availableCredits < creditsPerImage) {
+    // If the balance could not be loaded, let the server decide.
+    if (creditsLoaded &&
+        !isUnlimitedCredits &&
+        availableCredits < creditsPerImage) {
       errorMessage = 'Not enough AI credits.';
       notifyListeners();
       return false;
@@ -197,7 +241,10 @@ class AiHubProvider extends ChangeNotifier {
 
     try {
       // 1. POST ai/operations/image.standard
-      final start = await AiRepository.instance.generateImage(_imagePrompt());
+      final start = await AiRepository.instance.generateImage(
+        prompt: _imagePrompt(),
+        aspectRatio: selectedRatio,
+      );
       if (!start.isSuccess) {
         throw _BgError(start.error?.message ?? 'Unable to start AI job.');
       }
@@ -215,7 +262,6 @@ class AiHubProvider extends ChangeNotifier {
       if (output == null) return false;
 
       generatedImageUrl = _fullUrl(output);
-      availableCredits -= creditsPerImage;
       return true;
     } on _BgError catch (e) {
       errorMessage = e.message;
@@ -228,15 +274,13 @@ class AiHubProvider extends ChangeNotifier {
     } finally {
       isGeneratingImage = false;
       notifyListeners();
+      loadCredits(); // latest balance from the server
     }
   }
 
-  /// Prompt + the selected style, ratio, language and category.
+  /// Prompt + the selected style. Aspect ratio is sent as its own field.
   String _imagePrompt() =>
-      '${promptImageController.text.trim()}. '
-          'Style: $selectedStyle. Aspect ratio: $selectedRatio. '
-          'Language of any text: $selectedImageLanguage. '
-          'Category: $selectedCategory.';
+      '${promptImageController.text.trim()}. Style: $selectedStyle.';
 
   Future<bool> regenerateImage() async {
     return generateImage();
@@ -371,7 +415,6 @@ class AiHubProvider extends ChangeNotifier {
       if (_isStale(image)) return false;
 
       removedBgImage = file;
-      if (bgCredits != null) availableCredits -= bgCredits!;
       return true;
     } on _BgError catch (e) {
       if (!_isStale(image)) bgErrorMessage = e.message;
@@ -385,6 +428,7 @@ class AiHubProvider extends ChangeNotifier {
       isRemovingBackground = false;
       bgStatus = '';
       notifyListeners();
+      loadCredits();
     }
   }
 

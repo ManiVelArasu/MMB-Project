@@ -165,4 +165,13 @@ class PlanRepository {
       fromJson: (json) => PlanUsage.fromJson(json),
     );
   }
+  Future<ApiResult<dynamic>> planUsageRaw() {
+    return ApiRepository.instance.request<dynamic>(
+      config: ApiRequestConfig(
+        endpoint: ApiEndpoints.planUsage,
+        method: ApiMethod.get,
+      ),
+      fromJson: (json) => json,
+    );
+  }
 }

@@ -187,8 +187,6 @@ class RouteGenerator {
 
         String? resizeSize;
         String? templateUid;
-        String? projectUid;
-        String? projectName;
 
         double? canvasWidth;
         double? canvasHeight;
@@ -201,11 +199,6 @@ class RouteGenerator {
 
           templateUid =
               args["templateUid"] ?? args["template_uid"] ?? args["uid"];
-
-          projectUid = args["projectUid"] ?? args["project_uid"];
-
-          projectName =
-              args["projectName"] ?? args["project_name"] ?? args["name"];
 
           final widthValue =
               args["canvasWidth"] ?? args["canvas_width"] ?? args["width"];
@@ -322,7 +315,6 @@ class RouteGenerator {
       case "/UsageScreen":
         return MaterialPageRoute(builder: (context) => UsageScreen());
       case "/SpecialDaysScreen":
-        final selectedDate = settings.arguments as String?;
 
         return MaterialPageRoute(builder: (context) => SpecialDaysScreen());
 
@@ -437,7 +429,8 @@ class RouteGenerator {
 
         return MaterialPageRoute(
           settings: settings,
-          builder: (context) => TemplateListScreen(type: type??'', range: range??''),
+          builder: (context) =>
+              TemplateListScreen(type: type ?? '', range: range ?? ''),
         );
     }
     return null;

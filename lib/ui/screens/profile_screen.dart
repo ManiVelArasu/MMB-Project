@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:mmb_app/component/custom_widget.dart';
+import 'package:mmb_app/ui/screens/widget/legal_web_view_screen.dart';
 import 'package:mmb_app/utils/theme/app.fonts.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
@@ -767,19 +768,31 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                 title: "Privacy Policy",
                                 iconAsset: "assets/images/document_text.png",
                                 isDark: isDark,
-                                onTap: () {},
+                                onTap: () => LegalWebViewScreen.open(
+                                  context,
+                                  title: "Privacy Policy",
+                                  url: LegalLinks.privacyPolicy,
+                                ),
                               ),
                               _buildSettingsTile(
                                 title: "Terms & Conditions",
                                 iconAsset: "assets/images/document_text.png",
                                 isDark: isDark,
-                                onTap: () {},
+                                onTap: () => LegalWebViewScreen.open(
+                                  context,
+                                  title: "Terms & Conditions",
+                                  url: LegalLinks.terms,
+                                ),
                               ),
                               _buildSettingsTile(
                                 title: "Refund Policy",
                                 iconAsset: "assets/images/bill.png",
                                 isDark: isDark,
-                                onTap: () {},
+                                onTap: () => LegalWebViewScreen.open(
+                                  context,
+                                  title: "Refund Policy",
+                                  url: LegalLinks.refundPolicy,
+                                ),
                               ),
                               _buildSettingsTile(
                                 title: "Follow Us",

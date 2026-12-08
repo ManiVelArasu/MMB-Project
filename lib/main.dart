@@ -3,6 +3,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
+import 'package:mmb_app/component/app_update_service.dart';
 import 'package:mmb_app/network/provider/search_provider.dart';
 import 'package:mmb_app/theme/app_theme.dart';
 import 'package:mmb_app/utils/routes.dart';
@@ -31,7 +32,7 @@ const Duration _kStartupTimeout = Duration(seconds: 8);
 
 void main() {
   runZonedGuarded(
-        () async {
+    () async {
       WidgetsFlutterBinding.ensureInitialized();
 
       FlutterError.onError = (details) {
@@ -74,7 +75,7 @@ void main() {
 
       runApp(const MyApp());
     },
-        (error, stackTrace) {
+    (error, stackTrace) {
       debugPrint('❌ Uncaught error: $error');
       debugPrintStack(stackTrace: stackTrace);
     },
@@ -138,8 +139,27 @@ class MyApp extends StatefulWidget {
   State<MyApp> createState() => _MyAppState();
 }
 
-class _MyAppState extends State<MyApp> {
+class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
   final RouteGenerator _routeGenerator = RouteGenerator();
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => AppUpdateService.check(),
+    );
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) AppUpdateService.check();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
