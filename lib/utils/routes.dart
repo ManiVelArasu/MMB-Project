@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:mmb_app/ui/screens/create_logo_screen.dart';
 import 'package:mmb_app/ui/screens/template_list_screen.dart';
 import 'package:provider/provider.dart';
 import '../Api Model/plans_type.dart';
@@ -161,6 +162,10 @@ class RouteGenerator {
         return MaterialPageRoute(
           builder: (context) => const EditProfileScreen(),
         );
+      case "/CreateLogoScreen":
+        return MaterialPageRoute(
+          builder: (context) => const CreateLogoScreen(),
+        );
       case "/TemplateDetailScreen":
         final arguments = settings.arguments;
 
@@ -315,7 +320,6 @@ class RouteGenerator {
       case "/UsageScreen":
         return MaterialPageRoute(builder: (context) => UsageScreen());
       case "/SpecialDaysScreen":
-
         return MaterialPageRoute(builder: (context) => SpecialDaysScreen());
 
       case "/ConfirmCancellationScreen":
@@ -398,6 +402,8 @@ class RouteGenerator {
         );
       case '/TextToVoiceScreen':
         return MaterialPageRoute(builder: (_) => const TextToVoiceScreen());
+      case '/CreateLogoScreen':
+        return MaterialPageRoute(builder: (_) => const CreateLogoScreen());
       case '/BrowseTemplatesScreen':
         final args = settings.arguments;
         String? tag;

@@ -4786,9 +4786,25 @@ class _EditorViewState extends State<EditorView> {
     unawaited(_refreshLockNow());
   }
 
+  // Guide (grid) lines are shown only while a finger is on the screen.
+  final Set<int> _fingers = <int>{};
+  final ValueNotifier<bool> _touching = ValueNotifier<bool>(false);
+
+  void _trackFingers(PointerEvent e) {
+    if (e is PointerDownEvent) {
+      _fingers.add(e.pointer);
+    } else if (e is PointerUpEvent || e is PointerCancelEvent) {
+      _fingers.remove(e.pointer);
+    } else {
+      return;
+    }
+    _touching.value = _fingers.isNotEmpty;
+  }
+
   @override
   void initState() {
     super.initState();
+    GestureBinding.instance.pointerRouter.addGlobalRoute(_trackFingers);
 
     SubscriptionRefresh.instance.addListener(_onSubscriptionChangedInEditor);
 
@@ -4824,6 +4840,8 @@ class _EditorViewState extends State<EditorView> {
 
   @override
   void dispose() {
+    GestureBinding.instance.pointerRouter.removeGlobalRoute(_trackFingers);
+    _touching.dispose();
     SubscriptionRefresh.instance.removeListener(_onSubscriptionChangedInEditor);
     _projectSaveTimer?.cancel();
 
@@ -6139,15 +6157,22 @@ class _EditorViewState extends State<EditorView> {
                 children: [
                   Positioned.fill(
                     child: IgnorePointer(
-                      child: CustomPaint(
-                        painter: _GuidePainter(
-                          x: provider.guideX,
-                          y: provider.guideY,
-                          scaleX: sx,
-                          scaleY: sy,
-                          origin: origin,
-                          canvasSize: canvasSize,
-                        ),
+                      child: ValueListenableBuilder<bool>(
+                        valueListenable: _touching,
+                        builder: (context, touching, _) {
+                          // Finger lifted / not moving anything: no lines.
+                          final show = touching && provider.isTransforming;
+                          return CustomPaint(
+                            painter: _GuidePainter(
+                              x: show ? provider.guideX : null,
+                              y: show ? provider.guideY : null,
+                              scaleX: sx,
+                              scaleY: sy,
+                              origin: origin,
+                              canvasSize: canvasSize,
+                            ),
+                          );
+                        },
                       ),
                     ),
                   ),

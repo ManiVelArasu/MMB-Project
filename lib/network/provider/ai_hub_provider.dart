@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:gal/gal.dart';
 import 'package:mmb_app/global/native_picker.dart';
+import 'package:mmb_app/ui/screens/create_logo_screen.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../../Repository/ai_repository.dart';
@@ -844,7 +845,170 @@ class AiHubProvider extends ChangeNotifier {
     'To download an audio file, connect a TTS API that returns an audio file URL.';
     notifyListeners();
   }
+  // ---------------- LOGO GENERATOR ----------------
 
+  final TextEditingController logoTaglineController = TextEditingController();
+
+  String logoBusinessName = '';
+  String logoCategory = '';
+  bool generateTaglineWithAi = false;
+  bool isGeneratingLogo = false;
+  String? generatedLogoUrl;
+  String? logoErrorMessage;
+
+  final List<String> logoStyles = const [
+    'Abstract',
+    'Mascot',
+    'Emblem',
+    'Corporate',
+    'Wordmark',
+    'Vintage',
+    'Classic',
+  ];
+
+  final List<LogoColorOption> logoColors = const [
+    LogoColorOption('Black', Color(0xFF212121), Color(0xFF757575)),
+    LogoColorOption('Blue', Color(0xFF1E88E5), Color(0xFF64B5F6)),
+    LogoColorOption('Purple', Color(0xFF6A1B9A), Color(0xFFAB47BC)),
+    LogoColorOption('Pink', Color(0xFFD81B60), Color(0xFFF48FB1)),
+    LogoColorOption('Red', Color(0xFFE53935), Color(0xFFEF9A9A)),
+    LogoColorOption('Yellow', Color(0xFFFBC02D), Color(0xFFFFF176)),
+    LogoColorOption('Orange', Color(0xFFEF6C00), Color(0xFFFFB74D)),
+    LogoColorOption('Green', Color(0xFF7CB342), Color(0xFFC5E1A5)),
+    LogoColorOption('Teal', Color(0xFF00ACC1), Color(0xFF80DEEA)),
+    LogoColorOption('Brown', Color(0xFF8D6E63), Color(0xFFD7B98E)),
+  ];
+
+  final List<String> selectedLogoStyles = [];
+  final List<String> selectedLogoColors = [];
+
+  void setLogoBusinessInfo({required String name, required String category}) {
+    logoBusinessName = name;
+    logoCategory = category;
+    notifyListeners();
+  }
+
+  void setGenerateTaglineWithAi(bool? value) {
+    generateTaglineWithAi = value ?? false;
+    notifyListeners();
+  }
+
+  /// Max 2 styles. Selected one-a thirumba tap pannina remove aagum.
+  void toggleLogoStyle(String style) {
+    if (selectedLogoStyles.contains(style)) {
+      selectedLogoStyles.remove(style);
+      logoErrorMessage = null;
+    } else if (selectedLogoStyles.length >= 2) {
+      logoErrorMessage = 'You can choose up to 2 styles.';
+    } else {
+      selectedLogoStyles.add(style);
+      logoErrorMessage = null;
+    }
+    notifyListeners();
+  }
+
+  /// Max 2 colors.
+  void toggleLogoColor(String color) {
+    if (selectedLogoColors.contains(color)) {
+      selectedLogoColors.remove(color);
+      logoErrorMessage = null;
+    } else if (selectedLogoColors.length >= 2) {
+      logoErrorMessage = 'You can choose up to 2 colors.';
+    } else {
+      selectedLogoColors.add(color);
+      logoErrorMessage = null;
+    }
+    notifyListeners();
+  }
+
+  String _logoPrompt() {
+    final tagline = logoTaglineController.text.trim();
+    final b = StringBuffer(
+      'Professional logo design for a business named "$logoBusinessName"',
+    );
+    if (logoCategory.isNotEmpty) b.write(' in the $logoCategory category');
+    b.write('. ');
+    if (selectedLogoStyles.isNotEmpty) {
+      b.write('Logo style: ${selectedLogoStyles.join(', ')}. ');
+    }
+    if (selectedLogoColors.isNotEmpty) {
+      b.write('Brand colors: ${selectedLogoColors.join(', ')}. ');
+    }
+    if (tagline.isNotEmpty) {
+      b.write('Include the tagline "$tagline". ');
+    } else if (generateTaglineWithAi) {
+      b.write('Create a short catchy tagline and include it. ');
+    }
+    b.write('Clean vector look, white background, centered, no mockup.');
+    return b.toString();
+  }
+
+  Future<bool> generateLogo() async {
+    if (logoBusinessName.trim().isEmpty) {
+      logoErrorMessage = 'Business name not found.';
+      notifyListeners();
+      return false;
+    }
+    if (selectedLogoStyles.isEmpty) {
+      logoErrorMessage = 'Please choose at least one logo style.';
+      notifyListeners();
+      return false;
+    }
+    if (selectedLogoColors.isEmpty) {
+      logoErrorMessage = 'Please choose at least one brand color.';
+      notifyListeners();
+      return false;
+    }
+    if (isGeneratingLogo) return false;
+
+    if (creditsLoaded &&
+        !isUnlimitedCredits &&
+        availableCredits < creditsPerImage) {
+      logoErrorMessage = 'Not enough AI credits.';
+      notifyListeners();
+      return false;
+    }
+
+    isGeneratingLogo = true;
+    logoErrorMessage = null;
+    generatedLogoUrl = null;
+    notifyListeners();
+
+    try {
+      final start = await AiRepository.instance.generateImage(
+        prompt: _logoPrompt(),
+        aspectRatio: '1:1',
+      );
+      if (!start.isSuccess) {
+        throw _BgError(start.error?.message ?? 'Unable to start AI job.');
+      }
+
+      final jobId = _jobId(start.data);
+      if (jobId.isEmpty) throw const _BgError('Job id not found.');
+
+      final output = await _waitForJob(
+        jobId,
+        isCancelled: () => _disposed,
+        failureMessage: 'Logo generation failed.',
+      );
+      if (output == null) return false;
+
+      generatedLogoUrl = _fullUrl(output);
+      return true;
+    } on _BgError catch (e) {
+      logoErrorMessage = e.message;
+      return false;
+    } catch (e, st) {
+      debugPrint('Logo generation error: $e');
+      debugPrintStack(stackTrace: st);
+      logoErrorMessage = 'Logo generation failed. Please try again.';
+      return false;
+    } finally {
+      isGeneratingLogo = false;
+      notifyListeners();
+      loadCredits();
+    }
+  }
 
   // ---------------- BOTTOM NAVIGATION ----------------
 

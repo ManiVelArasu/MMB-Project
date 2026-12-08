@@ -9,7 +9,7 @@ class CustomScreenProvider extends ChangeNotifier {
       title: "Logo Generator",
       subtitle: "Create professional logos in seconds",
       imagePath: 'assets/images/ai.png',
-      routeName: "/ContentGeneratorScreen",
+      routeName: "/CreateLogoScreen",
     ),
     AIToolModel(
       title: "Magic Media",

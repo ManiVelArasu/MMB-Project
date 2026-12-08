@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:gal/gal.dart';
 import 'package:mmb_app/Repository/get_me_repository.dart';
+import 'package:mmb_app/ui/industry/widgets/zone_frame.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../Api Model/key_words_model.dart';
@@ -76,6 +77,7 @@ class HomeScreenProvider extends ChangeNotifier {
         fetchTemplateCategories(),
         loadSavedBusinessData(),
         fetchTemplatesByPopular(),
+        fetchZoneTemplates(),
         if (loadSpecialDaysOnInit) fetchSpecialDays(range: 'month'),
         _waitAndLoadKeywords(),
       ]).timeout(const Duration(seconds: 30));
@@ -931,6 +933,102 @@ class HomeScreenProvider extends ChangeNotifier {
     }
   }
 
+  // ============================================================
+  // MY ZONE (own API call, not affected by the keyword chips)
+  // ============================================================
+
+  List<TemplateModel> _zoneTemplates = [];
+  List<TemplateModel> get zoneTemplates => _zoneTemplates;
+
+  bool _isLoadingZoneTemplates = false;
+  bool get isLoadingZoneTemplates => _isLoadingZoneTemplates;
+
+  int _zoneRequest = 0;
+
+  /// Same API as "My Brand Posts". Only when it returns nothing, the
+  /// WhatsApp Status images are shown.
+  Future<void> fetchZoneTemplates() async {
+    final request = ++_zoneRequest;
+    if (!_isSilentRefresh) {
+      _isLoadingZoneTemplates = true;
+      notifyListeners();
+    }
+
+    try {
+      List<TemplateModel> list = [];
+
+      if (await _resolveAccountType() == 'personal') {
+        list = await _loadPersonalFreeTemplates();
+      } else {
+        final prefs = await SharedPreferences.getInstance();
+        final languages =
+            prefs.getStringList('selected_language_codes') ?? ['en'];
+        final industrySlug = await _resolveIndustrySlug(prefs);
+
+        if (industrySlug.isNotEmpty) {
+          final result = await HomeRepository.instance.myBrandCategory(
+            industrySlug: industrySlug,
+            language: languages.isNotEmpty ? languages.first : 'en',
+            keyword: '',
+          );
+          // API failed: keep what is on screen (this is not "empty").
+          if (!result.isSuccess || result.data?.success != true) {
+            debugPrint('My Zone API failed: ${result.error?.message}');
+            return;
+          }
+          list = result.data?.data ?? [];
+        }
+
+        if (list.isEmpty) list = await _loadWhatsAppTemplates();
+      }
+
+      if (request == _zoneRequest) _zoneTemplates = list;
+    } catch (e, stackTrace) {
+      debugPrint('My Zone error: $e');
+      debugPrintStack(stackTrace: stackTrace);
+    } finally {
+      if (request == _zoneRequest) {
+        _isLoadingZoneTemplates = false;
+        notifyListeners();
+      }
+    }
+  }
+
+  /// WhatsApp Status templates: free ones, or all when none is free.
+  Future<List<TemplateModel>> _loadWhatsAppTemplates() async {
+    // The categories API runs in parallel: wait for it (max 15 s).
+    for (var i = 0; i < 30 && _templateCategories.isEmpty; i++) {
+      await Future.delayed(const Duration(milliseconds: 500));
+    }
+
+    bool isWhatsApp(String? name) =>
+        name?.toLowerCase().replaceAll(' ', '').contains('whatsapp') ?? false;
+
+    final slugs = <String>{};
+    for (final category in _templateCategories) {
+      final parent = isWhatsApp(category.name);
+      if (parent && category.children.isEmpty) {
+        slugs.add(category.slug?.trim() ?? '');
+      }
+      for (final child in category.children) {
+        if (parent || isWhatsApp(child.name)) {
+          slugs.add(child.slug?.trim() ?? '');
+        }
+      }
+    }
+    slugs.remove('');
+
+    await Future.wait(
+      slugs
+          .where((slug) => templatesForCategory(slug).isEmpty)
+          .map(fetchTemplatesByCategory),
+    );
+
+    final all = [for (final slug in slugs) ...templatesForCategory(slug)];
+    final free = all.where(_isFreeTemplate).toList();
+    return free.isNotEmpty ? free : all;
+  }
+
   Future<void> refreshTemplateCategory(String slug) async {
     final categorySlug = slug.trim();
 
@@ -1084,7 +1182,11 @@ class HomeScreenProvider extends ChangeNotifier {
         loadSavedBusinessData(),
       ]);
       // After the categories: personal accounts build their list from them.
-      await fetchTemplatesByPopular(keyword: selectedKeyword);
+      ZoneFrame.instance.markStale();
+      await Future.wait([
+        fetchTemplatesByPopular(keyword: selectedKeyword),
+        fetchZoneTemplates(),
+      ]);
 
       if (provider.isBusiness) {
         await loadKeyWords(forceRefresh: true);
@@ -1112,7 +1214,7 @@ class HomeScreenProvider extends ChangeNotifier {
   /// Returns a message for the UI to show in a SnackBar.
   Future<String> downloadMyZone() async {
     if (_isDownloadingZone) return 'Download in progress';
-    if (_popularTemplates.isEmpty) return 'Nothing to download';
+    if (_zoneTemplates.isEmpty) return 'Nothing to download';
 
     _isDownloadingZone = true;
     notifyListeners();
@@ -1184,6 +1286,12 @@ class HomeScreenProvider extends ChangeNotifier {
 
     _categoryErrorMessage = null;
     _isLoadingCategories = false;
+
+    // My Zone
+    _zoneRequest++;
+    _zoneTemplates = [];
+    _isLoadingZoneTemplates = false;
+    ZoneFrame.instance.reset();
 
     // Selection state
     selectedCategoryIndex = 0;

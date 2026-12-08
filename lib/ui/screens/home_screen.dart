@@ -4,6 +4,7 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:mmb_app/component/app_toast.dart';
 import 'package:mmb_app/network/provider/search_provider.dart';
+import 'package:mmb_app/ui/industry/widgets/zone_frame.dart';
 import 'package:mmb_app/ui/screens/template_detail_screen.dart';
 import 'package:mmb_app/ui/screens/video_widget/video_widget.dart';
 import 'package:mmb_app/ui/screens/widget/download.dart';
@@ -101,9 +102,9 @@ class _HomeRefreshOnReturnState extends State<_HomeRefreshOnReturn>
   int? _tabIndex(BottomNavProvider p) {
     final dynamic d = p;
     for (final read in <dynamic Function()>[
-      () => d.currentIndex,
-      () => d.selectedIndex,
-      () => d.index,
+          () => d.currentIndex,
+          () => d.selectedIndex,
+          () => d.index,
     ]) {
       try {
         final v = read();
@@ -242,7 +243,7 @@ class _HomeScreenView extends StatelessWidget {
                       _buildMySpaceList(
                         homeProvider,
                         isDark,
-                        (item) => _onMySpaceTap(context, homeProvider, item),
+                            (item) => _onMySpaceTap(context, homeProvider, item),
                       ),
                       SizedBox(height: 20.h),
 
@@ -315,10 +316,10 @@ class _HomeScreenView extends StatelessWidget {
   }
 
   void _onMySpaceTap(
-    BuildContext context,
-    HomeScreenProvider provider,
-    MySpaceModel item,
-  ) {
+      BuildContext context,
+      HomeScreenProvider provider,
+      MySpaceModel item,
+      ) {
     switch (item.title) {
       case 'CREATE NEW':
         context.read<BottomNavProvider>().updateIndex(0);
@@ -349,10 +350,10 @@ class _HomeScreenView extends StatelessWidget {
   }
 
   Widget _buildMySpaceList(
-    HomeScreenProvider provider,
-    bool isDark,
-    void Function(MySpaceModel item) onTap,
-  ) {
+      HomeScreenProvider provider,
+      bool isDark,
+      void Function(MySpaceModel item) onTap,
+      ) {
     return SizedBox(
       height: 100.h,
       child: ListView.builder(
@@ -588,9 +589,9 @@ class _HomeScreenView extends StatelessWidget {
   // =====================================================================
 
   Widget _buildSpecialDaysCalendar(
-    BuildContext context,
-    HomeScreenProvider provider,
-  ) {
+      BuildContext context,
+      HomeScreenProvider provider,
+      ) {
     final dates = provider.availableDates;
     final selected = provider.selectedSpecialDate;
     final month =
@@ -645,11 +646,11 @@ class _HomeScreenView extends StatelessWidget {
   }
 
   Widget _buildDateContainer(
-    HomeScreenProvider provider,
-    List<DateTime> dates,
-    DateTime? selected,
-    int month,
-  ) {
+      HomeScreenProvider provider,
+      List<DateTime> dates,
+      DateTime? selected,
+      int month,
+      ) {
     final index = selected == null ? -1 : dates.indexOf(selected);
     final hasPrevious = index > 0;
     final hasNext = index >= 0 && index < dates.length - 1;
@@ -681,20 +682,20 @@ class _HomeScreenView extends StatelessWidget {
           Expanded(
             child: dates.isEmpty
                 ? Center(
-                    child: AppText(
-                      'No special days this month',
-                      style: TextStyle(
-                        fontSize: AppFontSize.fontSize12,
-                        fontWeight: FontWeight.w600,
-                        color: Colors.black54,
-                      ),
-                    ),
-                  )
+              child: AppText(
+                'No special days this month',
+                style: TextStyle(
+                  fontSize: AppFontSize.fontSize12,
+                  fontWeight: FontWeight.w600,
+                  color: Colors.black54,
+                ),
+              ),
+            )
                 : _SpecialDateStrip(
-                    dates: dates,
-                    selected: selected,
-                    onSelected: provider.setSelectedDate,
-                  ),
+              dates: dates,
+              selected: selected,
+              onSelected: provider.setSelectedDate,
+            ),
           ),
         ],
       ),
@@ -721,9 +722,9 @@ class _HomeScreenView extends StatelessWidget {
   }
 
   Widget _buildSpecialDaysApiList(
-    BuildContext context,
-    HomeScreenProvider provider,
-  ) {
+      BuildContext context,
+      HomeScreenProvider provider,
+      ) {
     final List<Widget> cards = [];
     final Set<String> addedKeys = {};
 
@@ -779,9 +780,9 @@ class _HomeScreenView extends StatelessWidget {
 
   /// Event without templates: thumbnail only.
   Widget _buildSpecialDayEventCard(
-    BuildContext context,
-    SpecialDaysList event,
-  ) {
+      BuildContext context,
+      SpecialDaysList event,
+      ) {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: () => AppToast.show(context, 'Templates coming soon'),
@@ -832,16 +833,16 @@ class _HomeScreenView extends StatelessWidget {
               child: imageUrl.isEmpty
                   ? _specialDayPlaceholder()
                   : CachedNetworkImage(
-                      imageUrl: imageUrl,
-                      width: double.infinity,
-                      height: double.infinity,
-                      fit: BoxFit.cover,
-                      placeholder: (_, __) => Container(
-                        color: Colors.grey.shade100,
-                        child: _miniLoader(),
-                      ),
-                      errorWidget: (_, __, ___) => _specialDayPlaceholder(),
-                    ),
+                imageUrl: imageUrl,
+                width: double.infinity,
+                height: double.infinity,
+                fit: BoxFit.cover,
+                placeholder: (_, __) => Container(
+                  color: Colors.grey.shade100,
+                  child: _miniLoader(),
+                ),
+                errorWidget: (_, __, ___) => _specialDayPlaceholder(),
+              ),
             ),
             _buildCardTopBar(context, template),
           ],
@@ -996,10 +997,10 @@ class _HomeScreenView extends StatelessWidget {
   // =====================================================================
 
   List<Widget> _buildBrandPosts(
-    BuildContext context,
-    HomeScreenProvider provider,
-    bool isDark,
-  ) {
+      BuildContext context,
+      HomeScreenProvider provider,
+      bool isDark,
+      ) {
     return [
       _buildSectionHeader(
         title: 'My Brand Posts',
@@ -1101,8 +1102,8 @@ class _HomeScreenView extends StatelessWidget {
   /// Read defensively: the keyword model may name the field differently.
   String _keywordSlug(dynamic keyword) {
     for (final read in <dynamic Function()>[
-      () => keyword.slug,
-      () => keyword.name,
+          () => keyword.slug,
+          () => keyword.name,
     ]) {
       try {
         final v = read()?.toString().trim() ?? '';
@@ -1192,10 +1193,10 @@ class _HomeScreenView extends StatelessWidget {
   }
 
   Widget _buildPopularTemplates(
-    BuildContext context,
-    HomeScreenProvider provider,
-    bool isDark,
-  ) {
+      BuildContext context,
+      HomeScreenProvider provider,
+      bool isDark,
+      ) {
     if (provider.isLoadingPopularTemplates) {
       return _buildRowShimmer(isDark: isDark, height: 190.h, itemWidth: 145.w);
     }
@@ -1239,8 +1240,8 @@ class _HomeScreenView extends StatelessWidget {
                 borderRadius: BorderRadius.circular(20.r),
                 child: imageUrl.isEmpty
                     ? const Center(
-                        child: Icon(Icons.image_outlined, color: Colors.grey),
-                      )
+                  child: Icon(Icons.image_outlined, color: Colors.grey),
+                )
                     : buildProfileImage(imageUrl),
               ),
             ),
@@ -1255,11 +1256,11 @@ class _HomeScreenView extends StatelessWidget {
   // =====================================================================
 
   Widget _buildCategorySection(
-    BuildContext context,
-    HomeScreenProvider provider,
-    int index,
-    bool isDark,
-  ) {
+      BuildContext context,
+      HomeScreenProvider provider,
+      int index,
+      bool isDark,
+      ) {
     final category = provider.templateCategories[index];
     final name = category.name?.trim() ?? '';
     final lower = name.toLowerCase();
@@ -1267,8 +1268,8 @@ class _HomeScreenView extends StatelessWidget {
 
     final bool isSpecial =
         lower == 'celebrate moments' ||
-        lower == 'devotional/daily posts' ||
-        lower == 'devotional / daily posts';
+            lower == 'devotional/daily posts' ||
+            lower == 'devotional / daily posts';
 
     if (isSpecial) {
       if (category.children.isEmpty) return const SizedBox.shrink();
@@ -1287,7 +1288,7 @@ class _HomeScreenView extends StatelessWidget {
     final isLoading = provider.isTemplateLoading(slug);
     final bool isYoutube =
         slug.toLowerCase() == 'youtube-thumbnails' ||
-        lower == 'youtube thumbnails';
+            lower == 'youtube thumbnails';
 
     // YouTube Thumbnails: nothing to show -> hide the whole section
     // (header and empty message too).
@@ -1367,12 +1368,12 @@ class _HomeScreenView extends StatelessWidget {
 
   /// "Celebrate Moments" / "Devotional" -> horizontal list of sub categories.
   Widget _buildSpecialCategory(
-    BuildContext context, {
-    required String name,
-    required bool isCelebrate,
-    required List<dynamic> children,
-    required bool isDark,
-  }) {
+      BuildContext context, {
+        required String name,
+        required bool isCelebrate,
+        required List<dynamic> children,
+        required bool isDark,
+      }) {
     final categoryIcon = isCelebrate
         ? 'assets/images/flash.png'
         : 'assets/images/devotional.png';
@@ -1439,18 +1440,18 @@ class _HomeScreenView extends StatelessWidget {
                                 : Colors.grey.shade100,
                             child: imageUrl.isEmpty
                                 ? Icon(
-                                    Icons.image_outlined,
-                                    size: 28.sp,
-                                    color: Colors.grey,
-                                  )
+                              Icons.image_outlined,
+                              size: 28.sp,
+                              color: Colors.grey,
+                            )
                                 : CachedNetworkImage(
-                                    imageUrl: imageUrl,
-                                    width: 84.w,
-                                    height: 88.w,
-                                    fit: BoxFit.cover,
-                                    placeholder: (_, __) => _defaultLogo(),
-                                    errorWidget: (_, __, ___) => _defaultLogo(),
-                                  ),
+                              imageUrl: imageUrl,
+                              width: 84.w,
+                              height: 88.w,
+                              fit: BoxFit.cover,
+                              placeholder: (_, __) => _defaultLogo(),
+                              errorWidget: (_, __, ___) => _defaultLogo(),
+                            ),
                           ),
                         ),
                         SizedBox(
@@ -1480,10 +1481,10 @@ class _HomeScreenView extends StatelessWidget {
 
   /// YouTube thumbnails: 2 x 2 grid per horizontal page.
   Widget _buildYoutubeGrid(
-    BuildContext context,
-    List<TemplateModel> templates,
-    bool isDark,
-  ) {
+      BuildContext context,
+      List<TemplateModel> templates,
+      bool isDark,
+      ) {
     final double totalHeight = 175.h;
     final double horizontalGap = 3.w;
     final double verticalGap = 13.w;
@@ -1546,10 +1547,10 @@ class _HomeScreenView extends StatelessWidget {
   }
 
   Widget _buildApiTemplateCard(
-    BuildContext context,
-    TemplateModel template,
-    bool isDark,
-  ) {
+      BuildContext context,
+      TemplateModel template,
+      bool isDark,
+      ) {
     final imageUrl = _cdnUrl(template.thumbnailS3Key);
 
     return GestureDetector(
@@ -1573,13 +1574,13 @@ class _HomeScreenView extends StatelessWidget {
               imageUrl.isEmpty
                   ? _templateImagePlaceholder(isDark)
                   : CachedNetworkImage(
-                      imageUrl: imageUrl,
-                      fit: BoxFit.cover,
-                      placeholder: (_, __) =>
-                          const Center(child: CircularProgressIndicator()),
-                      errorWidget: (_, __, ___) =>
-                          _templateImagePlaceholder(isDark),
-                    ),
+                imageUrl: imageUrl,
+                fit: BoxFit.cover,
+                placeholder: (_, __) =>
+                const Center(child: CircularProgressIndicator()),
+                errorWidget: (_, __, ___) =>
+                    _templateImagePlaceholder(isDark),
+              ),
               _buildCardTopBar(context, template),
             ],
           ),
@@ -1610,98 +1611,112 @@ class _HomeScreenView extends StatelessWidget {
   }
 
   Widget _buildMyZoneSlider(HomeScreenProvider provider, bool isDark) {
-    final popularTemplates = provider.popularTemplates.take(4).toList();
+    final zoneTemplates = provider.zoneTemplates.take(4).toList();
     final cardColor = isDark ? const Color(0xFF1E1E1E) : Colors.grey.shade100;
 
-    if (provider.isLoadingPopularTemplates) {
+    if (provider.isLoadingZoneTemplates) {
       return _buildRowShimmer(isDark: isDark, height: 360.h, itemWidth: 310.w);
     }
 
     return SizedBox(
       height: 360.h,
-      child: popularTemplates.isEmpty
+      child: zoneTemplates.isEmpty
           ? Container(
-              margin: EdgeInsets.symmetric(horizontal: 25.w),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(16.r),
-                color: cardColor,
-              ),
+        margin: EdgeInsets.symmetric(horizontal: 25.w),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(16.r),
+          color: cardColor,
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(16.r),
+          child: _noImage(),
+        ),
+      )
+          : PageView.builder(
+        controller: provider.zonePageController,
+        itemCount: zoneTemplates.length,
+        itemBuilder: (context, index) {
+          final item = zoneTemplates[index];
+          final imageUrl = _cdnUrl(item.thumbnailS3Key);
+
+          final dynamic common = provider.provider;
+          final phone = _formatZonePhone(
+            _firstValue([
+                  () => common.business?.phone,
+                  () => common.me?.data.phone,
+            ]),
+          );
+          final name = _firstValue([
+                () => common.business?.name,
+                () => common.me?.data.name,
+          ]);
+          final logo = _firstValue([
+                () => common.business?.logoUrl,
+                () => common.business?.logoS3Key,
+                () => common.business?.logo,
+                () => common.me?.data.profileImage,
+          ]);
+
+          return Container(
+            margin: EdgeInsets.symmetric(horizontal: 25.w),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(16.r),
+              color: cardColor,
+            ),
+            // Everything inside this boundary is what gets downloaded.
+            child: RepaintBoundary(
+              key: provider.zoneKey(index),
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(16.r),
-                child: _noImage(),
-              ),
-            )
-          : PageView.builder(
-              controller: provider.zonePageController,
-              itemCount: popularTemplates.length,
-              itemBuilder: (context, index) {
-                final item = popularTemplates[index];
-                final imageUrl = _cdnUrl(item.thumbnailS3Key);
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    buildProfileImage(imageUrl),
 
-                final dynamic common = provider.provider;
-                final phone = _formatZonePhone(
-                  _firstValue([
-                    () => common.business?.phone,
-                    () => common.me?.data.phone,
-                  ]),
-                );
-                final name = _firstValue([
-                  () => common.business?.name,
-                  () => common.me?.data.name,
-                ]);
-                final logo = _firstValue([
-                  () => common.business?.logoUrl,
-                  () => common.business?.logoS3Key,
-                  () => common.business?.logo,
-                  () => common.me?.data.profileImage,
-                ]);
+                    // Selected frame, otherwise the logo + strip.
+                    ListenableBuilder(
+                      listenable: ZoneFrame.instance,
+                      builder: (context, _) {
+                        if (ZoneFrame.instance.isVisible) {
+                          return const ZoneFrameOverlay();
+                        }
+                        return Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            // logo - top left
+                            if (logo.isNotEmpty)
+                              Positioned(
+                                top: 16.h,
+                                left: 16.w,
+                                child: Image.network(
+                                  logo.startsWith('http') ? logo : _cdnUrl(logo),
+                                  width: 52.w,
+                                  height: 52.w,
+                                  fit: BoxFit.contain,
+                                  errorBuilder: (_, __, ___) =>
+                                  const SizedBox.shrink(),
+                                ),
+                              ),
 
-                return Container(
-                  margin: EdgeInsets.symmetric(horizontal: 25.w),
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(16.r),
-                    color: cardColor,
-                  ),
-                  // Everything inside this boundary is what gets downloaded.
-                  child: RepaintBoundary(
-                    key: provider.zoneKey(index),
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(16.r),
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          buildProfileImage(imageUrl),
-
-                          // logo - top left
-                          if (logo.isNotEmpty)
-                            Positioned(
-                              top: 16.h,
-                              left: 16.w,
-                              child: Image.network(
-                                logo.startsWith('http') ? logo : _cdnUrl(logo),
-                                width: 52.w,
-                                height: 52.w,
-                                fit: BoxFit.contain,
-                                errorBuilder: (_, __, ___) =>
-                                    const SizedBox.shrink(),
+                            // curved strip - bottom right
+                            Align(
+                              alignment: Alignment.bottomRight,
+                              child: FractionallySizedBox(
+                                widthFactor: 0.76,
+                                child: _buildZoneStrip(phone, name),
                               ),
                             ),
-
-                          // curved strip - bottom right
-                          Align(
-                            alignment: Alignment.bottomRight,
-                            child: FractionallySizedBox(
-                              widthFactor: 0.76,
-                              child: _buildZoneStrip(phone, name),
-                            ),
-                          ),
-                        ],
-                      ),
+                          ],
+                        );
+                      },
                     ),
-                  ),
-                );
-              },
+                  ],
+                ),
+              ),
             ),
+          );
+        },
+      ),
     );
   }
 
@@ -1786,7 +1801,7 @@ class _HomeScreenView extends StatelessWidget {
 
   /// The My Zone image that is on screen right now (same list as the slider).
   dynamic _currentZoneTemplate(HomeScreenProvider provider) {
-    final zoneTemplates = provider.popularTemplates.take(4).toList();
+    final zoneTemplates = provider.zoneTemplates.take(4).toList();
     if (zoneTemplates.isEmpty) return null;
 
     final controller = provider.zonePageController;
@@ -1800,43 +1815,7 @@ class _HomeScreenView extends StatelessWidget {
   Widget _buildMyFrameHeader(bool isDark, BuildContext context) {
     return Row(
       children: [
-        Container(
-          height: 30.h,
-          padding: EdgeInsets.symmetric(horizontal: 8.w),
-          decoration: BoxDecoration(
-            color: isDark ? const Color(0xFF3A2929) : const Color(0xFFFFE5E5),
-            borderRadius: BorderRadius.circular(10.r),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              _frameArrow(
-                icon: Icons.arrow_back_rounded,
-                isDark: isDark,
-                onTap: () {
-
-                },
-              ),
-              SizedBox(width: 14.w),
-              AppText(
-                'FRAME',
-                style: TextStyle(
-                  color: isDark ? Colors.white : AppColors.darkBlack,
-                  fontSize: AppFontSize.fontSize16,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              SizedBox(width: 14.w),
-              _frameArrow(
-                icon: Icons.arrow_forward_rounded,
-                isDark: isDark,
-                onTap: () {
-                 
-                },
-              ),
-            ],
-          ),
-        ),
+        ZoneFrameBar(isDark: isDark),
 
         const Spacer(),
         _circleAction(
@@ -1888,25 +1867,6 @@ class _HomeScreenView extends StatelessWidget {
     );
   }
 
-  Widget _frameArrow({
-    required IconData icon,
-    required bool isDark,
-    required VoidCallback onTap,
-  }) {
-    return InkWell(
-      customBorder: const CircleBorder(),
-      onTap: onTap,
-      child: Container(
-        width: 26.w,
-        height: 26.w,
-        decoration: BoxDecoration(
-          color: isDark ? const Color(0xFF1E1E1E) : Colors.white,
-          shape: BoxShape.circle,
-        ),
-        child: Icon(icon, color: Colors.red, size: 14.sp),
-      ),
-    );
-  }
   // =====================================================================
   // LEAD BANNERS
   // =====================================================================
@@ -1929,16 +1889,16 @@ class _HomeScreenView extends StatelessWidget {
   }
 
   Widget _buildLeadBannerSlider(
-    HomeScreenProvider provider,
-    BuildContext context,
-  ) {
+      HomeScreenProvider provider,
+      BuildContext context,
+      ) {
     final controller = provider.leadPageController;
 
     final banners = <_LeadBanner>[
       _LeadBanner(
         title: 'Grow Your Business',
         description:
-            'List your business on MMB and get discovered by potential customers.',
+        'List your business on MMB and get discovered by potential customers.',
         button: 'GO PREMIUM',
         onTap: () => _openPlanScreen(context),
         gradient: const [Color(0xFFFFEEEE), Color(0xFFFFF9EA)],
@@ -1957,7 +1917,7 @@ class _HomeScreenView extends StatelessWidget {
       _LeadBanner(
         title: 'Powerful AI Tools',
         description:
-            'Generate logos, remove backgrounds, create images, and write caption instantly',
+        'Generate logos, remove backgrounds, create images, and write caption instantly',
         button: 'EXPLORE AI',
         onTap: () => Navigator.pushNamed(context, '/ExploreAiToolScreen'),
         gradient: const [Color(0xFFFFFBEE), Color(0xFFEAFEFF)],
@@ -2028,7 +1988,7 @@ class _HomeScreenView extends StatelessWidget {
                             child: IntrinsicWidth(
                               child: ButtonWidget(
                                 buttonPress:
-                                    banner.onTap, // button click (as before)
+                                banner.onTap, // button click (as before)
                                 title: banner.button,
                                 buttonColor: banner.titleColor,
                                 textStyle: TextStyle(

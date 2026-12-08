@@ -110,9 +110,6 @@ dependencies {
     // Kotlin Coroutines
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3")
 
-    // Google Play Services Authentication
-    implementation("com.google.android.gms:play-services-auth:20.5.0")
-
     // Native image picker
     implementation("androidx.activity:activity-ktx:1.9.3")
     implementation("androidx.core:core-ktx:1.13.1")
