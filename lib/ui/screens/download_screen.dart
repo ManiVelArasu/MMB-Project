@@ -25,6 +25,7 @@ import '../../network/provider/prpject_provider.dart';
 import '../../utils/theme/app.fonts.dart';
 
 import '../shimmer/app_loading.dart';
+import '../shimmer/home_shimmer.dart'; // AppShimmer / ShimmerBox (as in home_screen)
 
 /// "My Designs" full list (params illaama).
 Future<List<ProjectListModel>> _fetchAllProjects() async {
@@ -696,11 +697,12 @@ class _MyUploadsView extends StatelessWidget {
                     width: double.infinity,
                     height: double.infinity,
                     fit: BoxFit.cover,
-                    placeholder: (context, url) => Container(
-                      color: p.placeholder,
-                      child: const Center(
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      ),
+                    // No loader on the cards: the same shimmer as the
+                    // first load, until the image is ready.
+                    fadeInDuration: const Duration(milliseconds: 200),
+                    placeholder: (context, url) => AppShimmer(
+                      isDark: p.isDark,
+                      child: ShimmerBox(width: double.infinity, radius: 0),
                     ),
                     errorWidget: (context, url, error) => Container(
                       color: p.placeholder,

@@ -294,7 +294,12 @@ class _HomeScreenView extends StatelessWidget {
                                 ? _kLandscapeZoneWidth.w
                                 : double.infinity,
                           ),
-                          child: _buildMyZoneSlider(homeProvider, isDark),
+                          child: Column(
+                            children: [
+                              _buildMyZoneSlider(homeProvider, isDark),
+                              _buildMyZoneDots(homeProvider, isDark),
+                            ],
+                          ),
                         ),
                       ),
                       SizedBox(height: 24.h),
@@ -1655,6 +1660,48 @@ class _HomeScreenView extends StatelessWidget {
     final overlay = Overlay.of(context, rootOverlay: true);
     final message = await context.read<HomeScreenProvider>().downloadMyZone();
     AppToast.showOn(overlay, message);
+  }
+
+  /// One dot per My Zone post; the dot of the post on screen is the red pill.
+  /// Hidden while loading or when there is only one post.
+  Widget _buildMyZoneDots(HomeScreenProvider provider, bool isDark) {
+    final count = provider.zoneTemplates.take(4).length;
+    if (provider.isLoadingZoneTemplates || count < 2) {
+      return const SizedBox.shrink();
+    }
+
+    final controller = provider.zonePageController;
+
+    return Padding(
+      padding: EdgeInsets.only(top: 10.h),
+      // The controller notifies on every scroll, so the dots follow the swipe.
+      child: ListenableBuilder(
+        listenable: controller,
+        builder: (context, _) {
+          final current = _safePage(controller, count);
+
+          return Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: List.generate(count, (i) {
+              final active = i == current;
+              return AnimatedContainer(
+                duration: const Duration(milliseconds: 250),
+                curve: Curves.easeOut,
+                margin: EdgeInsets.symmetric(horizontal: 3.w),
+                width: active ? 22.w : 8.w,
+                height: 8.w,
+                decoration: BoxDecoration(
+                  color: active
+                      ? _kRed
+                      : (isDark ? Colors.white24 : Colors.grey.shade300),
+                  borderRadius: BorderRadius.circular(20.r),
+                ),
+              );
+            }),
+          );
+        },
+      ),
+    );
   }
 
   Widget _buildMyZoneSlider(HomeScreenProvider provider, bool isDark) {
