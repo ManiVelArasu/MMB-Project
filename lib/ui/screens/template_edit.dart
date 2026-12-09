@@ -13473,6 +13473,11 @@ class _EditorViewState extends State<EditorView> {
   bool _hasVideoContent(EditorProvider provider) =>
       provider.items.any((e) => e.type == 'video');
 
+  /// A brand frame is selected AND its toggle is ON (it is drawn over the
+  /// page, inside the exported canvas).
+  bool get _brandFrameShown =>
+      ActiveBrandFrame.instance.isActive && _showBrandFrame.value;
+
   /// Design with a video: the export is exactly as long as the video.
   /// Animation-only design: the length chosen with the slider (5 - 10 s).
   int _exportLengthMs(EditorProvider provider) {
@@ -13487,6 +13492,11 @@ class _EditorViewState extends State<EditorView> {
   /// sound and quality, and no frame rendering. Returns its url / path, or
   /// null when the design has anything else on it.
   String? _directVideoSource(EditorProvider provider) {
+    // A brand frame is selected and ON: it must be in the saved video, so the
+    // design is rendered frame by frame (frame included) instead of saving
+    // the raw video file, which has no frame.
+    if (_brandFrameShown) return null;
+
     final items = provider.items;
     final videos = items.where((e) => e.type == 'video').toList();
     if (videos.length != 1 || items.length != 1) return null;
