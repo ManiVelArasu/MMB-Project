@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
@@ -5,10 +7,10 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:mmb_app/component/app_toast.dart';
 import 'package:mmb_app/network/provider/search_provider.dart';
 import 'package:mmb_app/ui/industry/widgets/zone_frame.dart';
-import 'package:mmb_app/ui/screens/template_detail_screen.dart';
 import 'package:mmb_app/ui/screens/video_widget/video_widget.dart';
 import 'package:mmb_app/ui/screens/widget/download.dart';
 import 'package:mmb_app/ui/screens/widget/dwonload_widget.dart';
+import 'package:mmb_app/ui/screens/widget/landscape_widget.dart';
 import 'package:mmb_app/ui/screens/widget/template_popup.dart';
 import 'package:mmb_app/ui/screens/widget/template_single_view_sheet.dart';
 import 'package:mmb_app/widgets/button_widget.dart';
@@ -35,6 +37,25 @@ import '../shimmer/home_shimmer.dart';
 
 const _kRed = Color(0xFFE53935);
 
+/// Landscape: widest a "single big card" (My Zone, banners, search bar) may be.
+/// Portrait is not limited.
+const double _kLandscapeZoneWidth = 375;
+const double _kLandscapeBannerWidth = 560;
+const double _kLandscapeSearchWidth = 560;
+
+/// Current page of a PageController, safe when the controller briefly has
+/// 0 or 2+ PageViews attached (`controller.page` asserts in that case).
+int _safePage(PageController controller, int itemCount) {
+  if (itemCount <= 0 || !controller.hasClients) return 0;
+  final position = controller.positions.last;
+  double page = controller.initialPage.toDouble();
+  if (position.hasPixels && position.hasViewportDimension) {
+    final extent = position.viewportDimension * controller.viewportFraction;
+    if (extent > 0) page = position.pixels / extent;
+  }
+  return page.round().clamp(0, itemCount - 1);
+}
+
 /// Builds a full image URL from an S3 key (http urls are returned as is).
 String _cdnUrl(String? key) {
   final k = key?.trim() ?? '';
@@ -49,7 +70,12 @@ class HomeScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     // HomeScreenProvider is created once by CustomBottomNavScreen.
-    return const _HomeRefreshOnReturn(child: _HomeScreenView());
+    // LandscapeScale: in landscape .w / .h / .sp use one scale, so every
+    // card keeps its portrait proportions. In portrait it restores the
+    // normal scale (needed after a rotation).
+    return const LandscapeScale(
+      child: _HomeRefreshOnReturn(child: _HomeScreenView()),
+    );
   }
 }
 
@@ -99,6 +125,8 @@ class _HomeRefreshOnReturnState extends State<_HomeRefreshOnReturn>
   }
 
   /// Current bottom tab (read defensively: the getter name is not known here).
+  /// TODO: expose a real `currentIndex` getter on BottomNavProvider and
+  /// replace this with `nav.currentIndex`.
   int? _tabIndex(BottomNavProvider p) {
     final dynamic d = p;
     for (final read in <dynamic Function()>[
@@ -118,7 +146,9 @@ class _HomeRefreshOnReturnState extends State<_HomeRefreshOnReturn>
     final nav = _nav;
     if (nav == null) return;
     final tab = _tabIndex(nav);
-    final cameBackToHome = tab == null || (tab == 0 && _lastTab != 0);
+    // Unknown tab index: do not refresh on every tab change.
+    // (Returning from the background is handled by the lifecycle observer.)
+    final cameBackToHome = tab == 0 && _lastTab != 0;
     _lastTab = tab;
     if (cameBackToHome) _refresh();
   }
@@ -181,6 +211,7 @@ class _HomeScreenView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final size = MediaQuery.of(context).size;
+    final bool isLandscape = size.width > size.height;
     final isDark = context.watch<CustomThemeProvider>().isDarkMode;
     final commonProvider = context.watch<CommonProvider>();
     final homeProvider = context.watch<HomeScreenProvider>();
@@ -231,7 +262,7 @@ class _HomeScreenView extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      _buildSearchBar(context, searchProvider),
+                      _buildSearchBar(context, searchProvider, isLandscape),
                       SizedBox(height: 20.h),
 
                       _buildSectionHeader(
@@ -254,12 +285,27 @@ class _HomeScreenView extends StatelessWidget {
 
                       _buildMyZoneHeader(isDark),
                       SizedBox(height: 12.h),
-                      _buildMyZoneSlider(homeProvider, isDark),
+                      // Landscape: keep the My Zone card as wide as in
+                      // portrait (it is a post image, not a banner).
+                      Center(
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(
+                            maxWidth: isLandscape
+                                ? _kLandscapeZoneWidth.w
+                                : double.infinity,
+                          ),
+                          child: _buildMyZoneSlider(homeProvider, isDark),
+                        ),
+                      ),
                       SizedBox(height: 24.h),
 
                       _buildMyFrameHeader(isDark, context),
                       SizedBox(height: 16.h),
-                      _buildLeadBannerSlider(homeProvider, context),
+                      _buildLeadBannerSlider(
+                        homeProvider,
+                        context,
+                        isLandscape,
+                      ),
                       SizedBox(height: 20.h),
 
                       if (showBrandSections) ...[
@@ -293,8 +339,12 @@ class _HomeScreenView extends StatelessWidget {
   // SEARCH + MY SPACE
   // =====================================================================
 
-  Widget _buildSearchBar(BuildContext context, SearchProvider searchProvider) {
-    return Hero(
+  Widget _buildSearchBar(
+      BuildContext context,
+      SearchProvider searchProvider,
+      bool isLandscape,
+      ) {
+    final bar = Hero(
       tag: 'search_bar_hero',
       child: Material(
         color: Colors.transparent,
@@ -311,6 +361,18 @@ class _HomeScreenView extends StatelessWidget {
             ),
           ),
         ),
+      ),
+    );
+
+    // Landscape: a search bar across the whole wide screen looks stretched.
+    // Same tree in both orientations (no state is lost on rotation).
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxWidth: isLandscape ? _kLandscapeSearchWidth : double.infinity,
+        ),
+        child: bar,
       ),
     );
   }
@@ -651,10 +713,6 @@ class _HomeScreenView extends StatelessWidget {
       DateTime? selected,
       int month,
       ) {
-    final index = selected == null ? -1 : dates.indexOf(selected);
-    final hasPrevious = index > 0;
-    final hasNext = index >= 0 && index < dates.length - 1;
-
     return Container(
       height: 40.h,
       decoration: BoxDecoration(
@@ -900,6 +958,8 @@ class _HomeScreenView extends StatelessWidget {
                   width: 38.w,
                   height: 25.h,
                   child: TemplateActionPopup(
+                    // TODO: pass the real favorite state of this template
+                    // (e.g. from FavoriteProvider) instead of a constant.
                     isFavorite: true,
                     showDownload: false,
                     showDelete: false,
@@ -965,31 +1025,6 @@ class _HomeScreenView extends StatelessWidget {
 
   void _showUidMissing(BuildContext context) {
     AppToast.show(context, 'Template UID not available', type: ToastType.error);
-  }
-
-  /// Template tap -> Template Detail screen
-  void _openTemplateDetail(BuildContext context, dynamic template) {
-    final uid = (template.uid?.toString().trim()) ?? '';
-    if (uid.isEmpty) {
-      _showUidMissing(context);
-      return;
-    }
-
-    int? categoryId;
-    try {
-      final dynamic raw = template.categoryId;
-      categoryId = raw is int ? raw : int.tryParse('$raw');
-    } catch (_) {
-      categoryId = null;
-    }
-
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) =>
-            TemplateDetailScreen(templateUid: uid, categoryId: categoryId),
-      ),
-    ).then((_) => _reloadHome(context));
   }
 
   // =====================================================================
@@ -1060,27 +1095,32 @@ class _HomeScreenView extends StatelessWidget {
         iconAsset: 'assets/images/my_brand_posts.png',
         hasViewAll: true,
         isDark: isDark,
+        // TODO: VIEW ALL does nothing yet. Pass `onViewAll` with the route
+        // of the video posts list screen.
       ),
       SizedBox(height: 12.h),
       _buildKeywordChips(provider, isDark),
       SizedBox(height: 16.h),
-      GridView.builder(
-        shrinkWrap: true,
-        physics: const NeverScrollableScrollPhysics(),
-        itemCount: provider.brandVideoPostsList.length,
-        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-          crossAxisCount: 2,
-          crossAxisSpacing: 12.w,
-          mainAxisSpacing: 12.h,
-          childAspectRatio: 1.0,
+      // Columns follow the width: 2 in portrait, 4+ in landscape / tablet.
+      LayoutBuilder(
+        builder: (context, c) => GridView.builder(
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          itemCount: provider.brandVideoPostsList.length,
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: (c.maxWidth / 180.w).floor().clamp(2, 6).toInt(),
+            crossAxisSpacing: 12.w,
+            mainAxisSpacing: 12.h,
+            childAspectRatio: 1.0,
+          ),
+          itemBuilder: (context, index) {
+            final videoData = provider.brandVideoPostsList[index];
+            return BrandVideoCard(
+              thumbnailUrl: videoData['thumbnail'] ?? '',
+              videoUrl: videoData['videoUrl'] ?? '',
+            );
+          },
         ),
-        itemBuilder: (context, index) {
-          final videoData = provider.brandVideoPostsList[index];
-          return BrandVideoCard(
-            thumbnailUrl: videoData['thumbnail'] ?? '',
-            videoUrl: videoData['videoUrl'] ?? '',
-          );
-        },
       ),
       SizedBox(height: 12.h),
     ];
@@ -1401,7 +1441,9 @@ class _HomeScreenView extends StatelessWidget {
           ),
           SizedBox(height: 12.h),
           SizedBox(
-            height: 112.h,
+            // image (88.w) + label (30.h) + a little spare room, so the row
+            // never overflows whatever the screen scale is.
+            height: 88.w + 30.h + 6.h,
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
               physics: const BouncingScrollPhysics(),
@@ -1450,7 +1492,8 @@ class _HomeScreenView extends StatelessWidget {
                               height: 88.w,
                               fit: BoxFit.cover,
                               placeholder: (_, __) => _defaultLogo(),
-                              errorWidget: (_, __, ___) => _defaultLogo(),
+                              errorWidget: (_, __, ___) =>
+                                  _defaultLogo(),
                             ),
                           ),
                         ),
@@ -1461,7 +1504,9 @@ class _HomeScreenView extends StatelessWidget {
                             textAlign: TextAlign.center,
                             maxLines: 2,
                             style: TextStyle(
-                              fontSize: AppFontSize.fontSize12.sp,
+                              // AppFontSize constants are used as they are
+                              // (no extra .sp, like everywhere else).
+                              fontSize: AppFontSize.fontSize12,
                               fontWeight: FontWeight.w400,
                               color: isDark ? Colors.white : Colors.black,
                             ),
@@ -1513,7 +1558,9 @@ class _HomeScreenView extends StatelessWidget {
       width: double.infinity,
       child: LayoutBuilder(
         builder: (context, constraints) {
-          final double pageWidth = constraints.maxWidth * 0.92;
+          // Landscape: a page must not become as wide as the whole screen
+          // (the thumbnails would turn into flat strips).
+          final double pageWidth = min(constraints.maxWidth * 0.92, 345.w);
 
           return ListView.builder(
             scrollDirection: Axis.horizontal,
@@ -1656,6 +1703,7 @@ class _HomeScreenView extends StatelessWidget {
                 () => common.business?.logo,
                 () => common.me?.data.profileImage,
           ]);
+          final logoUrl = logo.startsWith('http') ? logo : _cdnUrl(logo);
 
           return Container(
             margin: EdgeInsets.symmetric(horizontal: 25.w),
@@ -1683,17 +1731,19 @@ class _HomeScreenView extends StatelessWidget {
                         return Stack(
                           fit: StackFit.expand,
                           children: [
-                            // logo - top left
-                            if (logo.isNotEmpty)
+                            // logo - top left (cached, like the rest)
+                            if (logoUrl.isNotEmpty)
                               Positioned(
                                 top: 16.h,
                                 left: 16.w,
-                                child: Image.network(
-                                  logo.startsWith('http') ? logo : _cdnUrl(logo),
+                                child: CachedNetworkImage(
+                                  imageUrl: logoUrl,
                                   width: 52.w,
                                   height: 52.w,
                                   fit: BoxFit.contain,
-                                  errorBuilder: (_, __, ___) =>
+                                  placeholder: (_, __) =>
+                                  const SizedBox.shrink(),
+                                  errorWidget: (_, __, ___) =>
                                   const SizedBox.shrink(),
                                 ),
                               ),
@@ -1804,11 +1854,7 @@ class _HomeScreenView extends StatelessWidget {
     final zoneTemplates = provider.zoneTemplates.take(4).toList();
     if (zoneTemplates.isEmpty) return null;
 
-    final controller = provider.zonePageController;
-    int index = 0;
-    if (controller.hasClients && controller.page != null) {
-      index = controller.page!.round().clamp(0, zoneTemplates.length - 1);
-    }
+    final index = _safePage(provider.zonePageController, zoneTemplates.length);
     return zoneTemplates[index];
   }
 
@@ -1871,8 +1917,20 @@ class _HomeScreenView extends StatelessWidget {
   // LEAD BANNERS
   // =====================================================================
 
+  /// Uses the shared PlanProvider when it is registered, otherwise falls
+  /// back to a fresh instance (as before).
+  PlanProvider _planProvider(BuildContext context) {
+    try {
+      return context.read<PlanProvider>();
+    } catch (_) {
+      return PlanProvider();
+    }
+  }
+
   Future<void> _openPlanScreen(BuildContext context) async {
-    final bool hasActivePlan = await PlanProvider().fetchMySubscription();
+    final bool hasActivePlan = await _planProvider(
+      context,
+    ).fetchMySubscription();
     if (!context.mounted) return;
 
     if (hasActivePlan) {
@@ -1885,12 +1943,14 @@ class _HomeScreenView extends StatelessWidget {
       );
     }
     // Back from the plan screen: a plan may have been bought.
+    if (!context.mounted) return;
     _reloadHome(context);
   }
 
   Widget _buildLeadBannerSlider(
       HomeScreenProvider provider,
       BuildContext context,
+      bool isLandscape,
       ) {
     final controller = provider.leadPageController;
 
@@ -1926,7 +1986,7 @@ class _HomeScreenView extends StatelessWidget {
       ),
     ];
 
-    return SizedBox(
+    final slider = SizedBox(
       height: 165.h,
       child: Column(
         children: [
@@ -2012,16 +2072,27 @@ class _HomeScreenView extends StatelessWidget {
         ],
       ),
     );
+
+    // Landscape: banners across the whole wide screen look stretched.
+    // IMPORTANT: the widget tree must be the SAME in portrait and landscape.
+    // If the PageView moved to a different parent on rotation, Flutter would
+    // mount the new PageView before disposing the old one, and for one frame
+    // the controller would have 2 clients (-> 'positions.length == 1').
+    return Center(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxWidth: isLandscape ? _kLandscapeBannerWidth : double.infinity,
+        ),
+        child: slider,
+      ),
+    );
   }
 
   Widget _buildBannerDots(PageController controller, int itemCount) {
     return AnimatedBuilder(
       animation: controller,
       builder: (context, child) {
-        int currentIndex = 0;
-        if (controller.hasClients && controller.page != null) {
-          currentIndex = controller.page!.round().clamp(0, itemCount - 1);
-        }
+        final currentIndex = _safePage(controller, itemCount);
 
         return Row(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -2222,29 +2293,6 @@ class _SpecialDateStripState extends State<_SpecialDateStrip> {
       ),
     );
   }
-}
-
-class BottomWaveClipper extends CustomClipper<Path> {
-  @override
-  Path getClip(Size size) {
-    final path = Path();
-
-    // Start from bottom-left
-    path.moveTo(0, size.height);
-
-    // Upward curve on the left side
-    path.quadraticBezierTo(size.width * 0.15, 0, size.width * 0.35, 0.5.h);
-
-    // Across the top right, then down to the bottom-right
-    path.lineTo(size.width, 0);
-    path.lineTo(size.width, size.height);
-
-    path.close();
-    return path;
-  }
-
-  @override
-  bool shouldReclip(CustomClipper<Path> oldClipper) => false;
 }
 
 /// Smooth rising curve on the left side of the bottom strip.

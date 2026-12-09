@@ -151,12 +151,22 @@ class ProjectRepository {
     );
   }
 
-  Future<ApiResult<ProjectList>> getProject() async {
+  /// GET /project?page=1&limit=20
+  /// page / limit kudukkalana pazhaya maadhiri /project mattum call aagum.
+  Future<ApiResult<ProjectList>> getProject({int? page, int? limit}) async {
+    final query = <String>[
+      if (page != null) 'page=$page',
+      if (limit != null) 'limit=$limit',
+    ].join('&');
+
+    final endpoint = query.isEmpty
+        ? ApiEndpoints.project
+        : '${ApiEndpoints.project}?$query';
+
+    debugPrint('📤 PROJECT LIST ENDPOINT: $endpoint');
+
     return ApiRepository.instance.request<ProjectList>(
-      config: ApiRequestConfig(
-        endpoint: ApiEndpoints.project,
-        method: ApiMethod.get,
-      ),
+      config: ApiRequestConfig(endpoint: endpoint, method: ApiMethod.get),
       fromJson: (json) {
         debugPrint('📥 PROJECT LIST RESPONSE: $json');
 
@@ -202,6 +212,7 @@ class ProjectRepository {
       fromJson: (json) => json,
     );
   }
+
   Future<ApiResult<dynamic>> uploadList() async {
     return ApiRepository.instance.request<dynamic>(
       config: ApiRequestConfig(

@@ -1,17 +1,18 @@
+import 'dart:math';
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// Onboarding - 3 pages, same look as the Figma frames.
+/// Onboarding - 3 pages. Every number below is measured from the Figma
+/// frames (390 x 842) and written as a FRACTION of the frame, so the design
+/// scales to any phone / tablet.
 ///
-/// pubspec.yaml needs:  google_fonts: ^6.2.1
-///
-/// Assets (assets/images/):
-///   onBoarding1, onBoadring2 (sic), onBoarding3 .png   full-page red background of each page
-///   onBoardingImage1.png     page 1 phone mockup (comes in from the right)
-///   onBoardingImage2.png     page 2 phone mockup (comes in from the left)
-///   box.png                  red key used 5x on page 3 (label drawn on top)
-///   onBoardingStar1/2/3.png  page 3 stars (1 = yellow, 2 = big, 3 = small)
+/// Phone mockups (page 1 and 2) are placed by their VISIBLE area:
+/// the PNG is scanned once for its non-transparent pixels and that visible
+/// part is drawn exactly into [_PageData.sideBox], so transparent margins
+/// inside the PNG can never shrink or shift it.
 class OnboardingScreen extends StatefulWidget {
   const OnboardingScreen({super.key});
 
@@ -22,8 +23,6 @@ class OnboardingScreen extends StatefulWidget {
 class _Seg {
   const _Seg(this.text, {this.bold = false});
   final String text;
-
-  /// true = white + bold word, false = dark + light word.
   final bool bold;
 }
 
@@ -35,18 +34,15 @@ class _Line {
 
 class _Key {
   const _Key(
-    this.line1,
-    this.line2,
-    this.left,
-    this.top, {
-    this.bigSecond = false,
-  });
+      this.line1,
+      this.line2,
+      this.left,
+      this.top, {
+        this.bigSecond = false,
+      });
 
-  /// Two label lines; [bigSecond] draws the 2nd line larger (Figma style).
   final String line1;
   final String line2;
-
-  /// Position as a fraction of the page width / height.
   final double left;
   final double top;
   final bool bigSecond;
@@ -55,8 +51,6 @@ class _Key {
 class _Star {
   const _Star(this.asset, this.left, this.top, this.width);
   final String asset;
-
-  /// Fractions of the page width / height.
   final double left;
   final double top;
   final double width;
@@ -67,14 +61,15 @@ class _PageData {
     required this.title,
     required this.background,
     this.sideImage,
+    this.sideBox,
     this.sideFromLeft = false,
-    this.sideWidth = 0.95,
-    this.sideBottom = 0.0,
-    this.sideOffset = 0.0,
+    this.titleTop = 0.1055,
     this.titleLeft = 0.19,
     this.titleRight = 0.14,
     this.subWhite,
+    this.subTop = 0.243,
     this.bottomText,
+    this.bottomTop = 0.7475,
     this.keys = const [],
     this.stars = const [],
   });
@@ -82,49 +77,130 @@ class _PageData {
   final List<_Line> title;
   final String background;
   final String? sideImage;
+
+  /// Where the VISIBLE part of the phone mockup sits in the Figma frame
+  /// (fractions: left, top, right, bottom). right > 1 / left < 0 = bleeds out.
+  final Rect? sideBox;
+
+  /// true = the mockup comes in from the left edge (page 2).
   final bool sideFromLeft;
 
-  /// Width of the side image (fraction of page width).
-  final double sideWidth;
-
-  /// Gap between the side image and the bottom edge (fraction of page height).
-  final double sideBottom;
-
-  /// Distance from the screen edge it comes from (fraction of page width,
-  /// negative = bleeds out of the screen).
-  final double sideOffset;
-
-  /// Headline left / right padding (fraction of page width).
+  final double titleTop;
   final double titleLeft;
   final double titleRight;
-
-  /// White text directly under the headline (page 2).
   final String? subWhite;
-
-  /// Dark text at the bottom (pages 1 and 3).
+  final double subTop;
   final String? bottomText;
-
-  /// Page 3 keys.
+  final double bottomTop;
   final List<_Key> keys;
-
-  /// Page 3 stars (above the arrow).
   final List<_Star> stars;
+}
+
+class _Geo {
+  const _Geo(this.left, this.width, this.height);
+
+  final double left;
+  final double width;
+  final double height;
+
+  double x(double fraction) => left + fraction * width;
+  double y(double fraction) => fraction * height;
+}
+
+class _EdgeBandsPainter extends CustomPainter {
+  const _EdgeBandsPainter(this.image, this.cardRect);
+  final ui.Image image;
+  final Rect cardRect;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final iw = image.width.toDouble();
+    final ih = image.height.toDouble();
+    final paint = Paint()..filterQuality = FilterQuality.low;
+
+    canvas.drawImageRect(
+      image,
+      Rect.fromLTWH(0, 0, 1, ih),
+      Rect.fromLTRB(0, cardRect.top, cardRect.left + 1, cardRect.bottom),
+      paint,
+    );
+    canvas.drawImageRect(
+      image,
+      Rect.fromLTWH(iw - 1, 0, 1, ih),
+      Rect.fromLTRB(
+        cardRect.right - 1,
+        cardRect.top,
+        size.width,
+        cardRect.bottom,
+      ),
+      paint,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _EdgeBandsPainter old) =>
+      old.image != image || old.cardRect != cardRect;
+}
+
+/// Draws only the visible part [src] of the mockup PNG into [dest].
+class _SidePainter extends CustomPainter {
+  const _SidePainter(this.image, this.src, this.dest);
+  final ui.Image image;
+  final Rect src;
+  final Rect dest;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.drawImageRect(
+      image,
+      src,
+      dest,
+      Paint()
+        ..filterQuality = FilterQuality.high
+        ..isAntiAlias = true,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _SidePainter old) =>
+      old.image != image || old.src != src || old.dest != dest;
+}
+
+class _RectClipper extends CustomClipper<Rect> {
+  const _RectClipper(this.rect);
+  final Rect rect;
+
+  @override
+  Rect getClip(Size size) => rect;
+
+  @override
+  bool shouldReclip(covariant _RectClipper old) => old.rect != rect;
 }
 
 class _OnboardingScreenState extends State<OnboardingScreen> {
   static const Color _red = Color(0xFFEC1F24);
   static const Color _lightPink = Color(0xFFFBD9DA);
   static const Color _dark = Color(0xFF1B1B1B);
-  static const Color _descGrey = Color(0xFF525252); // pages 1 and 3 text
-  // dots row: bottom padding + row height (text is placed above this)
-  static const double _dotsBottomPad = 10;
-  static const double _dotsRowHeight = 40;
-  static const double _dotsAreaHeight = _dotsBottomPad + _dotsRowHeight;
-  static const Color _descPink = Color(0xFFFFE4E5); // page 2 text
+  static const Color _descGrey = Color(0xFF525252);
+  static const Color _descPink = Color(0xFFFFE4E5);
   static const String _boxAsset = 'assets/images/box.png';
+
+  /// Exact Figma artboard (Frame 76497 / 76499 / 76500).
+  static const double _figmaAspect = 390 / 842;
+  static const double _dotsCenterY = 0.9545;
+
+  /// Text sizes measured from Figma (fractions of the frame width).
+  static const double _titleFont = 0.0725;
+  static const double _titleLineHeight = 1.16;
+  static const double _bodyFont = 0.0708;
+  static const double _bodyLineHeight = 1.02;
 
   final PageController _controller = PageController();
   int _currentPage = 0;
+
+  final Map<String, ui.Image> _images = {};
+  final Map<String, Rect> _visible = {}; // visible pixels of side images
+  final Set<String> _requested = {};
 
   static const List<_PageData> _pages = [
     // ---------------- page 1 ----------------
@@ -137,14 +213,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       background: 'assets/images/onBoarding1.png',
       sideImage: 'assets/images/onBoardingImage1.png',
       sideFromLeft: false,
-      sideWidth: 0.92,
-      sideOffset: -0.02,
-      sideBottom: 0.03,
+      // left, top, right, bottom  (Figma: phone is cut by the right edge)
+      sideBox: Rect.fromLTRB(0.154, 0.278, 1.0, 0.878),
       titleLeft: 0.19,
       titleRight: 0.14,
-      // manual line breaks, same as Figma
-      bottomText:
-          'Offers, festivals,\n'
+      bottomText: 'Offers, festivals,\n'
           'new arrivals and more.\n'
           'Choose a design made\n'
           'for your kind of\n'
@@ -161,13 +234,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       background: 'assets/images/onBoadring2.png',
       sideImage: 'assets/images/onBoardingImage2.png',
       sideFromLeft: true,
-      sideWidth: 0.92,
-      sideOffset: 0.01,
-      sideBottom: 0.07,
+      // Figma: phone is cut by the left edge
+      sideBox: Rect.fromLTRB(0.0, 0.40, 0.895, 0.877),
       titleLeft: 0.21,
       titleRight: 0.21,
-      subWhite:
-          'Set up your business\n'
+      subWhite: 'Set up your business\n'
           'once. We add your logo,\n'
           'name and phone number\n'
           'to every design.',
@@ -183,24 +254,22 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       background: 'assets/images/onBoarding3.png',
       titleLeft: 0.21,
       titleRight: 0.22,
-      bottomText:
-          'Offers, festivals, new\n'
+      bottomText: 'Offers, festivals, new\n'
           'arrivals and more.\n'
           'Choose a design made\n'
           'for your kind of business\n'
           'and share it.',
       keys: [
-        _Key('REMOVE', 'BG', 0.67, 0.352, bigSecond: true),
-        _Key('GENERATE', 'IMAGE', 0.67, 0.47, bigSecond: true),
-        _Key('MAGIC', 'BG', 0.07, 0.588, bigSecond: true),
-        _Key('POST', 'CAPTION', 0.37, 0.588),
-        _Key('GENERATE', 'CONTENT', 0.67, 0.588),
+        _Key('REMOVE', 'BG', 0.67, 0.358, bigSecond: true),
+        _Key('GENERATE', 'IMAGE', 0.67, 0.477, bigSecond: true),
+        _Key('MAGIC', 'BG', 0.07, 0.595, bigSecond: true),
+        _Key('POST', 'CAPTION', 0.37, 0.595),
+        _Key('GENERATE', 'CONTENT', 0.67, 0.595),
       ],
-      // If a star lands in the wrong place, just swap the asset names.
       stars: [
-        _Star('assets/images/onBoardingStar1.png', 0.164, 0.228, 0.11),
-        _Star('assets/images/onBoardingStar2.png', 0.293, 0.226, 0.154),
-        _Star('assets/images/onBoardingStar3.png', 0.125, 0.30, 0.054),
+        _Star('assets/images/onBoardingStar1.png', 0.162, 0.227, 0.106),
+        _Star('assets/images/onBoardingStar2.png', 0.293, 0.224, 0.154),
+        _Star('assets/images/onBoardingStar3.png', 0.122, 0.299, 0.058),
       ],
     ),
   ];
@@ -208,16 +277,22 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   @override
   void dispose() {
     _controller.dispose();
+    for (final image in _images.values) {
+      image.dispose();
+    }
     super.dispose();
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    // Decode every picture once, so swiping never shows an empty page.
     for (final p in _pages) {
       precacheImage(AssetImage(p.background), context);
-      if (p.sideImage != null) precacheImage(AssetImage(p.sideImage!), context);
+      _loadImage(p.background);
+      if (p.sideImage != null) {
+        precacheImage(AssetImage(p.sideImage!), context);
+        _loadImage(p.sideImage!, scanVisible: true);
+      }
     }
     precacheImage(const AssetImage(_boxAsset), context);
     for (final p in _pages) {
@@ -225,6 +300,73 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         precacheImage(AssetImage(st.asset), context);
       }
     }
+  }
+
+  void _loadImage(String asset, {bool scanVisible = false}) {
+    if (!_requested.add(asset)) return;
+
+    final stream = AssetImage(asset).resolve(ImageConfiguration.empty);
+    late ImageStreamListener listener;
+    listener = ImageStreamListener(
+          (info, _) async {
+        stream.removeListener(listener);
+        final img = info.image.clone();
+        _images[asset] = img;
+        if (scanVisible) {
+          final r = await _visibleBounds(img);
+          if (r != null) _visible[asset] = r;
+        }
+        if (mounted) setState(() {});
+      },
+      onError: (error, _) {
+        debugPrint('Onboarding image load error: $error');
+        stream.removeListener(listener);
+      },
+    );
+    stream.addListener(listener);
+  }
+
+  /// Finds the rectangle (in image pixels) that holds the non-transparent
+  /// pixels of [img]. Done once per image.
+  Future<Rect?> _visibleBounds(ui.Image img) async {
+    final data = await img.toByteData(format: ui.ImageByteFormat.rawRgba);
+    if (data == null) return null;
+    final w = img.width;
+    final h = img.height;
+    var minX = w, minY = h, maxX = -1, maxY = -1;
+    const step = 2;
+    for (var y = 0; y < h; y += step) {
+      for (var x = 0; x < w; x += step) {
+        final a = data.getUint8((y * w + x) * 4 + 3);
+        if (a > 60) {
+          if (x < minX) minX = x;
+          if (x > maxX) maxX = x;
+          if (y < minY) minY = y;
+          if (y > maxY) maxY = y;
+        }
+      }
+    }
+    if (maxX < 0) return null;
+    return Rect.fromLTRB(
+      minX.toDouble(),
+      minY.toDouble(),
+      min(w, maxX + step).toDouble(),
+      min(h, maxY + step).toDouble(),
+    );
+  }
+
+  /// Card keeps the exact Figma proportions and fits the screen.
+  _Geo _geo(double w, double h, double inset) {
+    final areaH = max(1.0, h - inset);
+    double cw = w;
+    double ch = cw / _figmaAspect;
+
+    if (ch > areaH) {
+      ch = areaH;
+      cw = ch * _figmaAspect;
+    }
+
+    return _Geo((w - cw) / 2, cw, ch);
   }
 
   Future<void> _finish() async {
@@ -239,10 +381,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   }
 
   Widget _title(_PageData page, double width) {
-    // Same proportions as the Figma frame (font scales with screen width).
     final base = GoogleFonts.outfit(
-      fontSize: width * 0.068,
-      height: 1.22,
+      fontSize: width * _titleFont,
+      height: _titleLineHeight,
       letterSpacing: 0.2,
     );
     return Padding(
@@ -255,7 +396,6 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           for (final line in page.title)
             Align(
               alignment: line.align,
-              // a headline line must never wrap ("TEMPLATE POST IN A")
               child: FittedBox(
                 fit: BoxFit.scaleDown,
                 alignment: line.align,
@@ -266,10 +406,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                         TextSpan(
                           text: seg.text,
                           style: base.copyWith(
-                            fontWeight: seg.bold
-                                ? FontWeight.w700
-                                : FontWeight.w300,
-                            color: seg.bold ? _descPink : _dark,
+                            fontWeight:
+                            seg.bold ? FontWeight.w700 : FontWeight.w300,
+                            color: seg.bold ? Colors.white : _dark,
                           ),
                         ),
                     ],
@@ -284,46 +423,125 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     );
   }
 
-  Widget _key(_Key k, double w, double h) {
-    final bw = w * 0.25;
+  Widget _key(_Key key, Offset pos, double bw) {
     final small = bw * 0.125;
     final big = bw * 0.19;
     return Positioned(
-      left: w * k.left,
-      top: h * k.top,
+      left: pos.dx,
+      top: pos.dy,
       width: bw,
       child: Stack(
         children: [
           Image.asset(_boxAsset, width: bw, fit: BoxFit.contain),
-          // label sits inside the top face of the key
+          // label sits on the top face of the key; shrinks if it is too long
           Positioned(
             left: bw * 0.19,
-            top: bw * 0.2,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  k.line1,
-                  style: GoogleFonts.outfit(
-                    color: Colors.white,
-                    fontSize: small,
-                    height: 1.15,
-                    fontWeight: FontWeight.w400,
+            top: bw * 0.19,
+            width: bw * 0.62,
+            height: bw * 0.5,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.topLeft,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    key.line1,
+                    maxLines: 1,
+                    softWrap: false,
+                    style: GoogleFonts.outfit(
+                      color: Colors.white,
+                      fontSize: small,
+                      height: 1.15,
+                      fontWeight: FontWeight.w400,
+                    ),
                   ),
-                ),
-                Text(
-                  k.line2,
-                  style: GoogleFonts.outfit(
-                    color: Colors.white,
-                    fontSize: k.bigSecond ? big : small,
-                    height: 1.1,
-                    fontWeight: k.bigSecond ? FontWeight.w500 : FontWeight.w400,
+                  Text(
+                    key.line2,
+                    maxLines: 1,
+                    softWrap: false,
+                    style: GoogleFonts.outfit(
+                      color: Colors.white,
+                      fontSize: key.bigSecond ? big : small,
+                      height: 1.1,
+                      fontWeight:
+                      key.bigSecond ? FontWeight.w500 : FontWeight.w400,
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildSideImage(_PageData page, _Geo g, double screenW) {
+    final box = page.sideBox;
+    final asset = page.sideImage;
+    if (asset == null || box == null) return const SizedBox.shrink();
+
+    // Small free space beside the card (normal portrait phones): the mockup
+    // goes on to the SCREEN edge, no gap. Big free space (landscape, tablet):
+    // the mockup stays inside the card, exactly like Figma.
+    final extend = g.left <= g.width * 0.08;
+    final bleedLeft = extend && box.left <= 0;
+    final bleedRight = extend && box.right >= 1;
+    final clipRect = extend
+        ? Rect.fromLTWH(0, 0, screenW, g.height * 2)
+        : Rect.fromLTWH(g.left, 0, g.width, g.height * 2);
+
+    final target = Rect.fromLTRB(
+      bleedLeft ? 0 : g.x(box.left),
+      g.y(box.top),
+      bleedRight ? screenW : g.x(box.right),
+      g.y(box.bottom),
+    );
+
+    final img = _images[asset];
+    final src = _visible[asset];
+
+    // Until the PNG has been scanned, show it plainly (only a split second).
+    if (img == null || src == null) {
+      return Positioned.fill(
+        child: ClipRect(
+          clipper: _RectClipper(clipRect),
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Positioned.fromRect(
+                rect: target,
+                child: Image.asset(
+                  asset,
+                  fit: BoxFit.contain,
+                  alignment: page.sideFromLeft
+                      ? Alignment.topLeft
+                      : Alignment.topRight,
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    // Visible part of the PNG -> into the Figma box (no distortion).
+    final scale = (bleedLeft || bleedRight)
+        ? target.width / src.width
+        : min(target.width / src.width, target.height / src.height);
+    final dw = src.width * scale;
+    final dh = src.height * scale;
+    final dx = page.sideFromLeft ? target.left : target.right - dw;
+    final dest = Rect.fromLTWH(dx, target.top, dw, dh);
+
+    return Positioned.fill(
+      child: IgnorePointer(
+        child: ClipRect(
+          clipper: _RectClipper(clipRect),
+          child: CustomPaint(painter: _SidePainter(img, src, dest)),
+        ),
       ),
     );
   }
@@ -333,88 +551,100 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       builder: (context, c) {
         final w = c.maxWidth;
         final h = c.maxHeight;
-        // height of the system navigation bar (dots are drawn above it)
         final inset = MediaQuery.of(context).padding.bottom;
+
+        final g = _geo(w, h, inset);
+        final uiImage = _images[page.background];
+        final cardRect = Rect.fromLTWH(g.left, 0, g.width, g.height);
+
+        final bodyStyle = GoogleFonts.outfit(
+          fontSize: g.width * _bodyFont,
+          height: _bodyLineHeight,
+          fontWeight: FontWeight.w300,
+        );
+
         return Stack(
           clipBehavior: Clip.hardEdge,
           children: [
-            // red background of this page
-            Positioned.fill(
-              child: Image.asset(page.background, fit: BoxFit.cover),
-            ),
-
-            // phone mockup coming in from the side
-            if (page.sideImage != null)
-              Positioned(
-                // stuck to the bottom edge of the screen (no gap)
-                bottom: h * page.sideBottom,
-                left: page.sideFromLeft ? w * page.sideOffset : null,
-                right: page.sideFromLeft ? null : w * page.sideOffset,
-                width: w * page.sideWidth,
-                child: Image.asset(
-                  page.sideImage!,
-                  fit: BoxFit.contain,
-                  alignment: Alignment.bottomCenter,
+            if (g.left > 0.5 && uiImage != null)
+              Positioned.fill(
+                child: CustomPaint(
+                  painter: _EdgeBandsPainter(uiImage, cardRect),
                 ),
               ),
 
-            // page 3 keys
-            for (final k in page.keys) _key(k, w, h),
-
-            // page 3 stars
-            for (final st in page.stars)
-              Positioned(
-                left: w * st.left,
-                top: h * st.top,
-                width: w * st.width,
-                child: Image.asset(st.asset, fit: BoxFit.contain),
-              ),
-
-            // headline
             Positioned(
-              top: h * 0.11,
-              left: 0,
-              right: 0,
-              child: _title(page, w),
+              left: g.left,
+              top: 0,
+              width: g.width,
+              height: g.height,
+              child: Image.asset(page.background, fit: BoxFit.fill),
             ),
 
-            // white description under the headline (page 2)
-            if (page.subWhite != null)
-              Positioned(
-                top: h * 0.24,
-                left: w * 0.12,
-                right: w * 0.12,
-                child: Text(
-                  page.subWhite!,
-                  textAlign: TextAlign.center,
-                  style: GoogleFonts.outfit(
-                    color: _descPink,
-                    fontSize: w * 0.06,
-                    height: 1.2,
-                    fontWeight: FontWeight.w300,
-                  ),
-                ),
-              ),
+            // phone mockup: not clipped to the card, so it touches the screen edge
+            _buildSideImage(page, g, w),
 
-            // dark description at the bottom (pages 1 and 3)
-            // anchored just above the dots row, so it sits as low as
-            // possible and never touches the dots on any phone
-            if (page.bottomText != null)
-              Positioned(
-                bottom: inset + _dotsAreaHeight - 8,
-                left: w * 0.06,
-                right: w * 0.06,
-                child: Text(
-                  page.bottomText!,
-                  textAlign: TextAlign.center,
-                  style: GoogleFonts.outfit(
-                    color: _descGrey,
-                    fontSize: w * 0.06,
-                    height: 1.2,
-                    fontWeight: FontWeight.w300,
-                  ),
+            Positioned.fill(
+              child: ClipRect(
+                clipper: _RectClipper(Rect.fromLTWH(g.left, 0, g.width, h)),
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    for (final key in page.keys)
+                      _key(
+                        key,
+                        Offset(g.x(key.left), g.y(key.top)),
+                        g.width * 0.25,
+                      ),
+
+                    for (final st in page.stars)
+                      Positioned(
+                        left: g.x(st.left),
+                        top: g.y(st.top),
+                        width: g.width * st.width,
+                        child: Image.asset(st.asset, fit: BoxFit.contain),
+                      ),
+
+                    Positioned(
+                      top: g.y(page.titleTop),
+                      left: g.left,
+                      width: g.width,
+                      child: _title(page, g.width),
+                    ),
+
+                    if (page.subWhite != null)
+                      Positioned(
+                        top: g.y(page.subTop),
+                        left: g.x(0.11),
+                        width: g.width * 0.78,
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            page.subWhite!,
+                            textAlign: TextAlign.center,
+                            style: bodyStyle.copyWith(color: _descPink),
+                          ),
+                        ),
+                      ),
+
+                    if (page.bottomText != null)
+                      Positioned(
+                        top: g.y(page.bottomTop),
+                        left: g.x(0.06),
+                        width: g.width * 0.88,
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            page.bottomText!,
+                            textAlign: TextAlign.center,
+                            style: bodyStyle.copyWith(color: _descGrey),
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
               ),
+            ),
           ],
         );
       },
@@ -424,70 +654,94 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   @override
   Widget build(BuildContext context) {
     final isLast = _currentPage == _pages.length - 1;
-    return Scaffold(
-      backgroundColor: Colors.white,
-      body: Stack(
-        children: [
-          // pages fill the whole screen (images reach the bottom edge)
-          Positioned.fill(
-            child: PageView(
-              controller: _controller,
-              onPageChanged: (i) => setState(() => _currentPage = i),
-              children: [for (final p in _pages) _page(p)],
-            ),
-          ),
-          // indicators + arrow on top of the page
-          Positioned(
-            left: 0,
-            right: 0,
-            bottom: 0,
-            child: SafeArea(
-              top: false,
-              child: Padding(
-                padding: const EdgeInsets.only(bottom: _dotsBottomPad),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    const SizedBox(width: 56),
-                    Row(
-                      children: List.generate(_pages.length, (i) {
-                        final active = _currentPage == i;
-                        return AnimatedContainer(
-                          duration: const Duration(milliseconds: 250),
-                          margin: const EdgeInsets.symmetric(horizontal: 4),
-                          width: active ? 36 : 12,
-                          height: 12,
-                          decoration: BoxDecoration(
-                            color: active ? _red : _lightPink,
-                            borderRadius: BorderRadius.circular(50),
-                          ),
-                        );
-                      }),
-                    ),
-                    // fixed height so the row is the same height on every page
-                    // (otherwise the dots jump up on the last page)
-                    SizedBox(
-                      width: 56,
-                      height: _dotsRowHeight,
-                      child: isLast
-                          ? IconButton(
-                              padding: EdgeInsets.zero,
-                              constraints: const BoxConstraints(),
-                              onPressed: _finish,
-                              icon: const Icon(
-                                Icons.arrow_right_alt, // long thin arrow
-                                color: _red,
-                                size: 40,
-                              ),
-                            )
-                          : null,
-                    ),
-                  ],
+
+    return MediaQuery(
+      data: MediaQuery.of(context).copyWith(textScaler: TextScaler.noScaling),
+      child: Scaffold(
+        backgroundColor: Colors.white,
+        body: LayoutBuilder(
+          builder: (context, c) {
+            final w = c.maxWidth;
+            final h = c.maxHeight;
+            final inset = MediaQuery.of(context).padding.bottom;
+            final g = _geo(w, h, inset);
+
+            final dotH = g.width * 0.039;
+            final dotActiveW = g.width * 0.123;
+            final dotGap = g.width * 0.0125;
+            final sideW = g.width * 0.2;
+            final rowH = max(dotH, 40.0);
+
+            return Stack(
+              children: [
+                Positioned.fill(
+                  child: PageView(
+                    controller: _controller,
+                    onPageChanged: (i) => setState(() => _currentPage = i),
+                    children: [for (final p in _pages) _page(p)],
+                  ),
                 ),
-              ),
-            ),
-          ),
-        ],
+
+                Positioned(
+                  left: g.left,
+                  width: g.width,
+                  top: g.y(_dotsCenterY) - rowH / 2,
+                  height: rowH,
+                  child: Row(
+                    children: [
+                      SizedBox(width: sideW),
+                      Expanded(
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: List.generate(_pages.length, (i) {
+                            final active = _currentPage == i;
+                            return AnimatedContainer(
+                              duration: const Duration(milliseconds: 250),
+                              margin: EdgeInsets.symmetric(horizontal: dotGap),
+                              width: active ? dotActiveW : dotH,
+                              height: dotH,
+                              decoration: BoxDecoration(
+                                color: active ? _red : _lightPink,
+                                borderRadius: BorderRadius.circular(50),
+                              ),
+                            );
+                          }),
+                        ),
+                      ),
+                      SizedBox(
+                        width: sideW,
+                        height: rowH,
+                        child: isLast
+                            ? Align(
+                          alignment: Alignment.centerRight,
+                          child: Padding(
+                            padding: EdgeInsets.only(
+                              right: g.width * 0.04,
+                            ),
+                            child: IconButton(
+                              padding: EdgeInsets.zero,
+                              constraints: const BoxConstraints(
+                                minWidth: 44,
+                                minHeight: 44,
+                              ),
+                              onPressed: _finish,
+                              icon: Icon(
+                                Icons.arrow_right_alt,
+                                color: _red,
+                                size: g.width * 0.105,
+                              ),
+                            ),
+                          ),
+                        )
+                            : null,
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
       ),
     );
   }

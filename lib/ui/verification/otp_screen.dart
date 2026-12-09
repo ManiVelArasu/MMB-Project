@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -20,6 +22,9 @@ const bool kAutoVerifyTestOtp = true;
 
 class OtpScreen extends StatelessWidget {
   const OtpScreen({super.key});
+
+  /// Max width of the content on wide screens (landscape / tablet).
+  static const double _maxContentWidth = 480;
 
   @override
   Widget build(BuildContext context) {
@@ -65,8 +70,314 @@ class OtpScreen extends StatelessWidget {
               });
             }
 
+            final isLandscape =
+                MediaQuery.orientationOf(context) == Orientation.landscape;
+
+            // .h is based on the screen height (small in landscape) and .w on
+            // the screen width (huge on tablets), so use fixed sizes there.
+            final double boxW = isLandscape ? 48.0 : min(50.w, 56.0);
+            final double boxH = isLandscape ? 48.0 : 50.h;
+            final double boxRadius = isLandscape ? 14.0 : 16.r;
+            final double buttonH = isLandscape ? 50.0 : 54.h;
+
+            // ------------------------ main content ------------------------
+            final content = Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TitleValueWidget(
+                  title: "OTP Verification",
+                  subTitle:
+                  "Enter the 6-digit verification code sent to your mobile number.",
+                ),
+                const SizedBox(height: 10),
+                if (receivedOtp.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: AppText(
+                      "Your OTP is: $receivedOtp",
+                      style: TextStyle(
+                        color: customColor.redColor,
+                        fontWeight: FontWeight.bold,
+                        fontSize: AppFontSize.fontSize16,
+                      ),
+                    ),
+                  ),
+
+                Container(
+                  padding: EdgeInsets.symmetric(
+                    vertical: isLandscape ? 10 : 16,
+                    horizontal: 12,
+                  ),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: customColor.borderColor),
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: authProvider.isEditingMobile
+                            ? Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            TextFormField(
+                              keyboardType: TextInputType.phone,
+                              autofocus: authProvider.isEditingMobile,
+                              initialValue: authProvider.mobileNumber,
+                              onChanged: authProvider.updateMobile,
+                              decoration: const InputDecoration(
+                                border: InputBorder.none,
+                                isDense: true,
+                                contentPadding: EdgeInsets.zero,
+                              ),
+                              style: theme.bodyMedium!.copyWith(
+                                fontWeight: FontWeight.w600,
+                                color: customColor.baseColor,
+                              ),
+                              enabled: authProvider.isEditingMobile,
+                            ),
+                            if (authProvider.mobileError != null)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 4),
+                                child: AppText(
+                                  authProvider.mobileError!,
+                                  style: TextStyle(
+                                    color: Colors.red,
+                                    fontSize: AppFontSize.fontSize12,
+                                  ),
+                                ),
+                              ),
+                          ],
+                        )
+                            : Text(
+                          authProvider.mobileNumber.isEmpty
+                              ? "Enter mobile number"
+                              : authProvider.mobileNumber,
+                          style: theme.bodyMedium!.copyWith(
+                            color: authProvider.mobileNumber.isEmpty
+                                ? Colors.grey
+                                : customColor.baseColor,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                      GestureDetector(
+                        onTap: () {
+                          _showEditMobileDialog(
+                            context,
+                            authProvider,
+                            customColor,
+                            theme,
+                          );
+                        },
+                        child: SvgPicture.asset("assets/icons/edit_ic.svg"),
+                      ),
+                    ],
+                  ),
+                ),
+                height16,
+
+                Stack(
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                      children: List.generate(6, (index) {
+                        final bool isCurrentBox =
+                            authProvider.controllers[index].text.isEmpty &&
+                                (index == 0 ||
+                                    authProvider
+                                        .controllers[index - 1]
+                                        .text
+                                        .isNotEmpty);
+
+                        return Container(
+                          width: boxW,
+                          height: boxH,
+                          decoration: BoxDecoration(
+                            color: const Color(0xffF8F8F8),
+                            borderRadius: BorderRadius.circular(boxRadius),
+                            border: Border.all(
+                              color: isCurrentBox
+                                  ? customColor.redColor
+                                  : customColor.borderColor,
+                              width: isCurrentBox ? 2.0 : 1.0,
+                            ),
+                          ),
+                          child: Center(
+                            child: authProvider
+                                .controllers[index]
+                                .text
+                                .isEmpty &&
+                                isCurrentBox
+                                ? Container(
+                              width: 12,
+                              height: 2,
+                              color: customColor.redColor,
+                            )
+                                : Text(
+                              authProvider.controllers[index].text,
+                              style: theme.bodyLarge!.copyWith(
+                                fontWeight: FontWeight.w600,
+                                color: customColor.blackColor,
+                              ),
+                            ),
+                          ),
+                        );
+                      }),
+                    ),
+
+                    Positioned.fill(
+                      child: Opacity(
+                        opacity: 0.0,
+                        child: TextFormField(
+                          // Number maarina field rebuild aagi
+                          // initialValue refresh aagum
+                          key: ValueKey(authProvider.mobileNumber),
+                          initialValue: authProvider.isTestNumber
+                              ? AuthProvider.testOtp
+                              : null,
+                          autofocus: true,
+                          keyboardType: TextInputType.number,
+                          autofillHints: const [AutofillHints.oneTimeCode],
+                          maxLength: 6,
+                          inputFormatters: [
+                            FilteringTextInputFormatter.digitsOnly,
+                          ],
+                          decoration: const InputDecoration(
+                            counterText: '',
+                            border: InputBorder.none,
+                          ),
+                          onChanged: (value) async {
+                            for (int i = 0; i < 6; i++) {
+                              if (i < value.length) {
+                                authProvider.controllers[i].text = value[i];
+                              } else {
+                                authProvider.controllers[i].clear();
+                              }
+                            }
+
+                            authProvider.notifyListeners();
+
+                            // OTP 6 digits completed
+                            if (value.length == 6 &&
+                                !authProvider.isVerifyLoading) {
+                              debugPrint("🔥 onChanged 6 digits -> verify");
+                              final res =
+                              await authProvider.verifyOtpApi(context);
+                              if (res == null) {
+                                Fluttertoast.showToast(
+                                  msg: authProvider.errorMessage ??
+                                      "OTP verification failed",
+                                );
+                              }
+                            }
+                          },
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+
+                height12,
+                Center(
+                  child: Padding(
+                    padding: EdgeInsets.all(isLandscape ? 6.0 : 12.0),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        Text(
+                          "Didn't receive the code?",
+                          style: theme.titleMedium!.copyWith(
+                            fontWeight: FontWeight.w600,
+                            color: customColor.baseColor,
+                          ),
+                        ),
+                        InkWell(
+                          onTap: authProvider.isReSendLoading
+                              ? null
+                              : () async {
+                            if (authProvider.submitLogin()) {
+                              String? otp = await authProvider.reSendOtp(
+                                authProvider.mobileNumber,
+                                "login",
+                              );
+
+                              if (otp != null && context.mounted) {
+                                final prefs =
+                                await SharedPreferences.getInstance();
+                                await prefs.setString(
+                                  'saved_mobile_number',
+                                  authProvider.mobileNumber,
+                                );
+
+                                Fluttertoast.showToast(
+                                  msg: "OTP Resent Successfully!",
+                                );
+                              }
+                            }
+                          },
+                          child: authProvider.isReSendLoading
+                              ? SizedBox(
+                            height: 20,
+                            width: 20,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: customColor.redColor,
+                            ),
+                          )
+                              : Text(
+                            "Resend the code",
+                            style: theme.titleMedium!.copyWith(
+                              fontWeight: FontWeight.w600,
+                              color: customColor.redColor,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            );
+
+            // ------------------------ CONTINUE button ------------------------
+            final continueButton = ButtonWidget(
+              isLoading: authProvider.isVerifyLoading,
+              title: "CONTINUE",
+              height: buttonH,
+              textStyle: theme.titleLarge!.copyWith(
+                color: customColor.whiteColor,
+                fontWeight: FontWeight.w700,
+              ),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(16),
+                color: customColor.redColor,
+              ),
+              buttonPress: () async {
+                debugPrint(
+                  "🔥 CONTINUE clicked, OTP: ${authProvider.getOtp()}",
+                );
+
+                if (!authProvider.isOtpComplete()) {
+                  Fluttertoast.showToast(msg: "Enter complete 6-digit OTP");
+                  return;
+                }
+
+                final res = await authProvider.verifyOtpApi(context);
+                if (res == null) {
+                  Fluttertoast.showToast(
+                    msg: authProvider.errorMessage ?? "OTP verification failed",
+                  );
+                }
+              },
+            );
+
             return Scaffold(
-              resizeToAvoidBottomInset: false,
+              // Landscape: the keyboard covers most of the screen, so the
+              // content must move / scroll above it.
+              resizeToAvoidBottomInset: isLandscape,
               appBar: AppBar(
                 leading: IconButton(
                   onPressed: () {
@@ -82,368 +393,49 @@ class OtpScreen extends StatelessWidget {
                   SafeArea(
                     child: Padding(
                       padding: const EdgeInsets.all(12.0),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                TitleValueWidget(
-                                  title: "OTP Verification",
-                                  subTitle:
-                                  "Enter the 6-digit verification code sent to your mobile number.",
-                                ),
-                                const SizedBox(height: 10),
-                                if (receivedOtp.isNotEmpty)
-                                  Padding(
-                                    padding: const EdgeInsets.only(bottom: 12),
-                                    child: AppText(
-                                      "Your OTP is: $receivedOtp",
-                                      style: TextStyle(
-                                        color: customColor.redColor,
-                                        fontWeight: FontWeight.bold,
-                                        fontSize: AppFontSize.fontSize16,
-                                      ),
-                                    ),
-                                  ),
+                      child: LayoutBuilder(
+                        builder: (context, constraints) {
+                          final contentWidth = min(
+                            constraints.maxWidth,
+                            _maxContentWidth,
+                          );
 
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    vertical: 16,
-                                    horizontal: 12,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    borderRadius: BorderRadius.circular(14),
-                                    border: Border.all(
-                                      color: customColor.borderColor,
-                                    ),
-                                  ),
-                                  child: Row(
-                                    children: [
-                                      Expanded(
-                                        child: authProvider.isEditingMobile
-                                            ? Column(
-                                          crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                          children: [
-                                            TextFormField(
-                                              keyboardType:
-                                              TextInputType.phone,
-                                              autofocus: authProvider
-                                                  .isEditingMobile,
-                                              initialValue: authProvider
-                                                  .mobileNumber,
-                                              onChanged: authProvider
-                                                  .updateMobile,
-                                              decoration:
-                                              const InputDecoration(
-                                                border: InputBorder.none,
-                                                isDense: true,
-                                                contentPadding:
-                                                EdgeInsets.zero,
-                                              ),
-                                              style: theme.bodyMedium!
-                                                  .copyWith(
-                                                fontWeight:
-                                                FontWeight.w600,
-                                                color:
-                                                customColor.baseColor,
-                                              ),
-                                              enabled: authProvider
-                                                  .isEditingMobile,
-                                            ),
-                                            if (authProvider
-                                                .mobileError !=
-                                                null)
-                                              Padding(
-                                                padding:
-                                                const EdgeInsets.only(
-                                                  top: 4,
-                                                ),
-                                                child: AppText(
-                                                  authProvider
-                                                      .mobileError!,
-                                                  style:  TextStyle(
-                                                    color: Colors.red,
-                                                    fontSize: AppFontSize.fontSize12,
-                                                  ),
-                                                ),
-                                              ),
-                                          ],
-                                        )
-                                            : Text(
-                                          authProvider
-                                              .mobileNumber.isEmpty
-                                              ? "Enter mobile number"
-                                              : authProvider
-                                              .mobileNumber,
-                                          style:
-                                          theme.bodyMedium!.copyWith(
-                                            color: authProvider
-                                                .mobileNumber
-                                                .isEmpty
-                                                ? Colors.grey
-                                                : customColor.baseColor,
-                                            fontWeight: FontWeight.w600,
-                                          ),
-                                        ),
-                                      ),
-                                      GestureDetector(
-                                        onTap: () {
-                                          _showEditMobileDialog(
-                                            context,
-                                            authProvider,
-                                            customColor,
-                                            theme,
-                                          );
-                                        },
-                                        child: SvgPicture.asset(
-                                          "assets/icons/edit_ic.svg",
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                height16,
-
-                                Stack(
+                          return Align(
+                            alignment: isLandscape
+                                ? Alignment.center
+                                : Alignment.topCenter,
+                            child: SizedBox(
+                              width: contentWidth,
+                              child: isLandscape
+                              // landscape: everything scrolls together
+                                  ? SingleChildScrollView(
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
                                   children: [
-                                    Row(
-                                      mainAxisAlignment:
-                                      MainAxisAlignment.spaceEvenly,
-                                      children: List.generate(6, (index) {
-                                        final bool isCurrentBox =
-                                            authProvider
-                                                .controllers[index]
-                                                .text
-                                                .isEmpty &&
-                                                (index == 0 ||
-                                                    authProvider
-                                                        .controllers[index - 1]
-                                                        .text
-                                                        .isNotEmpty);
-
-                                        return Container(
-                                          width: 50.w,
-                                          height: 50.h,
-                                          decoration: BoxDecoration(
-                                            color: const Color(0xffF8F8F8),
-                                            borderRadius: BorderRadius.circular(
-                                              16.r,
-                                            ),
-                                            border: Border.all(
-                                              color: isCurrentBox
-                                                  ? customColor.redColor
-                                                  : customColor.borderColor,
-                                              width: isCurrentBox ? 2.0 : 1.0,
-                                            ),
-                                          ),
-                                          child: Center(
-                                            child: authProvider
-                                                .controllers[index]
-                                                .text
-                                                .isEmpty &&
-                                                isCurrentBox
-                                                ? Container(
-                                              width: 12,
-                                              height: 2,
-                                              color: customColor.redColor,
-                                            )
-                                                : Text(
-                                              authProvider
-                                                  .controllers[index]
-                                                  .text,
-                                              style: theme.bodyLarge!
-                                                  .copyWith(
-                                                fontWeight:
-                                                FontWeight.w600,
-                                                color: customColor
-                                                    .blackColor,
-                                              ),
-                                            ),
-                                          ),
-                                        );
-                                      }),
-                                    ),
-
-                                    Positioned.fill(
-                                      child: Opacity(
-                                        opacity: 0.0,
-                                        child: TextFormField(
-                                          // Number maarina field rebuild aagi
-                                          // initialValue refresh aagum
-                                          key: ValueKey(
-                                            authProvider.mobileNumber,
-                                          ),
-                                          initialValue: authProvider.isTestNumber
-                                              ? AuthProvider.testOtp
-                                              : null,
-                                          autofocus: true,
-                                          keyboardType: TextInputType.number,
-                                          autofillHints: const [
-                                            AutofillHints.oneTimeCode,
-                                          ],
-                                          maxLength: 6,
-                                          inputFormatters: [
-                                            FilteringTextInputFormatter
-                                                .digitsOnly,
-                                          ],
-                                          decoration: const InputDecoration(
-                                            counterText: '',
-                                            border: InputBorder.none,
-                                          ),
-                                          onChanged: (value) async {
-                                            for (int i = 0; i < 6; i++) {
-                                              if (i < value.length) {
-                                                authProvider
-                                                    .controllers[i]
-                                                    .text = value[i];
-                                              } else {
-                                                authProvider.controllers[i]
-                                                    .clear();
-                                              }
-                                            }
-
-                                            authProvider.notifyListeners();
-
-                                            // OTP 6 digits completed
-                                            if (value.length == 6 &&
-                                                !authProvider.isVerifyLoading) {
-                                              debugPrint(
-                                                "🔥 onChanged 6 digits -> verify",
-                                              );
-                                              final res = await authProvider
-                                                  .verifyOtpApi(context);
-                                              if (res == null) {
-                                                Fluttertoast.showToast(
-                                                  msg: authProvider
-                                                      .errorMessage ??
-                                                      "OTP verification failed",
-                                                );
-                                              }
-                                            }
-                                          },
-                                        ),
-                                      ),
-                                    ),
+                                    content,
+                                    const SizedBox(height: 8),
+                                    continueButton,
+                                    height12,
                                   ],
                                 ),
-
-                                height12,
-                                Center(
-                                  child: Padding(
-                                    padding: const EdgeInsets.all(12.0),
-                                    child: Column(
-                                      mainAxisAlignment:
-                                      MainAxisAlignment.center,
-                                      crossAxisAlignment:
-                                      CrossAxisAlignment.center,
-                                      children: [
-                                        Text(
-                                          "Didn't receive the code?",
-                                          style: theme.titleMedium!.copyWith(
-                                            fontWeight: FontWeight.w600,
-                                            color: customColor.baseColor,
-                                          ),
-                                        ),
-                                        InkWell(
-                                          onTap: authProvider.isReSendLoading
-                                              ? null
-                                              : () async {
-                                            if (authProvider
-                                                .submitLogin()) {
-                                              String? otp =
-                                              await authProvider
-                                                  .reSendOtp(
-                                                authProvider.mobileNumber,
-                                                "login",
-                                              );
-
-                                              if (otp != null &&
-                                                  context.mounted) {
-                                                final prefs =
-                                                await SharedPreferences
-                                                    .getInstance();
-                                                await prefs.setString(
-                                                  'saved_mobile_number',
-                                                  authProvider
-                                                      .mobileNumber,
-                                                );
-
-                                                Fluttertoast.showToast(
-                                                  msg:
-                                                  "OTP Resent Successfully!",
-                                                );
-                                              }
-                                            }
-                                          },
-                                          child: authProvider.isReSendLoading
-                                              ? SizedBox(
-                                            height: 20,
-                                            width: 20,
-                                            child:
-                                            CircularProgressIndicator(
-                                              strokeWidth: 2,
-                                              color:
-                                              customColor.redColor,
-                                            ),
-                                          )
-                                              : Text(
-                                            "Resend the code",
-                                            style: theme.titleMedium!
-                                                .copyWith(
-                                              fontWeight: FontWeight.w600,
-                                              color:
-                                              customColor.redColor,
-                                            ),
-                                          ),
-                                        ),
-                                      ],
+                              )
+                              // portrait: button stays at the bottom
+                                  : Column(
+                                crossAxisAlignment:
+                                CrossAxisAlignment.start,
+                                children: [
+                                  Expanded(
+                                    child: SingleChildScrollView(
+                                      child: content,
                                     ),
                                   ),
-                                ),
-                              ],
+                                  continueButton,
+                                  height12,
+                                ],
+                              ),
                             ),
-                          ),
-
-                          // CONTINUE button (manual verify / retry)
-                          ButtonWidget(
-                            isLoading: authProvider.isVerifyLoading,
-                            title: "CONTINUE",
-                            height: 54.h,
-                            textStyle: theme.titleLarge!.copyWith(
-                              color: customColor.whiteColor,
-                              fontWeight: FontWeight.w700,
-                            ),
-                            decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(16),
-                              color: customColor.redColor,
-                            ),
-                            buttonPress: () async {
-                              debugPrint(
-                                "🔥 CONTINUE clicked, OTP: ${authProvider.getOtp()}",
-                              );
-
-                              if (!authProvider.isOtpComplete()) {
-                                Fluttertoast.showToast(
-                                  msg: "Enter complete 6-digit OTP",
-                                );
-                                return;
-                              }
-
-                              final res =
-                              await authProvider.verifyOtpApi(context);
-                              if (res == null) {
-                                Fluttertoast.showToast(
-                                  msg: authProvider.errorMessage ??
-                                      "OTP verification failed",
-                                );
-                              }
-                            },
-                          ),
-                          height12,
-                        ],
+                          );
+                        },
                       ),
                     ),
                   ),
@@ -518,10 +510,7 @@ class OtpScreen extends StatelessWidget {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(dialogContext),
-              child: const Text(
-                "Cancel",
-                style: TextStyle(color: Colors.grey),
-              ),
+              child: const Text("Cancel", style: TextStyle(color: Colors.grey)),
             ),
             ElevatedButton(
               style: ElevatedButton.styleFrom(
@@ -548,10 +537,7 @@ class OtpScreen extends StatelessWidget {
                   );
                 }
               },
-              child: const Text(
-                "Save",
-                style: TextStyle(color: Colors.white),
-              ),
+              child: const Text("Save", style: TextStyle(color: Colors.white)),
             ),
           ],
         );

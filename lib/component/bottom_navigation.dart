@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:mmb_app/component/custom_widget.dart';
+import 'package:mmb_app/ui/screens/widget/landscape_widget.dart';
+
 import 'package:mmb_app/utils/theme/app.colors.dart';
 
 import '../network/provider/bottom_provider.dart';
@@ -34,7 +36,9 @@ class CustomBottomNavScreen extends StatelessWidget {
 
         ChangeNotifierProvider(create: (_) => ProfileScreenProvider()),
       ],
-      child: const CustomBottomNavView(),
+      // Landscape: .w / .h / .sp use one scale for the nav bar AND every tab.
+      // (Not needed if LandscapeScale is already used in MaterialApp.builder.)
+      child: const LandscapeScale(child: CustomBottomNavView()),
     );
   }
 }
@@ -53,6 +57,15 @@ class CustomBottomNavView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final bool isKeyboardOpen = MediaQuery.of(context).viewInsets.bottom > 0;
+    final bool isLandscape =
+        MediaQuery.orientationOf(context) == Orientation.landscape;
+
+    // Landscape has little height, so the bar and the centre button are
+    // smaller there.
+    final double barHeight = isLandscape ? 56 : 65.h;
+    final double fabSize = isLandscape ? 60 : 72.h;
+    final double fabWidth = isLandscape ? 60 : 72.w;
+    final double notchGap = isLandscape ? 64 : 48.w;
 
     return Consumer<BottomNavProvider>(
       builder: (context, navProvider, child) {
@@ -82,13 +95,13 @@ class CustomBottomNavView extends StatelessWidget {
             floatingActionButton: isKeyboardOpen
                 ? null
                 : Container(
-              height: 72.h,
-              width: 72.w,
+              height: fabSize,
+              width: fabWidth,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 border: Border.all(
                   color: const Color(0xFFFFECEE),
-                  width: 4.w,
+                  width: isLandscape ? 3 : 4.w,
                 ),
               ),
               child: FloatingActionButton(
@@ -103,22 +116,22 @@ class CustomBottomNavView extends StatelessWidget {
                   children: [
                     Image.asset(
                       "assets/images/my_pagelogo.png",
-                      height: 20.h,
-                      width: 20.w,
+                      height: isLandscape ? 16 : 20.h,
+                      width: isLandscape ? 16 : 20.w,
                       color: Colors.white,
                       errorBuilder: (context, error, stackTrace) => Icon(
                         Icons.grid_view_rounded,
                         color: Colors.white,
-                        size: 20.sp,
+                        size: isLandscape ? 16 : 20.sp,
                       ),
                     ),
-                    SizedBox(height: 2.h),
+                    SizedBox(height: isLandscape ? 1 : 2.h),
                     AppText(
                       "MY\nPAGE",
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         color: Colors.white,
-                        fontSize: 9.sp,
+                        fontSize: isLandscape ? 8 : 9.sp,
                         fontWeight: FontWeight.w900,
                         height: 0.9,
                       ),
@@ -132,41 +145,51 @@ class CustomBottomNavView extends StatelessWidget {
                 : BottomAppBar(
               color: const Color(0xFF1E2B58),
               shape: const CircularNotchedRectangle(),
-              notchMargin: 6.r,
+              notchMargin: isLandscape ? 5 : 6.r,
               padding: EdgeInsets.zero,
-              child: SizedBox(
-                height: 65.h,
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceAround,
-                  children: [
-                    _buildNavItem(
-                      context: context,
-                      imagePath: "assets/images/edit.png",
-                      label: "CUSTOM",
-                      index: 0,
-                    ),
-                    _buildNavItem(
-                      context: context,
-                      imagePath: "assets/images/themes.png",
-                      label: "B-SERIES",
-                      index: 1,
-                    ),
+              child: SafeArea(
+                // keeps the items away from a camera cutout / rounded
+                // corners on the left and right in landscape
+                top: false,
+                bottom: false,
+                child: SizedBox(
+                  height: barHeight,
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceAround,
+                    children: [
+                      _buildNavItem(
+                        context: context,
+                        imagePath: "assets/images/edit.png",
+                        label: "CUSTOM",
+                        index: 0,
+                        isLandscape: isLandscape,
+                      ),
+                      _buildNavItem(
+                        context: context,
+                        imagePath: "assets/images/themes.png",
+                        label: "B-SERIES",
+                        index: 1,
+                        isLandscape: isLandscape,
+                      ),
 
-                    SizedBox(width: 48.w),
+                      SizedBox(width: notchGap),
 
-                    _buildNavItem(
-                      context: context,
-                      imagePath: "assets/images/nearme.png",
-                      label: "NEAR ME",
-                      index: 3,
-                    ),
-                    _buildNavItem(
-                      context: context,
-                      imagePath: "assets/images/you.png",
-                      label: "YOU",
-                      index: 4,
-                    ),
-                  ],
+                      _buildNavItem(
+                        context: context,
+                        imagePath: "assets/images/nearme.png",
+                        label: "NEAR ME",
+                        index: 3,
+                        isLandscape: isLandscape,
+                      ),
+                      _buildNavItem(
+                        context: context,
+                        imagePath: "assets/images/you.png",
+                        label: "YOU",
+                        index: 4,
+                        isLandscape: isLandscape,
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -181,10 +204,13 @@ class CustomBottomNavView extends StatelessWidget {
     required String imagePath,
     required String label,
     required int index,
+    required bool isLandscape,
   }) {
     final navProvider = Provider.of<BottomNavProvider>(context, listen: false);
     final selectedIndex = Provider.of<BottomNavProvider>(context).selectedIndex;
     bool isSelected = selectedIndex == index;
+
+    final double iconBox = isLandscape ? 18 : 20.h;
 
     return InkWell(
       onTap: () {
@@ -194,29 +220,29 @@ class CustomBottomNavView extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           Container(
-            padding: EdgeInsets.all(6.r),
+            padding: EdgeInsets.all(isLandscape ? 5 : 6.r),
             decoration: BoxDecoration(
               color: Colors.white.withValues(alpha: 0.15),
-              borderRadius: BorderRadius.circular(10.r),
+              borderRadius: BorderRadius.circular(isLandscape ? 8 : 10.r),
             ),
             child: Image.asset(
               imagePath,
-              height: 20.h,
-              width: 20.w,
+              height: iconBox,
+              width: isLandscape ? 18 : 20.w,
               fit: BoxFit.contain,
               color: isSelected ? AppColors.appRed : Colors.white,
               errorBuilder: (context, error, stackTrace) => Icon(
                 Icons.grid_view_rounded,
-                size: 20.sp,
+                size: isLandscape ? 18 : 20.sp,
                 color: isSelected ? const Color(0xFF4ED8F2) : Colors.white,
               ),
             ),
           ),
-          SizedBox(height: 4.h),
+          SizedBox(height: isLandscape ? 2 : 4.h),
           AppText(
             label,
             style: TextStyle(
-              fontSize: 10.sp,
+              fontSize: isLandscape ? 9 : 10.sp,
               fontWeight: FontWeight.w600,
               color: isSelected ? AppColors.appRed : Colors.white,
               letterSpacing: 0.5,

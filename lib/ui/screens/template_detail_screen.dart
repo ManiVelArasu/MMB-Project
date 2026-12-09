@@ -323,7 +323,7 @@ class _TemplateDetailBodyState extends State<_TemplateDetailBody> {
       primaryButtonText: 'GO BACK',
       secondaryButtonText: 'EXPLORE TEMPLATES',
       onPrimaryPressed: () => Navigator.pop(context),
-      onSecondaryPressed: () => Navigator.pop(context),
+      onSecondaryPressed: () =>  Navigator.pushNamed(context, "/BrowseTemplatesScreen"),
     );
   }
 

@@ -57,6 +57,15 @@ class _CustomCreateBody extends StatelessWidget {
         }
         final templateSizes = provider.plansData?.data ?? [];
 
+        // Tallest image in the size row (the Custom Size card uses 90.h).
+        // The row height follows it, so no card can overflow.
+        final double maxImgH = templateSizes.fold<double>(90.h, (maxH, e) {
+          final w = int.tryParse(e.width ?? "0") ?? 0;
+          final h = int.tryParse(e.height ?? "0") ?? 0;
+          final v = getImageHeight(w, h);
+          return v > maxH ? v : maxH;
+        });
+
         return CommonScaffold(
           isDarkMode: isDark,
           extendBodyBehindAppBar: true,
@@ -104,7 +113,8 @@ class _CustomCreateBody extends StatelessWidget {
                           ),
 
                           SizedBox(
-                            height: 190.h,
+                            // image + title (2 lines) + subtitle + paddings
+                            height: maxImgH + 95.h,
                             child: ListView.builder(
                               scrollDirection: Axis.horizontal,
                               itemCount:
@@ -306,6 +316,7 @@ class _CustomCreateBody extends StatelessWidget {
       },
     );
   }
+
   Widget _buildSearchBar(BuildContext context, SearchProvider searchProvider) {
     return Hero(
       tag: 'search_bar_hero',
@@ -327,6 +338,7 @@ class _CustomCreateBody extends StatelessWidget {
       ),
     );
   }
+
   Widget _buildSizeCard({
     required bool isDark,
     required double imgW,
@@ -337,10 +349,11 @@ class _CustomCreateBody extends StatelessWidget {
     required VoidCallback onTap,
   }) {
     final double pad = 8.w;
-    // text-ku kozhappam illama minimum content width
+    // Minimum content width so the text does not get cramped.
     final double contentW = imgW < 70.w ? 70.w : imgW;
 
-    // ListView item-ku tight height varum, so Align use panni bottom-la vaikkurom
+    // The ListView item gets a tight height, so Align keeps the card at the
+    // bottom of the row.
     return Align(
       alignment: Alignment.bottomCenter,
       child: Padding(
@@ -369,6 +382,7 @@ class _CustomCreateBody extends StatelessWidget {
                     title,
                     textAlign: TextAlign.center,
                     maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontSize: AppFontSize.fontSize11,
                       fontWeight: FontWeight.w700,
@@ -392,20 +406,13 @@ class _CustomCreateBody extends StatelessWidget {
     );
   }
 
+  /// Image heights are scaled (.h) like the rest of the screen.
   double getImageHeight(int width, int height) {
-    if (width == 1080 && height == 1080) {
-      return 70;
-    }
-    if (width == 1080 && height == 1440) {
-      return 95;
-    }
-    if (width == 1080 && height == 1920) {
-      return 120;
-    }
-    if (width == 1080 && height == 566) {
-      return 45;
-    }
-    return 80;
+    if (width == 1080 && height == 1080) return 70.h;
+    if (width == 1080 && height == 1440) return 95.h;
+    if (width == 1080 && height == 1920) return 120.h;
+    if (width == 1080 && height == 566) return 45.h;
+    return 80.h;
   }
 
   String buildTemplateImage(int width, int height) {
@@ -726,7 +733,6 @@ class _CustomSizeBottomSheetState extends State<_CustomSizeBottomSheet> {
 
                 SizedBox(height: 12.h),
 
-                // Popular selectable list
                 // Popular selectable chips - Horizontal Row
                 SizedBox(
                   height: 58.h,
