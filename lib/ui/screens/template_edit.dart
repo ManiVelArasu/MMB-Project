@@ -6838,11 +6838,23 @@ class _EditorViewState extends State<EditorView> {
     }
   }
 
-  void _showEditorPreview(
+  /// Play button when NO item has an animation: shows the real design page
+  /// (snapshot of the canvas), not only the template thumbnail, so the image
+  /// is always visible in the preview.
+  Future<void> _showEditorPreview(
     BuildContext context,
     EditorProvider provider,
     double aspectRatio,
-  ) {
+  ) async {
+    // clearSelection() just ran: wait one frame so the selection frame is
+    // gone before the canvas is captured.
+    await WidgetsBinding.instance.endOfFrame;
+    final ui.Image? snapshot = await _captureCanvasForPicker();
+    if (!context.mounted) {
+      snapshot?.dispose();
+      return;
+    }
+
     final items = provider.templateDetail?.data.items ?? [];
 
     final thumbnailKey = items.isNotEmpty ? items.first.thumbnailS3Key : null;
@@ -6851,7 +6863,7 @@ class _EditorViewState extends State<EditorView> {
         ? '${ApiEndpoints.cdnImageUrl}/${thumbnailKey.trim()}'
         : null;
 
-    showDialog<void>(
+    await showDialog<void>(
       context: context,
       builder: (dialogContext) => Dialog(
         backgroundColor: Colors.transparent,
@@ -6868,8 +6880,11 @@ class _EditorViewState extends State<EditorView> {
                   // Template background
                   Container(color: provider.backgroundColor),
 
-                  // Thumbnail image
-                  if (thumbnailUrl != null)
+                  // Real design page (canvas snapshot)
+                  if (snapshot != null)
+                    RawImage(image: snapshot, fit: BoxFit.cover)
+                  // Fallback: template thumbnail
+                  else if (thumbnailUrl != null)
                     CachedNetworkImage(
                       imageUrl: thumbnailUrl,
                       fit: BoxFit.cover,
@@ -6901,6 +6916,7 @@ class _EditorViewState extends State<EditorView> {
         ),
       ),
     );
+    snapshot?.dispose();
   }
 
   Widget _editorToolbarButton({
@@ -7488,6 +7504,27 @@ class _EditorViewState extends State<EditorView> {
                           )
                           .toList(),
                     ),
+                  ],
+                  if (anim.type.hasRotateOptions) ...[
+                    const SizedBox(height: 8),
+                    chipRow([
+                      chip(
+                        'Clockwise',
+                        Icons.rotate_right_rounded,
+                        anim.clockwise,
+                        () => provider.setSelectedGroupAnimation(
+                          clockwise: true,
+                        ),
+                      ),
+                      chip(
+                        'Anticlockwise',
+                        Icons.rotate_left_rounded,
+                        !anim.clockwise,
+                        () => provider.setSelectedGroupAnimation(
+                          clockwise: false,
+                        ),
+                      ),
+                    ]),
                   ],
                   const SizedBox(height: 4),
                   slider(
@@ -8905,6 +8942,37 @@ class _EditorViewState extends State<EditorView> {
       );
     }
 
+    // Rotate: Clockwise / Anticlockwise button (red border = selected).
+    Widget rotateDirButton(bool cw) {
+      final selected = anim.clockwise == cw;
+      return Expanded(
+        child: InkWell(
+          borderRadius: BorderRadius.circular(14),
+          onTap: () {
+            provider.setItemAnimationClockwise(id, cw);
+            _collapseAnimatePanel();
+          },
+          child: Container(
+            height: 48,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: selected ? accent.withValues(alpha: .06) : soft,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: selected ? accent : Colors.transparent,
+                width: 1.4,
+              ),
+            ),
+            child: Icon(
+              cw ? Icons.rotate_right_rounded : Icons.rotate_left_rounded,
+              size: 24,
+              color: selected ? accent : fg,
+            ),
+          ),
+        ),
+      );
+    }
+
     List<Widget> animateBody() {
       return [
         SizedBox(
@@ -8959,6 +9027,52 @@ class _EditorViewState extends State<EditorView> {
               },
             ),
             const SizedBox(height: 6),
+          ],
+          if (anim.type.hasRotateOptions) ...[
+            AppText(
+              'Speed',
+              style: TextStyle(
+                fontSize: AppFontSize.fontSize13,
+                fontWeight: FontWeight.w500,
+                color: fg,
+              ),
+            ),
+            Row(
+              children: [
+                Expanded(
+                  child: slider(
+                    value: anim.speed,
+                    min: 0.5,
+                    max: 3.0,
+                    divisions: 10,
+                    onChanged: (v) => provider.setItemAnimationSpeed(id, v),
+                    onChangeEnd: (_) {
+                      provider.previewItemAnimation(id);
+                      _collapseAnimatePanel();
+                    },
+                  ),
+                ),
+                valueBox('${anim.speed.toStringAsFixed(1)}x'),
+              ],
+            ),
+            const SizedBox(height: 6),
+            AppText(
+              'Direction',
+              style: TextStyle(
+                fontSize: AppFontSize.fontSize13,
+                fontWeight: FontWeight.w500,
+                color: fg,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                rotateDirButton(true),
+                const SizedBox(width: 10),
+                rotateDirButton(false),
+              ],
+            ),
+            const SizedBox(height: 10),
           ],
           delaySlider(),
         ],

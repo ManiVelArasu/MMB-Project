@@ -20,6 +20,7 @@ enum ItemAnimationType {
   flash,
   shake,
   spin,
+  rotate,
 }
 
 /// Which part of the timeline the effect plays on.
@@ -88,6 +89,9 @@ extension ItemAnimationTypeX on ItemAnimationType {
   bool get hasAxis =>
       this == ItemAnimationType.shake || this == ItemAnimationType.spin;
 
+  /// Rotate has its own Speed slider + Clockwise / Anticlockwise buttons.
+  bool get hasRotateOptions => this == ItemAnimationType.rotate;
+
   String get label => switch (this) {
     ItemAnimationType.none => 'None',
     ItemAnimationType.move => 'Move',
@@ -98,6 +102,7 @@ extension ItemAnimationTypeX on ItemAnimationType {
     ItemAnimationType.flash => 'Flash',
     ItemAnimationType.shake => 'Shake',
     ItemAnimationType.spin => 'Spin',
+    ItemAnimationType.rotate => 'Rotate',
   };
 
   IconData get icon => switch (this) {
@@ -110,6 +115,7 @@ extension ItemAnimationTypeX on ItemAnimationType {
     ItemAnimationType.flash => Icons.flash_on,
     ItemAnimationType.shake => Icons.vibration,
     ItemAnimationType.spin => Icons.threed_rotation,
+    ItemAnimationType.rotate => Icons.rotate_right,
   };
 }
 
@@ -131,12 +137,21 @@ class ItemAnimation {
   /// Start delay in seconds (0 - 2.9).
   final double delay;
 
+  /// Rotate only: number of full turns played while the item comes in
+  /// (0.5 - 3). 1.0 = one full turn.
+  final double speed;
+
+  /// Rotate only: true = clockwise, false = anticlockwise.
+  final bool clockwise;
+
   const ItemAnimation({
     this.type = ItemAnimationType.none,
     this.mode = ItemAnimationMode.both,
     this.direction = ItemAnimDirection.left,
     this.axis = ItemAnimAxis.horizontal,
     this.delay = 0.0,
+    this.speed = 1.0,
+    this.clockwise = true,
   });
 
   static const ItemAnimation empty = ItemAnimation();
@@ -155,6 +170,8 @@ class ItemAnimation {
     ItemAnimDirection? direction,
     ItemAnimAxis? axis,
     double? delay,
+    double? speed,
+    bool? clockwise,
   }) {
     return ItemAnimation(
       type: type ?? this.type,
@@ -162,6 +179,8 @@ class ItemAnimation {
       direction: direction ?? this.direction,
       axis: axis ?? this.axis,
       delay: delay ?? this.delay,
+      speed: speed ?? this.speed,
+      clockwise: clockwise ?? this.clockwise,
     );
   }
 
@@ -171,6 +190,8 @@ class ItemAnimation {
     'direction': direction.name,
     'axis': axis.name,
     'delay': delay,
+    'speed': speed,
+    'clockwise': clockwise,
   };
 
   factory ItemAnimation.fromJson(dynamic json) {
@@ -195,6 +216,8 @@ class ItemAnimation {
         orElse: () => ItemAnimAxis.horizontal,
       ),
       delay: ((json['delay'] as num?)?.toDouble() ?? 0.0).clamp(0.0, 2.9),
+      speed: ((json['speed'] as num?)?.toDouble() ?? 1.0).clamp(0.5, 3.0),
+      clockwise: json['clockwise'] is bool ? json['clockwise'] as bool : true,
     );
   }
 
@@ -206,10 +229,13 @@ class ItemAnimation {
               other.mode == mode &&
               other.direction == direction &&
               other.axis == axis &&
-              other.delay == delay;
+              other.delay == delay &&
+              other.speed == speed &&
+              other.clockwise == clockwise;
 
   @override
-  int get hashCode => Object.hash(type, mode, direction, axis, delay);
+  int get hashCode =>
+      Object.hash(type, mode, direction, axis, delay, speed, clockwise);
 }
 
 /// Preview timeline.
@@ -298,6 +324,8 @@ class ItemAnimationTimeline {
     bool entering, {
       ItemAnimDirection direction = ItemAnimDirection.left,
       ItemAnimAxis axis = ItemAnimAxis.horizontal,
+      double speed = 1.0,
+      bool clockwise = true,
     }) {
   final m = Matrix4.identity();
   var opacity = 1.0;
@@ -352,6 +380,17 @@ class ItemAnimationTimeline {
       final v = 0.5 + 0.5 * pc;
       m.scale(v, v, 1.0);
       opacity = pc;
+      break;
+    case ItemAnimationType.rotate:
+    // Flat 2D rotation (Z axis): [speed] full turns into place, clockwise or
+    // anticlockwise, growing from a smaller size while fading in.
+    // Exit plays it backwards.
+      final turns = speed.clamp(0.5, 3.0).toDouble();
+      final dir = clockwise ? -1.0 : 1.0;
+      m.rotateZ(dir * (1 - pc) * math.pi * 2 * turns);
+      final rv = 0.6 + 0.4 * pc;
+      m.scale(rv, rv, 1.0);
+      opacity = math.min(1.0, pc * 2);
       break;
   }
   return (matrix: m, opacity: opacity.clamp(0.0, 1.0).toDouble());
@@ -470,6 +509,8 @@ class _AnimatedItemShellState extends State<AnimatedItemShell>
           entering,
           direction: anim.direction,
           axis: anim.axis,
+          speed: anim.speed,
+          clockwise: anim.clockwise,
         );
         return Opacity(
           opacity: frame.opacity,

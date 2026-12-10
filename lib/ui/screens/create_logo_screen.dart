@@ -6,6 +6,8 @@ import 'package:provider/provider.dart';
 
 import '../../component/app_toast.dart';
 import '../../network/provider/common_provider.dart';
+import 'package:gal/gal.dart';
+import 'package:http/http.dart' as http;
 
 
 const _kRed = Color(0xFFEE1F25);
@@ -63,6 +65,53 @@ class _CreateLogoViewState extends State<_CreateLogoView> {
     if (!mounted) return;
     if (!ok && provider.logoErrorMessage != null) {
       AppToast.show(context, provider.logoErrorMessage!, type: ToastType.error);
+    }
+  }
+
+  bool _downloading = false;
+
+  Future<void> _onDownload() async {
+    final url = context.read<AiHubProvider>().generatedLogoUrl;
+    if (url == null || url.isEmpty || _downloading) return;
+
+    // keep the overlay, context may be gone after the download
+    final overlay = Overlay.of(context, rootOverlay: true);
+
+    setState(() => _downloading = true);
+    try {
+      if (!await Gal.hasAccess(toAlbum: true) &&
+          !await Gal.requestAccess(toAlbum: true)) {
+        AppToast.showOn(
+          overlay,
+          'Gallery permission is required',
+          type: ToastType.error,
+        );
+        return;
+      }
+
+      AppToast.showOn(overlay, 'Downloading logo...');
+
+      final response = await http.get(Uri.parse(url));
+      if (response.statusCode != 200) {
+        throw Exception('Logo download failed');
+      }
+
+      await Gal.putImageBytes(
+        response.bodyBytes,
+        album: 'MMB',
+        name: 'logo_${DateTime.now().millisecondsSinceEpoch}',
+      );
+
+      AppToast.showOn(
+        overlay,
+        'Logo saved to gallery',
+        type: ToastType.success,
+      );
+    } catch (e) {
+      debugPrint('Logo download error: $e');
+      AppToast.showOn(overlay, 'Download failed', type: ToastType.error);
+    } finally {
+      if (mounted) setState(() => _downloading = false);
     }
   }
 
@@ -180,6 +229,39 @@ class _CreateLogoViewState extends State<_CreateLogoView> {
                     errorWidget: (_, __, ___) => SizedBox(
                       height: 200.h,
                       child: const Center(child: Icon(Icons.broken_image)),
+                    ),
+                  ),
+                ),
+                SizedBox(height: 14.h),
+                SizedBox(
+                  width: double.infinity,
+                  height: 50.h,
+                  child: OutlinedButton.icon(
+                    onPressed: _downloading ? null : _onDownload,
+                    style: OutlinedButton.styleFrom(
+                      side: const BorderSide(color: _kRed),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14.r),
+                      ),
+                    ),
+                    icon: _downloading
+                        ? SizedBox(
+                      width: 18.w,
+                      height: 18.w,
+                      child: const CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: _kRed,
+                      ),
+                    )
+                        : Icon(Icons.download_rounded,
+                        color: _kRed, size: 20.sp),
+                    label: Text(
+                      'DOWNLOAD',
+                      style: TextStyle(
+                        color: _kRed,
+                        fontSize: 15.sp,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                   ),
                 ),

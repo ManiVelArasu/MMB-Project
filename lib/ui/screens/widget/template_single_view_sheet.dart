@@ -286,7 +286,8 @@ class _SheetBodyState extends State<_SheetBody> {
       TemplateModel t,
       bool isDark,
       ) {
-    final more = p.gridImageTemplates
+    // image + video rendume kaattanum (gridImageTemplates image mattum)
+    final more = p.gridAllTemplates
         .where((e) => (e.uid ?? '') != (t.uid ?? ''))
         .toList();
 
@@ -705,15 +706,41 @@ class _SheetBodyState extends State<_SheetBody> {
                     color: isDark ? Colors.grey.shade800 : Colors.grey.shade200,
                   ),
                 ),
-                child: url.isEmpty
-                    ? Icon(Icons.image_outlined, color: Colors.grey.shade400)
-                    : CachedNetworkImage(
-                  imageUrl: url,
-                  fit: BoxFit.cover,
-                  errorWidget: (_, __, ___) => Icon(
-                    Icons.image_not_supported_outlined,
-                    color: Colors.grey.shade400,
-                  ),
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    url.isEmpty
+                        ? Icon(
+                      Icons.image_outlined,
+                      color: Colors.grey.shade400,
+                    )
+                        : CachedNetworkImage(
+                      imageUrl: url,
+                      fit: BoxFit.cover,
+                      errorWidget: (_, __, ___) => Icon(
+                        Icons.image_not_supported_outlined,
+                        color: Colors.grey.shade400,
+                      ),
+                    ),
+                    // video template-ku play icon
+                    if ((item.templateType ?? '').toLowerCase().trim() ==
+                        'video')
+                      Center(
+                        child: Container(
+                          width: 30.w,
+                          height: 30.w,
+                          decoration: const BoxDecoration(
+                            color: Colors.black54,
+                            shape: BoxShape.circle,
+                          ),
+                          child: Icon(
+                            Icons.play_arrow_rounded,
+                            color: Colors.white,
+                            size: 20.sp,
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
               ),
             ),

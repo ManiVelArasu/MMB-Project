@@ -216,6 +216,11 @@ class _SearchViewState extends State<_SearchView> {
                                         .filterCategories(v);
                                     return;
                                   }
+                                  // Text full-a azhicha results-um clear aaganum
+                                  if (v.trim().isEmpty) {
+                                    provider.clearSearch();
+                                    return;
+                                  }
                                   provider.onTextChanged(v);
                                 },
                                 onSubmitted: (v) {
@@ -238,7 +243,8 @@ class _SearchViewState extends State<_SearchView> {
                                 } else if (provider
                                     .controller
                                     .text
-                                    .isNotEmpty) {
+                                    .isNotEmpty ||
+                                    provider.hasSearched) {
                                   provider.clearSearch();
                                 }
                               },

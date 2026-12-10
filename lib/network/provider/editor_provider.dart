@@ -766,6 +766,8 @@ class EditorProvider extends ChangeNotifier with MyNotifier {
     ItemAnimDirection? direction,
     ItemAnimAxis? axis,
     double? delay,
+    double? speed,
+    bool? clockwise,
     bool preview = true,
   }) {
     final gid = selectedGroupId;
@@ -791,6 +793,8 @@ class EditorProvider extends ChangeNotifier with MyNotifier {
         direction: direction ?? base.direction,
         axis: axis ?? base.axis,
         delay: (delay ?? base.delay).clamp(0.0, 2.9).toDouble(),
+        speed: (speed ?? base.speed).clamp(0.5, 3.0).toDouble(),
+        clockwise: clockwise ?? base.clockwise,
       );
       _itemAnimations[id] = next;
       if (preview && !next.isNone) {
@@ -887,6 +891,29 @@ class EditorProvider extends ChangeNotifier with MyNotifier {
     _saveState();
     final current = itemAnimation(id);
     _itemAnimations[id] = current.copyWith(axis: axis);
+    if (!current.isNone) {
+      _animationPreviewTicks[id] = animationPreviewTick(id) + 1;
+    }
+    notifyListeners();
+  }
+
+  /// Rotate: number of full turns (0.5 - 3). Call [previewItemAnimation]
+  /// when the slider is released.
+  void setItemAnimationSpeed(String id, double speed) {
+    if (!_items.any((e) => e.id == id)) return;
+    _saveState();
+    _itemAnimations[id] = itemAnimation(
+      id,
+    ).copyWith(speed: speed.clamp(0.5, 3.0).toDouble());
+    notifyListeners();
+  }
+
+  /// Rotate: true = clockwise, false = anticlockwise.
+  void setItemAnimationClockwise(String id, bool clockwise) {
+    if (!_items.any((e) => e.id == id)) return;
+    _saveState();
+    final current = itemAnimation(id);
+    _itemAnimations[id] = current.copyWith(clockwise: clockwise);
     if (!current.isNone) {
       _animationPreviewTicks[id] = animationPreviewTick(id) + 1;
     }
