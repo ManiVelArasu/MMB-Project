@@ -66,6 +66,45 @@ class _SearchViewState extends State<_SearchView> {
   void initState() {
     super.initState();
     _searching = true; // search field eppavum kaattum (hide aagaadhu)
+
+    // Screen open aanadhum keyboard automatic-a open aaganum.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _autoFocusSearch());
+  }
+
+  /// Route transition (Hero animation) mudiyara varaikum wait panni, apram
+  /// search field-a focus panni keyboard-a open pannum.
+  void _autoFocusSearch() {
+    if (!mounted) return;
+    final provider = context.read<SearchProvider>();
+    final animation = ModalRoute.of(context)?.animation;
+
+    // Hero animation mudinjadhum TextField thirumba attach aagum. Appo focus
+    // node 'focused' nu irundhaalum keyboard connection open aagirukkaadhu
+    // (keyboard theriyum, aana type aagaadhu). Adhanaala oru thadavai
+    // unfocus panni, thirumba focus panni connection-a fresh-a open pannrom.
+    Future<void> focusNow() async {
+      await Future.delayed(const Duration(milliseconds: 200));
+      if (!mounted) return;
+      provider.focusNode.unfocus();
+      await Future.delayed(const Duration(milliseconds: 80));
+      if (!mounted) return;
+      FocusScope.of(context).requestFocus(provider.focusNode);
+      SystemChannels.textInput.invokeMethod('TextInput.show');
+    }
+
+    if (animation == null || animation.status == AnimationStatus.completed) {
+      focusNow();
+      return;
+    }
+
+    late final AnimationStatusListener listener;
+    listener = (status) {
+      if (status == AnimationStatus.completed) {
+        animation.removeStatusListener(listener);
+        focusNow();
+      }
+    };
+    animation.addStatusListener(listener);
   }
 
   void _openSearch(SearchProvider provider) {
@@ -76,12 +115,12 @@ class _SearchViewState extends State<_SearchView> {
   }
 
   PreferredSizeWidget _buildAppBar(
-    BuildContext context,
-    SearchProvider provider,
-    bool isDark,
-    Color fg,
-    Color sub,
-  ) {
+      BuildContext context,
+      SearchProvider provider,
+      bool isDark,
+      Color fg,
+      Color sub,
+      ) {
     final title = provider.hasSearched && provider.activeQuery.isNotEmpty
         ? provider.activeQuery
         : 'Search';
@@ -127,103 +166,103 @@ class _SearchViewState extends State<_SearchView> {
                 Expanded(
                   child: _searching
                       ? Hero(
-                          tag: 'search_bar_hero',
-                          child: Material(
-                            color: Colors.transparent,
-                            child: Container(
-                              height: 42,
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                              ),
-                              decoration: BoxDecoration(
-                                color: isDark
-                                    ? const Color(0xFF1E1E1E)
-                                    : Colors.white,
-                                borderRadius: BorderRadius.circular(14),
-                                border: Border.all(
-                                  color: AppColors.searchBorderColor,
-                                ),
-                              ),
-                              child: Row(
-                                children: [
-                                  Expanded(
-                                    child: TextField(
-                                      controller: provider.controller,
-                                      focusNode: provider.focusNode,
-                                      autofocus: true,
-                                      textInputAction: TextInputAction.search,
-                                      inputFormatters: [
-                                        LengthLimitingTextInputFormatter(
-                                          SearchProvider.maxQueryLength,
-                                        ),
-                                      ],
-                                      style: TextStyle(color: fg, fontSize: 15),
-                                      decoration: InputDecoration(
-                                        border: InputBorder.none,
-                                        isDense: true,
-                                        hintText: _showCategories
-                                            ? 'Search categories...'
-                                            : 'Search templates, Brand Series...',
-                                        hintStyle: TextStyle(
-                                          color: sub,
-                                          fontSize: 14,
-                                        ),
-                                      ),
-                                      onChanged: (v) {
-                                        // Categories grid-la irundha ingaye filter
-                                        if (_showCategories) {
-                                          context
-                                              .read<IndustryProvider>()
-                                              .filterCategories(v);
-                                          return;
-                                        }
-                                        provider.onTextChanged(v);
-                                      },
-                                      onSubmitted: (v) {
-                                        if (_showCategories) {
-                                          FocusScope.of(context).unfocus();
-                                          return;
-                                        }
-                                        provider.submit(v);
-                                        FocusScope.of(context).unfocus();
-                                      },
-                                    ),
-                                  ),
-                                  GestureDetector(
-                                    onTap: () {
-                                      if (_showCategories) {
-                                        provider.controller.clear();
-                                        context
-                                            .read<IndustryProvider>()
-                                            .clearSearch();
-                                      } else if (provider
-                                          .controller
-                                          .text
-                                          .isNotEmpty) {
-                                        provider.clearSearch();
-                                      }
-                                    },
-                                    child: Icon(
-                                      Icons.close,
-                                      size: 20,
-                                      color: sub,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        )
-                      : Text(
-                          title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.w600,
-                            color: fg,
+                    tag: 'search_bar_hero',
+                    child: Material(
+                      color: Colors.transparent,
+                      child: Container(
+                        height: 42,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                        ),
+                        decoration: BoxDecoration(
+                          color: isDark
+                              ? const Color(0xFF1E1E1E)
+                              : Colors.white,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                            color: AppColors.searchBorderColor,
                           ),
                         ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: TextField(
+                                controller: provider.controller,
+                                focusNode: provider.focusNode,
+                                autofocus: true,
+                                textInputAction: TextInputAction.search,
+                                inputFormatters: [
+                                  LengthLimitingTextInputFormatter(
+                                    SearchProvider.maxQueryLength,
+                                  ),
+                                ],
+                                style: TextStyle(color: fg, fontSize: 15),
+                                decoration: InputDecoration(
+                                  border: InputBorder.none,
+                                  isDense: true,
+                                  hintText: _showCategories
+                                      ? 'Search categories...'
+                                      : 'Search templates, Brand Series...',
+                                  hintStyle: TextStyle(
+                                    color: sub,
+                                    fontSize: 14,
+                                  ),
+                                ),
+                                onChanged: (v) {
+                                  // Categories grid-la irundha ingaye filter
+                                  if (_showCategories) {
+                                    context
+                                        .read<IndustryProvider>()
+                                        .filterCategories(v);
+                                    return;
+                                  }
+                                  provider.onTextChanged(v);
+                                },
+                                onSubmitted: (v) {
+                                  if (_showCategories) {
+                                    FocusScope.of(context).unfocus();
+                                    return;
+                                  }
+                                  provider.submit(v);
+                                  FocusScope.of(context).unfocus();
+                                },
+                              ),
+                            ),
+                            GestureDetector(
+                              onTap: () {
+                                if (_showCategories) {
+                                  provider.controller.clear();
+                                  context
+                                      .read<IndustryProvider>()
+                                      .clearSearch();
+                                } else if (provider
+                                    .controller
+                                    .text
+                                    .isNotEmpty) {
+                                  provider.clearSearch();
+                                }
+                              },
+                              child: Icon(
+                                Icons.close,
+                                size: 20,
+                                color: sub,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  )
+                      : Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w600,
+                      color: fg,
+                    ),
+                  ),
                 ),
               ],
             ),
@@ -312,12 +351,12 @@ class _SearchViewState extends State<_SearchView> {
   }
 
   Widget _buildInitialEmptyState(
-    BuildContext context,
-    SearchProvider provider,
-    bool isDark,
-    Color fg,
-    Color sub,
-  ) {
+      BuildContext context,
+      SearchProvider provider,
+      bool isDark,
+      Color fg,
+      Color sub,
+      ) {
     return SingleChildScrollView(
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       physics: const BouncingScrollPhysics(),
@@ -459,12 +498,12 @@ class _SearchViewState extends State<_SearchView> {
   }
 
   Widget _buildBody(
-    BuildContext context,
-    SearchProvider provider,
-    bool isDark,
-    Color fg,
-    Color sub,
-  ) {
+      BuildContext context,
+      SearchProvider provider,
+      bool isDark,
+      Color fg,
+      Color sub,
+      ) {
     if (_showCategories) {
       return BrowseCategoriesGrid(fg: fg);
     }
@@ -492,12 +531,12 @@ class _SearchViewState extends State<_SearchView> {
               boxShadow: isDark
                   ? null
                   : const [
-                      BoxShadow(
-                        color: Color(0x0F000000),
-                        blurRadius: 12,
-                        offset: Offset(0, 4),
-                      ),
-                    ],
+                BoxShadow(
+                  color: Color(0x0F000000),
+                  blurRadius: 12,
+                  offset: Offset(0, 4),
+                ),
+              ],
             ),
             clipBehavior: Clip.antiAlias,
             child: Column(
@@ -509,7 +548,7 @@ class _SearchViewState extends State<_SearchView> {
                     isDark,
                     fg,
                     sub,
-                    () => provider.pickSuggestion(provider.suggestions[i]),
+                        () => provider.pickSuggestion(provider.suggestions[i]),
                   ),
                   if (i != provider.suggestions.length - 1)
                     Divider(
@@ -580,10 +619,10 @@ class _SearchViewState extends State<_SearchView> {
   );
 
   Widget _resultCard(
-    BuildContext context,
-    Map<String, dynamic> template,
-    bool isDark,
-  ) {
+      BuildContext context,
+      Map<String, dynamic> template,
+      bool isDark,
+      ) {
     final key = template['thumbnail_s3_key']?.toString().trim() ?? '';
 
     final imageUrl = key.isEmpty
@@ -616,11 +655,11 @@ class _SearchViewState extends State<_SearchView> {
             imageUrl.isEmpty
                 ? _placeholder(isDark)
                 : CachedNetworkImage(
-                    imageUrl: imageUrl,
-                    fit: BoxFit.cover,
-                    placeholder: (_, __) => _placeholder(isDark),
-                    errorWidget: (_, __, ___) => _placeholder(isDark),
-                  ),
+              imageUrl: imageUrl,
+              fit: BoxFit.cover,
+              placeholder: (_, __) => _placeholder(isDark),
+              errorWidget: (_, __, ___) => _placeholder(isDark),
+            ),
 
             // 3-dot menu ella card-kum, crown locked-ku mattum
             _buildCardTopBar(context, template),
@@ -721,13 +760,13 @@ class _SearchViewState extends State<_SearchView> {
   }
 
   Widget _suggestionTile(
-    SearchSuggestion s,
-    String query,
-    bool isDark,
-    Color fg,
-    Color sub,
-    VoidCallback onTap,
-  ) {
+      SearchSuggestion s,
+      String query,
+      bool isDark,
+      Color fg,
+      Color sub,
+      VoidCallback onTap,
+      ) {
     final caption = _captionFor(s.type);
     final soft = isDark ? const Color(0xFF2A2A2A) : const Color(0xFFF4F4F6);
 
@@ -848,11 +887,11 @@ class _SearchViewState extends State<_SearchView> {
             child: url.isEmpty
                 ? fallback
                 : CachedNetworkImage(
-                    imageUrl: url,
-                    fit: BoxFit.contain,
-                    placeholder: (_, __) => const SizedBox(),
-                    errorWidget: (_, __, ___) => fallback,
-                  ),
+              imageUrl: url,
+              fit: BoxFit.contain,
+              placeholder: (_, __) => const SizedBox(),
+              errorWidget: (_, __, ___) => fallback,
+            ),
           ),
           const SizedBox(height: 6),
           AppText(
@@ -962,26 +1001,26 @@ class _SearchViewState extends State<_SearchView> {
   static const String _noResultImage = 'assets/images/no_downloads.png';
 
   Widget _buildEmptyState(
-    BuildContext context,
-    SearchProvider provider,
-    bool isDark,
-    Color fg,
-    Color sub,
-  ) {
+      BuildContext context,
+      SearchProvider provider,
+      bool isDark,
+      Color fg,
+      Color sub,
+      ) {
     final query = provider.activeQuery;
     final filtered = provider.hasActiveFilters;
 
     return CommonEmptyState(
       title: 'No Templates Found',
       message:
-          'We couldn’t find any templates matching your search. '
+      'We couldn’t find any templates matching your search. '
           'Try a different keyword or explore our categories.',
       imagePath: _noResultImage,
 
       topMessage: query.isNotEmpty
           ? filtered
-                ? 'No designs for “$query” with these filters.'
-                : 'No designs for “$query”.'
+          ? 'No designs for “$query” with these filters.'
+          : 'No designs for “$query”.'
           : null,
       primaryButtonText: 'Browse Categories',
       secondaryButtonText: filtered ? 'Clear Filters' : 'Clear Search',

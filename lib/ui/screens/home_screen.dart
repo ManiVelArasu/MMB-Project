@@ -314,7 +314,9 @@ class _HomeScreenView extends StatelessWidget {
                       SizedBox(height: 20.h),
 
                       if (showBrandSections) ...[
-                        ..._buildBrandPosts(context, homeProvider, isDark),
+                        // Hidden when the My Brand API returned no templates.
+                        if (homeProvider.showMyBrandPosts)
+                          ..._buildBrandPosts(context, homeProvider, isDark),
                         ..._buildBrandVideoPosts(homeProvider, isDark),
                       ],
 
@@ -1065,10 +1067,10 @@ class _HomeScreenView extends StatelessWidget {
           var categorySlug = '';
           try {
             final dynamic common = provider.provider;
-            categorySlug =
-                (common.business?.businessCategory?.parent?.slug ?? '')
-                    .toString()
-                    .trim();
+            final cat = common.business?.businessCategory;
+            categorySlug = ((cat?.parent?.slug ?? cat?.slug ?? ''))
+                .toString()
+                .trim();
           } catch (_) {}
 
           Navigator.pushNamed(
@@ -1135,9 +1137,8 @@ class _HomeScreenView extends StatelessWidget {
   String _businessIndustrySlug(BuildContext context) {
     try {
       final dynamic common = context.read<CommonProvider>();
-      return (common.business?.businessCategory?.parent?.slug ?? '')
-          .toString()
-          .trim();
+      final cat = common.business?.businessCategory;
+      return ((cat?.parent?.slug ?? cat?.slug ?? '')).toString().trim();
     } catch (_) {
       return '';
     }

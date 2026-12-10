@@ -60,12 +60,24 @@ class HomeScreenProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  // ============================================================
+  // INDUSTRY SLUG (parent slug, else the category's own slug)
+  // ============================================================
+
+  /// Top-level categories (e.g. "pets") have `parent == null`, so fall back
+  /// to the category's own slug. Web does the same.
+  String _industrySlugFromProvider() {
+    final category = provider.business?.businessCategory;
+    final parent = category?.parent?.slug?.trim() ?? '';
+    if (parent.isNotEmpty) return parent;
+    return category?.slug?.trim() ?? '';
+  }
+
   Future<void> initialize({bool loadSpecialDaysOnInit = true}) async {
     if (_initialized) {
       debugPrint("⚠️ HomeScreenProvider already initialized");
       return;
     }
-    getMeRepository.businessApi();
     _initialized = true;
 
     debugPrint("========================================");
@@ -73,6 +85,14 @@ class HomeScreenProvider extends ChangeNotifier {
     debugPrint("========================================");
 
     try {
+      // Load the business first, so the industry slug is ready for the
+      // template / keyword calls below.
+      try {
+        await getMeRepository.businessApi();
+      } catch (e) {
+        debugPrint("⚠️ businessApi error: $e");
+      }
+
       await Future.wait([
         fetchTemplateCategories(),
         loadSavedBusinessData(),
@@ -96,8 +116,7 @@ class HomeScreenProvider extends ChangeNotifier {
     for (int i = 0; i < maxRetries; i++) {
       final accountType = provider.accountType?.trim().toLowerCase();
 
-      final categorySlug =
-          provider.business?.businessCategory?.parent?.slug?.trim() ?? '';
+      final categorySlug = _industrySlugFromProvider();
 
       debugPrint(
         "🔑 KEYWORDS CHECK [$i/$maxRetries] "
@@ -233,8 +252,7 @@ class HomeScreenProvider extends ChangeNotifier {
         return true;
       }
 
-      final categorySlug =
-          provider.business?.businessCategory?.parent?.slug?.trim() ?? '';
+      final categorySlug = _industrySlugFromProvider();
 
       debugPrint("🏢 Business Category Slug: $categorySlug");
 
@@ -342,6 +360,14 @@ class HomeScreenProvider extends ChangeNotifier {
   bool get isLoadingPopularTemplates => _isLoadingPopularTemplates;
 
   String? get popularTemplatesError => _popularTemplatesError;
+
+  /// "My Brand Posts" is shown only when it has templates (or is loading).
+  /// While a keyword chip is selected it stays visible even if that keyword
+  /// has no templates, so the user can deselect the chip.
+  bool get showMyBrandPosts =>
+      _isLoadingPopularTemplates ||
+          _popularTemplates.isNotEmpty ||
+          (selectedKeyword?.trim().isNotEmpty ?? false);
 
   List<TemplatedChildrenList> _celebrateChildren = [];
   List<TemplatedChildrenList> _devotionalChildren = [];
@@ -734,20 +760,46 @@ class HomeScreenProvider extends ChangeNotifier {
   /// selected"). Wait for it (business accounts only); the industry the user
   /// just picked (saved_category_slug) is the fallback.
   Future<String> _resolveIndustrySlug(SharedPreferences prefs) async {
-    String current() =>
-        provider.business?.businessCategory?.parent?.slug?.trim() ?? '';
+    String current() => _industrySlugFromProvider();
 
+    void dump(String tag) => debugPrint(
+      '🧪 SLUG[$tag] business=${provider.business == null ? "NULL" : "ok"} '
+          'cat=${provider.business?.businessCategory?.slug} '
+          'parent=${provider.business?.businessCategory?.parent?.slug} '
+          'accountType=${provider.accountType} '
+          'saved=${prefs.getString("saved_category_slug")}',
+    );
+
+    dump('start');
     var slug = current();
     if (slug.isNotEmpty) return slug;
 
     // Personal accounts have no industry.
     if (provider.accountType?.trim().toLowerCase() == 'personal') return '';
 
-    for (var i = 0; i < 20 && slug.isEmpty; i++) {
+    // Wait a little for the business to arrive.
+    for (var i = 0; i < 6 && slug.isEmpty; i++) {
       await Future.delayed(const Duration(milliseconds: 500));
       slug = current();
       if (provider.accountType?.trim().toLowerCase() == 'personal') return '';
     }
+    if (slug.isNotEmpty) return slug;
+
+    // Still nothing: ask the server for the business again (once).
+    try {
+      await getMeRepository.businessApi();
+    } catch (e) {
+      debugPrint('⚠️ businessApi retry error: $e');
+    }
+    slug = current();
+    if (slug.isNotEmpty) return slug;
+
+    // Last wait, then the industry the user picked at sign-up.
+    for (var i = 0; i < 10 && slug.isEmpty; i++) {
+      await Future.delayed(const Duration(milliseconds: 500));
+      slug = current();
+    }
+    dump('after-wait');
     if (slug.isNotEmpty) return slug;
 
     return prefs.getString('saved_category_slug')?.trim() ?? '';
@@ -863,7 +915,7 @@ class HomeScreenProvider extends ChangeNotifier {
 
   String? selectedKeyword;
   Future<void> fetchTemplatesByPopular({String? keyword}) async {
-    debugPrint('🔥 API function started');
+    debugPrint('🔥 fetchTemplatesByPopular started');
 
     selectedKeyword = keyword;
     if (!_isSilentRefresh) {
@@ -889,6 +941,7 @@ class HomeScreenProvider extends ChangeNotifier {
       // Business account but no industry yet (or the account turned out to
       // be personal): do not call the API with an empty industry.
       if (industrySlug.isEmpty) {
+        debugPrint('⛔ Popular skipped: industry slug empty');
         _popularTemplates = [];
         _popularTemplatesError = null;
         return;
@@ -1262,8 +1315,21 @@ class HomeScreenProvider extends ChangeNotifier {
   }
 
   void clearUserData() {
+    // Allow initialize() to run again for the next login.
+    _initialized = false;
+    _isInitialLoading = true;
+
     // User-specific data
     _businessName = "";
+
+    // Popular templates / keywords
+    _popularTemplates = [];
+    _popularTemplatesError = null;
+    _isLoadingPopularTemplates = false;
+    selectedKeyword = null;
+    _keyWords = [];
+    _keyWordsError = null;
+    _isKeyWordsLoading = false;
 
     // Date / special days state
     _selectedDates = null;

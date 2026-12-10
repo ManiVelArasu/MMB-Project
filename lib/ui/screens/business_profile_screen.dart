@@ -2,7 +2,6 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:mmb_app/network/provider/common_provider.dart';
-import 'package:mmb_app/ui/screens/profile_screen.dart';
 import 'package:mmb_app/ui/screens/widget/business_card.dart';
 import 'package:mmb_app/utils/theme/app.fonts.dart';
 import 'package:provider/provider.dart';
@@ -54,8 +53,9 @@ class BusinessProfileView extends StatelessWidget {
         final String initial = userName.trim().isEmpty
             ? '?'
             : userName.trim().characters.first.toUpperCase();
-        final bool hasLogo =
-            (provider.commonProvider.business?.logoS3Key ?? '').trim().isNotEmpty;
+        final bool hasLogo = (provider.commonProvider.business?.logoS3Key ?? '')
+            .trim()
+            .isNotEmpty;
 
         Widget initialAvatar() => Container(
           color: const Color(0xFFFF252D),
@@ -71,7 +71,7 @@ class BusinessProfileView extends StatelessWidget {
         );
         final accountType =
             commonProvider.me?.data.accountType ??
-            businessProvider.provider.me?.data.accountType;
+                businessProvider.provider.me?.data.accountType;
         if (accountType == "personal") {
           return _buildPersonalProfileScreen(
             context,
@@ -81,519 +81,528 @@ class BusinessProfileView extends StatelessWidget {
           );
         }
 
-        return CommonScaffold(
-          isDarkMode: isDark,
-          extendBodyBehindAppBar: true,
-          appBar: CustomAppBar(
-            onBackPressed: () {
-              debugPrint('Back pressed');
-
-              final navProvider = context.read<BottomNavProvider>();
-              navProvider.updateIndex(3);
-
-              if (Navigator.canPop(context)) {
-                Navigator.pop(context);
-              } else {
-                Navigator.pushReplacement(
+        return PopScope(
+          canPop: false,
+          onPopInvokedWithResult: (didPop, _) {
+            if (!didPop) _goToProfileTab(context);
+          },
+          child: CommonScaffold(
+            isDarkMode: isDark,
+            extendBodyBehindAppBar: true,
+            appBar: CustomAppBar(
+              onBackPressed: () => _goToProfileTab(context),
+              showRightIcon: true,
+              rightImage: "assets/images/edit_profile1.png",
+              badgeCount: null,
+              onRightIconTap: () async {
+                final result = await Navigator.pushNamed(
                   context,
-                  MaterialPageRoute(builder: (_) => const ProfileScreen()),
-                );
-              }
-            },
-            showRightIcon: true,
-            rightImage: "assets/images/edit_profile1.png",
-            badgeCount: null,
-            onRightIconTap: () async {
-              final result = await Navigator.pushNamed(
-                context,
-                "/EditProfileScreen",
-              );
-
-              if (!context.mounted) return;
-
-              if (result == true) {
-                debugPrint(
-                  "🔄 Edit Profile returned TRUE"
-                  " → refreshing profile API",
+                  "/EditProfileScreen",
                 );
 
-                await context
-                    .read<BusinessProfileProvider>()
-                    .refreshProfileAfterEdit();
-              }
-            },
-          ),
-          body: Stack(
-            children: [
-              Positioned.fill(child: _profileBackground(isDark)),
-              SafeArea(
-                child: provider.isInitialLoading
-                    ? BusinessProfileShimmer(isDark: isDark)
-                    : SingleChildScrollView(
-                        physics: const BouncingScrollPhysics(),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Container(
-                              width: double.infinity,
-                              padding: EdgeInsets.symmetric(
-                                horizontal: size.width * 0.04,
-                                vertical: 12.h,
+                if (!context.mounted) return;
+
+                if (result == true) {
+                  debugPrint(
+                    "🔄 Edit Profile returned TRUE"
+                        " → refreshing profile API",
+                  );
+
+                  await context
+                      .read<BusinessProfileProvider>()
+                      .refreshProfileAfterEdit();
+                }
+              },
+            ),
+            body: Stack(
+              children: [
+                Positioned.fill(child: _profileBackground(isDark)),
+                SafeArea(
+                  child: provider.isInitialLoading
+                      ? BusinessProfileShimmer(isDark: isDark)
+                      : SingleChildScrollView(
+                    physics: const BouncingScrollPhysics(),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Container(
+                          width: double.infinity,
+                          padding: EdgeInsets.symmetric(
+                            horizontal: size.width * 0.04,
+                            vertical: 12.h,
+                          ),
+
+                          child: Column(
+                            children: [
+                              Container(
+                                width: 70.w,
+                                height: 70.w,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  border: Border.all(
+                                    color: Colors.white,
+                                    width: 2,
+                                  ),
+                                  boxShadow: const [
+                                    BoxShadow(
+                                      color: Color(0x33000000),
+                                      blurRadius: 6,
+                                      offset: Offset(0, 2),
+                                    ),
+                                  ],
+                                ),
+                                child: ClipOval(
+                                  child: Material(
+                                    color: Colors.transparent,
+                                    child: InkWell(
+                                      customBorder: const CircleBorder(),
+                                      // Only open the viewer when there is a real image.
+                                      onTap: hasLogo
+                                          ? () {
+                                        Navigator.push(
+                                          context,
+                                          MaterialPageRoute(
+                                            builder: (_) =>
+                                                ImageViewerScreen(
+                                                  imagePath:
+                                                  logoUrl,
+                                                ),
+                                          ),
+                                        );
+                                      }
+                                          : null,
+                                      child: hasLogo
+                                          ? Image.network(
+                                        logoUrl,
+                                        fit: BoxFit.cover,
+                                        // Image failed to load -> first letter instead.
+                                        errorBuilder:
+                                            (
+                                            context,
+                                            error,
+                                            stackTrace,
+                                            ) => initialAvatar(),
+                                      )
+                                          : initialAvatar(),
+                                    ),
+                                  ),
+                                ),
                               ),
 
-                              child: Column(
+                              SizedBox(height: 10.h),
+
+                              AppText(
+                                provider.businessName.isEmpty
+                                    ? "${provider.commonProvider.business?.name ?? ''}"
+                                    : provider.businessName,
+                                style: TextStyle(
+                                  color: Theme.of(
+                                    context,
+                                  ).colorScheme.onSurface,
+                                  fontSize: AppFontSize.fontSize20,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              SizedBox(height: 4.h),
+                              BusinessCategoryCard(
+                                category: provider.businessName.isEmpty
+                                    ? (provider
+                                    .commonProvider
+                                    .business
+                                    ?.businessCategory
+                                    ?.parent
+                                    ?.name ??
+                                    '')
+                                    : provider.businessName,
+                                subCategories:
+                                provider
+                                    .commonProvider
+                                    .business
+                                    ?.businessCategory
+                                    ?.name ??
+                                    provider
+                                        .commonProvider
+                                        .business
+                                        ?.businessCategory
+                                        ?.parent
+                                        ?.name ??
+                                    '',
+                                onEditTap: () {
+                                  Navigator.pushNamed(
+                                    context,
+                                    "/BusinessCategorySearchScreen",
+                                  );
+                                },
+                              ),
+                              SizedBox(height: 8.h),
+                              Row(
                                 children: [
-                                  Container(
-                                    width: 70.w,
-                                    height: 70.w,
-                                    decoration: BoxDecoration(
-                                      shape: BoxShape.circle,
-                                      border: Border.all(
-                                        color: Colors.white,
-                                        width: 2,
-                                      ),
-                                      boxShadow: const [
-                                        BoxShadow(
-                                          color: Color(0x33000000),
-                                          blurRadius: 6,
-                                          offset: Offset(0, 2),
-                                        ),
-                                      ],
-                                    ),
-                                    child: ClipOval(
-                                      child: Material(
-                                        color: Colors.transparent,
-                                        child: InkWell(
-                                          customBorder: const CircleBorder(),
-                                          // Only open the viewer when there is a real image.
-                                          onTap: hasLogo
-                                              ? () {
-                                                  Navigator.push(
-                                                    context,
-                                                    MaterialPageRoute(
-                                                      builder: (_) =>
-                                                          ImageViewerScreen(
-                                                            imagePath: logoUrl,
-                                                          ),
-                                                    ),
-                                                  );
-                                                }
-                                              : null,
-                                          child: hasLogo
-                                              ? Image.network(
-                                                  logoUrl,
-                                                  fit: BoxFit.cover,
-                                                  // Image failed to load -> first letter instead.
-                                                  errorBuilder:
-                                                      (
-                                                        context,
-                                                        error,
-                                                        stackTrace,
-                                                      ) => initialAvatar(),
-                                                )
-                                              : initialAvatar(),
-                                        ),
-                                      ),
-                                    ),
+                                  _buildActionCard(
+                                    onCallBack: () {},
+                                    title: "About Business",
+                                    iconAsset: "assets/images/about.png",
+                                    bgColor: isDark
+                                        ? const Color(0xFF1B2A38)
+                                        : const Color(0xFFD3EEFD),
+                                    isDark: isDark,
                                   ),
+                                  SizedBox(width: 10.w),
 
-                                  SizedBox(height: 10.h),
-
-                                  AppText(
-                                    provider.businessName.isEmpty
-                                        ? "${provider.commonProvider.business?.name ?? ''}"
-                                        : provider.businessName,
-                                    style: TextStyle(
-                                      color: Theme.of(
-                                        context,
-                                      ).colorScheme.onSurface,
-                                      fontSize: AppFontSize.fontSize20,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                  SizedBox(height: 4.h),
-                                  BusinessCategoryCard(
-                                    category: provider.businessName.isEmpty
-                                        ? (provider
-                                                  .commonProvider
-                                                  .business
-                                                  ?.businessCategory
-                                                  ?.parent
-                                                  ?.name ??
-                                              '')
-                                        : provider.businessName,
-                                    subCategories:
-                                        provider
-                                            .commonProvider
-                                            .business
-                                            ?.businessCategory
-                                            ?.name ??
-                                        provider
-                                            .commonProvider
-                                            .business
-                                            ?.businessCategory
-                                            ?.parent
-                                            ?.name ??
-                                        '',
-                                    onEditTap: () {
+                                  _buildActionCard(
+                                    onCallBack: () {
                                       Navigator.pushNamed(
                                         context,
-                                        "/BusinessCategorySearchScreen",
+                                        "/ProductsScreen",
                                       );
                                     },
+                                    title: "My Products",
+                                    iconAsset:
+                                    "assets/images/product.png",
+                                    bgColor: isDark
+                                        ? const Color(0xFF26223D)
+                                        : const Color(0xFFEEEBFF),
+                                    isDark: isDark,
                                   ),
-                                  SizedBox(height: 8.h),
-                                  Row(
-                                    children: [
-                                      _buildActionCard(
-                                        onCallBack: () {},
-                                        title: "About Business",
-                                        iconAsset: "assets/images/about.png",
-                                        bgColor: isDark
-                                            ? const Color(0xFF1B2A38)
-                                            : const Color(0xFFD3EEFD),
-                                        isDark: isDark,
-                                      ),
-                                      SizedBox(width: 10.w),
-
-                                      _buildActionCard(
-                                        onCallBack: () {
-                                          Navigator.pushNamed(
-                                            context,
-                                            "/ProductsScreen",
-                                          );
-                                        },
-                                        title: "My Products",
-                                        iconAsset: "assets/images/product.png",
-                                        bgColor: isDark
-                                            ? const Color(0xFF26223D)
-                                            : const Color(0xFFEEEBFF),
-                                        isDark: isDark,
-                                      ),
-                                      SizedBox(width: 10.w),
-                                      _buildActionCard(
-                                        onCallBack: () {
-                                          Navigator.pushNamed(
-                                            context,
-                                            "/MyUploadsScreen",
-                                          );
-                                        },
-                                        title: "Media Library",
-                                        iconAsset: "assets/images/uploads.png",
-                                        bgColor: isDark
-                                            ? const Color(0xFF3A2F1A)
-                                            : const Color(0xFFFFE8C6),
-                                        isDark: isDark,
-                                      ),
-                                    ],
+                                  SizedBox(width: 10.w),
+                                  _buildActionCard(
+                                    onCallBack: () {
+                                      Navigator.pushNamed(
+                                        context,
+                                        "/MyUploadsScreen",
+                                      );
+                                    },
+                                    title: "Media Library",
+                                    iconAsset:
+                                    "assets/images/uploads.png",
+                                    bgColor: isDark
+                                        ? const Color(0xFF3A2F1A)
+                                        : const Color(0xFFFFE8C6),
+                                    isDark: isDark,
                                   ),
                                 ],
                               ),
-                            ),
+                            ],
+                          ),
+                        ),
 
-                            Divider(
-                              height: 1,
-                              color: isDark
-                                  ? Colors.grey.shade800
-                                  : Colors.grey.shade200,
-                            ),
-                            SizedBox(height: 16.h),
+                        Divider(
+                          height: 1,
+                          color: isDark
+                              ? Colors.grey.shade800
+                              : Colors.grey.shade200,
+                        ),
+                        SizedBox(height: 16.h),
 
-                            Padding(
-                              padding: EdgeInsets.symmetric(
-                                horizontal: size.width * 0.04,
-                              ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
+                        Padding(
+                          padding: EdgeInsets.symmetric(
+                            horizontal: size.width * 0.04,
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              // Title + Plus Button
+                              Row(
+                                mainAxisAlignment:
+                                MainAxisAlignment.spaceBetween,
                                 children: [
-                                  // Title + Plus Button
                                   Row(
-                                    mainAxisAlignment:
-                                        MainAxisAlignment.spaceBetween,
                                     children: [
-                                      Row(
-                                        children: [
-                                          Image.asset(
-                                            "assets/images/frames_icon.png",
-                                            height: 24.h,
-                                            width: 24.w,
-                                            errorBuilder: (_, __, ___) => Icon(
+                                      Image.asset(
+                                        "assets/images/frames_icon.png",
+                                        height: 24.h,
+                                        width: 24.w,
+                                        errorBuilder: (_, __, ___) =>
+                                            Icon(
                                               Icons.layers_rounded,
-                                              color: const Color(0xFFE53935),
+                                              color: const Color(
+                                                0xFFE53935,
+                                              ),
                                               size: 22.sp,
                                             ),
-                                          ),
-                                          SizedBox(width: 8.w),
-                                          CommonHeadingText("Brand Frames"),
-                                        ],
                                       ),
-                                      Container(
-                                        height: 32.h,
-                                        width: 32.w,
-                                        decoration: BoxDecoration(
-                                          color: isDark
-                                              ? const Color(0xFF2A1A1C)
-                                              : const Color(0xFFFFECEE),
-                                          shape: BoxShape.circle,
-                                        ),
-                                        child: InkWell(
-                                          onTap: () {
-                                            Navigator.pushNamed(
-                                              context,
-                                              "/BusinessFrameScreen",
-                                            );
-                                          },
-                                          child: Icon(
-                                            Icons.add_rounded,
-                                            color: const Color(0xFFE53935),
-                                            size: 22.sp,
-                                          ),
-                                        ),
-                                      ),
+                                      SizedBox(width: 8.w),
+                                      CommonHeadingText("Brand Frames"),
                                     ],
                                   ),
-
-                                  SizedBox(height: 12.h),
-
-                                  Row(
-                                    children: [
-                                      GestureDetector(
-                                        onTap: () => provider.updateFrameTab(0),
-                                        child: Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: [
-                                            AppText(
-                                              "Static Frames",
-                                              style: TextStyle(
-                                                color:
-                                                    provider.selectedFrameTab ==
-                                                        0
-                                                    ? (isDark
-                                                          ? Colors.white
-                                                          : Colors.black)
-                                                    : Colors.grey,
-                                                fontSize:
-                                                    AppFontSize.fontSize15,
-                                                fontWeight: FontWeight.w500,
-                                              ),
-                                            ),
-                                            if (provider.selectedFrameTab == 0)
-                                              Container(
-                                                margin: EdgeInsets.only(
-                                                  top: 4.h,
-                                                ),
-                                                height: 3.h,
-                                                width: 85.w,
-                                                color: const Color(0xFFE53935),
-                                              ),
-                                          ],
-                                        ),
+                                  Container(
+                                    height: 32.h,
+                                    width: 32.w,
+                                    decoration: BoxDecoration(
+                                      color: isDark
+                                          ? const Color(0xFF2A1A1C)
+                                          : const Color(0xFFFFECEE),
+                                      shape: BoxShape.circle,
+                                    ),
+                                    child: InkWell(
+                                      onTap: () {
+                                        Navigator.pushNamed(
+                                          context,
+                                          "/BusinessFrameScreen",
+                                        );
+                                      },
+                                      child: Icon(
+                                        Icons.add_rounded,
+                                        color: const Color(0xFFE53935),
+                                        size: 22.sp,
                                       ),
-                                      SizedBox(width: 20.w),
-                                      GestureDetector(
-                                        onTap: () => provider.updateFrameTab(1),
-                                        child: Column(
-                                          children: [
-                                            AppText(
-                                              "Animated Frames",
-                                              style: TextStyle(
-                                                color:
-                                                    provider.selectedFrameTab ==
-                                                        1
-                                                    ? (isDark
-                                                          ? Colors.white
-                                                          : Colors.black)
-                                                    : Colors.grey.shade400,
-                                                fontSize:
-                                                    AppFontSize.fontSize15,
-                                                fontWeight: FontWeight.w500,
-                                              ),
-                                            ),
-                                            if (provider.selectedFrameTab == 1)
-                                              Container(
-                                                margin: EdgeInsets.only(
-                                                  top: 4.h,
-                                                ),
-                                                height: 3.h,
-                                                width: 85.w,
-                                                color: const Color(0xFFE53935),
-                                              ),
-                                          ],
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-
-                                  SizedBox(height: 16.h),
-
-                                  // Frames Horizontal ListView
-                                  // Frames Horizontal ListView
-                                  SizedBox(
-                                    height: 145.h,
-                                    child: provider.isFramesLoading
-                                        ? AppShimmer(
-                                            isDark: isDark,
-                                            child: ListView.separated(
-                                              scrollDirection: Axis.horizontal,
-                                              physics:
-                                                  const NeverScrollableScrollPhysics(),
-                                              itemCount: 3,
-                                              separatorBuilder: (_, __) =>
-                                                  SizedBox(width: 12.w),
-                                              itemBuilder: (_, __) =>
-                                                  ShimmerBox(
-                                                    width: 110.w,
-                                                    height: 145.h,
-                                                    radius: 10.r,
-                                                  ),
-                                            ),
-                                          )
-                                        : provider.selectedFrames.isEmpty
-                                        ? Center(
-                                            child: Text(
-                                              "No frames available",
-                                              style: TextStyle(
-                                                color: isDark
-                                                    ? Colors.white60
-                                                    : Colors.grey,
-                                                fontSize:
-                                                    AppFontSize.fontSize12,
-                                              ),
-                                            ),
-                                          )
-                                        : ListView.builder(
-                                            scrollDirection: Axis.horizontal,
-                                            physics:
-                                                const BouncingScrollPhysics(),
-                                            itemCount:
-                                                provider.selectedFrames.length,
-                                            itemBuilder: (context, index) {
-                                              final frame = provider
-                                                  .selectedFrames[index];
-                                              final image =
-                                                  frame.thumbnailS3Key;
-
-                                              return Container(
-                                                width: 110.w,
-                                                margin: EdgeInsets.only(
-                                                  right: 12.w,
-                                                ),
-                                                child: Column(
-                                                  crossAxisAlignment:
-                                                      CrossAxisAlignment.start,
-                                                  children: [
-                                                    Expanded(
-                                                      child: Container(
-                                                        decoration: BoxDecoration(
-                                                          color: isDark
-                                                              ? const Color(
-                                                                  0xFF1E1E1E,
-                                                                )
-                                                              : Colors.white,
-                                                          borderRadius:
-                                                              BorderRadius.circular(
-                                                                12.r,
-                                                              ),
-                                                          border: Border.all(
-                                                            color: isDark
-                                                                ? Colors
-                                                                      .grey
-                                                                      .shade800
-                                                                : Colors
-                                                                      .grey
-                                                                      .shade300,
-                                                            width: 1.2,
-                                                          ),
-                                                        ),
-                                                        child: ClipRRect(
-                                                          borderRadius:
-                                                              BorderRadius.circular(
-                                                                10.r,
-                                                              ),
-                                                          child: CachedNetworkImage(
-                                                            imageUrl:
-                                                                "${ApiEndpoints.cdnImageUrl}/$image",
-                                                            width:
-                                                                double.infinity,
-                                                            height:
-                                                                double.infinity,
-                                                            fit: BoxFit.contain,
-                                                            placeholder:
-                                                                (
-                                                                  _,
-                                                                  __,
-                                                                ) => const Center(
-                                                                  child: CircularProgressIndicator(
-                                                                    strokeWidth:
-                                                                        1.5,
-                                                                    color: Color(
-                                                                      0xFFE53935,
-                                                                    ),
-                                                                  ),
-                                                                ),
-                                                            errorWidget:
-                                                                (
-                                                                  _,
-                                                                  __,
-                                                                  ___,
-                                                                ) => const Center(
-                                                                  child: Icon(
-                                                                    Icons
-                                                                        .image_not_supported_rounded,
-                                                                  ),
-                                                                ),
-                                                          ),
-                                                        ),
-                                                      ),
-                                                    ),
-                                                    SizedBox(height: 6.h),
-                                                    AppText(
-                                                      'RS. ${frame.price}',
-                                                      style: TextStyle(
-                                                        fontSize: AppFontSize
-                                                            .fontSize14,
-                                                        fontWeight:
-                                                            FontWeight.w400,
-                                                        color: isDark
-                                                            ? Colors.white70
-                                                            : Colors.black87,
-                                                      ),
-                                                      maxLines: 1,
-                                                      overflow:
-                                                          TextOverflow.ellipsis,
-                                                    ),
-                                                  ],
-                                                ),
-                                              );
-                                            },
-                                          ),
+                                    ),
                                   ),
                                 ],
                               ),
-                            ),
 
-                            SizedBox(height: 12.h),
-                            Divider(
-                              height: 1,
-                              color: isDark
-                                  ? Colors.grey.shade800
-                                  : Colors.grey.shade200,
-                            ),
-                            SizedBox(height: 16.h),
+                              SizedBox(height: 12.h),
 
-                            const _BrandKitSection(),
+                              Row(
+                                children: [
+                                  GestureDetector(
+                                    onTap: () =>
+                                        provider.updateFrameTab(0),
+                                    child: Column(
+                                      crossAxisAlignment:
+                                      CrossAxisAlignment.start,
+                                      children: [
+                                        AppText(
+                                          "Static Frames",
+                                          style: TextStyle(
+                                            color:
+                                            provider.selectedFrameTab ==
+                                                0
+                                                ? (isDark
+                                                ? Colors.white
+                                                : Colors.black)
+                                                : Colors.grey,
+                                            fontSize:
+                                            AppFontSize.fontSize15,
+                                            fontWeight: FontWeight.w500,
+                                          ),
+                                        ),
+                                        if (provider.selectedFrameTab ==
+                                            0)
+                                          Container(
+                                            margin: EdgeInsets.only(
+                                              top: 4.h,
+                                            ),
+                                            height: 3.h,
+                                            width: 85.w,
+                                            color: const Color(
+                                              0xFFE53935,
+                                            ),
+                                          ),
+                                      ],
+                                    ),
+                                  ),
+                                  SizedBox(width: 20.w),
+                                  GestureDetector(
+                                    onTap: () =>
+                                        provider.updateFrameTab(1),
+                                    child: Column(
+                                      children: [
+                                        AppText(
+                                          "Animated Frames",
+                                          style: TextStyle(
+                                            color:
+                                            provider.selectedFrameTab ==
+                                                1
+                                                ? (isDark
+                                                ? Colors.white
+                                                : Colors.black)
+                                                : Colors.grey.shade400,
+                                            fontSize:
+                                            AppFontSize.fontSize15,
+                                            fontWeight: FontWeight.w500,
+                                          ),
+                                        ),
+                                        if (provider.selectedFrameTab ==
+                                            1)
+                                          Container(
+                                            margin: EdgeInsets.only(
+                                              top: 4.h,
+                                            ),
+                                            height: 3.h,
+                                            width: 85.w,
+                                            color: const Color(
+                                              0xFFE53935,
+                                            ),
+                                          ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
 
-                            SizedBox(height: 16.h),
-                            Divider(
-                              height: 1,
-                              color: isDark
-                                  ? Colors.grey.shade800
-                                  : Colors.grey.shade200,
-                            ),
-                            SizedBox(height: 16.h),
+                              SizedBox(height: 16.h),
 
-                            /*   Padding(
+                              // Frames Horizontal ListView
+                              // Frames Horizontal ListView
+                              SizedBox(
+                                height: 145.h,
+                                child: provider.isFramesLoading
+                                    ? AppShimmer(
+                                  isDark: isDark,
+                                  child: ListView.separated(
+                                    scrollDirection:
+                                    Axis.horizontal,
+                                    physics:
+                                    const NeverScrollableScrollPhysics(),
+                                    itemCount: 3,
+                                    separatorBuilder: (_, __) =>
+                                        SizedBox(width: 12.w),
+                                    itemBuilder: (_, __) =>
+                                        ShimmerBox(
+                                          width: 110.w,
+                                          height: 145.h,
+                                          radius: 10.r,
+                                        ),
+                                  ),
+                                )
+                                    : provider.selectedFrames.isEmpty
+                                    ? Center(
+                                  child: Text(
+                                    "No frames available",
+                                    style: TextStyle(
+                                      color: isDark
+                                          ? Colors.white60
+                                          : Colors.grey,
+                                      fontSize:
+                                      AppFontSize.fontSize12,
+                                    ),
+                                  ),
+                                )
+                                    : ListView.builder(
+                                  scrollDirection: Axis.horizontal,
+                                  physics:
+                                  const BouncingScrollPhysics(),
+                                  itemCount: provider
+                                      .selectedFrames
+                                      .length,
+                                  itemBuilder: (context, index) {
+                                    final frame = provider
+                                        .selectedFrames[index];
+                                    final image =
+                                        frame.thumbnailS3Key;
+
+                                    return Container(
+                                      width: 110.w,
+                                      margin: EdgeInsets.only(
+                                        right: 12.w,
+                                      ),
+                                      child: Column(
+                                        crossAxisAlignment:
+                                        CrossAxisAlignment
+                                            .start,
+                                        children: [
+                                          Expanded(
+                                            child: Container(
+                                              decoration: BoxDecoration(
+                                                color: isDark
+                                                    ? const Color(
+                                                  0xFF1E1E1E,
+                                                )
+                                                    : Colors.white,
+                                                borderRadius:
+                                                BorderRadius.circular(
+                                                  12.r,
+                                                ),
+                                                border: Border.all(
+                                                  color: isDark
+                                                      ? Colors
+                                                      .grey
+                                                      .shade800
+                                                      : Colors
+                                                      .grey
+                                                      .shade300,
+                                                  width: 1.2,
+                                                ),
+                                              ),
+                                              child: ClipRRect(
+                                                borderRadius:
+                                                BorderRadius.circular(
+                                                  10.r,
+                                                ),
+                                                child: CachedNetworkImage(
+                                                  imageUrl:
+                                                  "${ApiEndpoints.cdnImageUrl}/$image",
+                                                  width: double
+                                                      .infinity,
+                                                  height: double
+                                                      .infinity,
+                                                  fit: BoxFit
+                                                      .contain,
+                                                  placeholder:
+                                                      (
+                                                      _,
+                                                      __,
+                                                      ) => const Center(
+                                                    child: CircularProgressIndicator(
+                                                      strokeWidth:
+                                                      1.5,
+                                                      color: Color(
+                                                        0xFFE53935,
+                                                      ),
+                                                    ),
+                                                  ),
+                                                  errorWidget:
+                                                      (
+                                                      _,
+                                                      __,
+                                                      ___,
+                                                      ) => const Center(
+                                                    child: Icon(
+                                                      Icons
+                                                          .image_not_supported_rounded,
+                                                    ),
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                          SizedBox(height: 6.h),
+                                          AppText(
+                                            'RS. ${frame.price}',
+                                            style: TextStyle(
+                                              fontSize: AppFontSize
+                                                  .fontSize14,
+                                              fontWeight:
+                                              FontWeight.w400,
+                                              color: isDark
+                                                  ? Colors.white70
+                                                  : Colors.black87,
+                                            ),
+                                            maxLines: 1,
+                                            overflow: TextOverflow
+                                                .ellipsis,
+                                          ),
+                                        ],
+                                      ),
+                                    );
+                                  },
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+
+                        SizedBox(height: 12.h),
+                        Divider(
+                          height: 1,
+                          color: isDark
+                              ? Colors.grey.shade800
+                              : Colors.grey.shade200,
+                        ),
+                        SizedBox(height: 16.h),
+
+                        const _BrandKitSection(),
+
+                        SizedBox(height: 16.h),
+                        Divider(
+                          height: 1,
+                          color: isDark
+                              ? Colors.grey.shade800
+                              : Colors.grey.shade200,
+                        ),
+                        SizedBox(height: 16.h),
+
+                        /*   Padding(
                         padding: EdgeInsets.symmetric(
                           horizontal: size.width * 0.04,
                         ),
@@ -659,66 +668,75 @@ class BusinessProfileView extends StatelessWidget {
                           ],
                         ),
                       ),*/
-                            SizedBox(height: 16.h),
-                            Divider(
-                              height: 1,
-                              color: isDark
-                                  ? Colors.grey.shade800
-                                  : Colors.grey.shade200,
-                            ),
-                            SizedBox(height: 16.h),
+                        SizedBox(height: 16.h),
+                        Divider(
+                          height: 1,
+                          color: isDark
+                              ? Colors.grey.shade800
+                              : Colors.grey.shade200,
+                        ),
+                        SizedBox(height: 16.h),
 
-                            Padding(
-                              padding: EdgeInsets.symmetric(
-                                horizontal: size.width * 0.04,
-                              ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
+                        Padding(
+                          padding: EdgeInsets.symmetric(
+                            horizontal: size.width * 0.04,
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              CommonHeadingText("Marketing Assets"),
+
+                              SizedBox(height: 12.h),
+
+                              Row(
                                 children: [
-                                  CommonHeadingText("Marketing Assets"),
-
-                                  SizedBox(height: 12.h),
-
-                                  Row(
-                                    children: [
-                                      Expanded(
-                                        child: _buildPresenceTile(
-                                          title: "My Business Page",
-                                          iconAsset:
-                                              "assets/images/business_card.png",
-                                          bgColor: isDark
-                                              ? const Color(0xFF2A1A1C)
-                                              : const Color(0xFFFFECEE),
-                                          isDark: isDark,
-                                        ),
-                                      ),
-                                      SizedBox(width: 12.w),
-                                      Expanded(
-                                        child: _buildPresenceTile(
-                                          title: "Business Card",
-                                          iconAsset: "assets/images/b_card.png",
-                                          bgColor: isDark
-                                              ? const Color(0xFF1B2A38)
-                                              : const Color(0xFFE3F2FD),
-                                          isDark: isDark,
-                                        ),
-                                      ),
-                                    ],
+                                  Expanded(
+                                    child: _buildPresenceTile(
+                                      title: "My Business Page",
+                                      iconAsset:
+                                      "assets/images/business_card.png",
+                                      bgColor: isDark
+                                          ? const Color(0xFF2A1A1C)
+                                          : const Color(0xFFFFECEE),
+                                      isDark: isDark,
+                                    ),
+                                  ),
+                                  SizedBox(width: 12.w),
+                                  Expanded(
+                                    child: _buildPresenceTile(
+                                      title: "Business Card",
+                                      iconAsset:
+                                      "assets/images/b_card.png",
+                                      bgColor: isDark
+                                          ? const Color(0xFF1B2A38)
+                                          : const Color(0xFFE3F2FD),
+                                      isDark: isDark,
+                                    ),
                                   ),
                                 ],
                               ),
-                            ),
-
-                            SizedBox(height: 30.h),
-                          ],
+                            ],
+                          ),
                         ),
-                      ),
-              ),
-            ],
+
+                        SizedBox(height: 30.h),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         );
       },
     );
+  }
+
+  /// Back / close -> always the Profile tab (bottom nav index 3).
+  void _goToProfileTab(BuildContext context) {
+    context.read<BottomNavProvider>().updateIndex(3);
+    // Close every screen above the bottom navigation (root).
+    Navigator.of(context).popUntil((route) => route.isFirst);
   }
 
   // ===========================================================================
@@ -726,403 +744,422 @@ class BusinessProfileView extends StatelessWidget {
   // ===========================================================================
 
   Widget _buildPersonalProfileScreen(
-    BuildContext context,
-    bool isDark,
-    CommonProvider provider,
-    BusinessProfileProvider businessProfileProvider,
-  ) {
+      BuildContext context,
+      bool isDark,
+      CommonProvider provider,
+      BusinessProfileProvider businessProfileProvider,
+      ) {
     final String personalUrl =
         '${ApiEndpoints.cdnImageUrl}/${provider.me?.data.profilePhotoS3Key ?? ''}';
-    return Scaffold(
-      extendBodyBehindAppBar: true,
-      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      appBar: CustomAppBar(
-        showRightIcon: true,
-        rightImage: "assets/images/edit_profile1.png",
-        badgeCount: null,
-        onRightIconTap: provider.accountType == "personal"
-            ? () async {
-                final result = await Navigator.pushNamed(
-                  context,
-                  "/EditProfileScreen",
-                );
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _goToProfileTab(context);
+      },
+      child: Scaffold(
+        extendBodyBehindAppBar: true,
+        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+        appBar: CustomAppBar(
+          onBackPressed: () => _goToProfileTab(context),
+          showRightIcon: true,
+          rightImage: "assets/images/edit_profile1.png",
+          badgeCount: null,
+          onRightIconTap: provider.accountType == "personal"
+              ? () async {
+            final result = await Navigator.pushNamed(
+              context,
+              "/EditProfileScreen",
+            );
 
-                if (!context.mounted) return;
+            if (!context.mounted) return;
 
-                if (result == true) {
-                  debugPrint(
-                    "🔄 Edit Profile returned TRUE"
+            if (result == true) {
+              debugPrint(
+                "🔄 Edit Profile returned TRUE"
                     " → refreshing profile API",
-                  );
+              );
 
-                  await context
-                      .read<BusinessProfileProvider>()
-                      .refreshProfileAfterEdit();
-                }
-              }
-            : () async {
-                final result = await Navigator.pushNamed(
-                  context,
-                  "/EditProfileScreen",
-                );
+              await context
+                  .read<BusinessProfileProvider>()
+                  .refreshProfileAfterEdit();
+            }
+          }
+              : () async {
+            final result = await Navigator.pushNamed(
+              context,
+              "/EditProfileScreen",
+            );
 
-                if (!context.mounted) return;
+            if (!context.mounted) return;
 
-                if (result == true) {
-                  debugPrint(
-                    "🔄 Edit Profile returned TRUE"
+            if (result == true) {
+              debugPrint(
+                "🔄 Edit Profile returned TRUE"
                     " → refreshing profile API",
-                  );
+              );
 
-                  await context
-                      .read<BusinessProfileProvider>()
-                      .refreshProfileAfterEdit();
-                }
-              },
-      ),
-      body: Stack(
-        children: [
-          Positioned(
-            top: 0,
-            left: 0,
-            right: 0,
-            height: 300.h,
-            child: _profileBackground(isDark, alignTop: true),
-          ),
-          SafeArea(
-            child: SingleChildScrollView(
-              physics: const BouncingScrollPhysics(),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Container(
-                    width: double.infinity,
-                    padding: EdgeInsets.symmetric(vertical: 12.h),
-                    child: Column(
-                      children: [
-                        Container(
-                          width: 70.w,
-                          height: 70.w,
-                          padding: const EdgeInsets.all(2),
-                          decoration: const BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: Colors.white,
-                          ),
-                          child: ClipOval(
-                            child: Material(
-                              color: Colors.transparent,
-                              child: InkWell(
-                                onTap: () {
-                                  Navigator.push(
-                                    context,
-                                    MaterialPageRoute(
-                                      builder: (_) => ImageViewerScreen(
-                                        imagePath: personalUrl,
+              await context
+                  .read<BusinessProfileProvider>()
+                  .refreshProfileAfterEdit();
+            }
+          },
+        ),
+        body: Stack(
+          children: [
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              height: 300.h,
+              child: _profileBackground(isDark, alignTop: true),
+            ),
+            SafeArea(
+              child: SingleChildScrollView(
+                physics: const BouncingScrollPhysics(),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      width: double.infinity,
+                      padding: EdgeInsets.symmetric(vertical: 12.h),
+                      child: Column(
+                        children: [
+                          Container(
+                            width: 70.w,
+                            height: 70.w,
+                            padding: const EdgeInsets.all(2),
+                            decoration: const BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: Colors.white,
+                            ),
+                            child: ClipOval(
+                              child: Material(
+                                color: Colors.transparent,
+                                child: InkWell(
+                                  onTap: () {
+                                    Navigator.push(
+                                      context,
+                                      MaterialPageRoute(
+                                        builder: (_) => ImageViewerScreen(
+                                          imagePath: personalUrl,
+                                        ),
                                       ),
-                                    ),
-                                  );
-                                },
-                                child: Image.network(
-                                  personalUrl,
-                                  fit: BoxFit.cover,
-                                  width: 70.w,
-                                  height: 70.w,
-                                  errorBuilder: (context, error, stackTrace) {
-                                    return Image.asset(
-                                      'assets/images/BName.png',
-                                      fit: BoxFit.cover,
-                                      width: 70.w,
-                                      height: 70.w,
                                     );
                                   },
+                                  child: Image.network(
+                                    personalUrl,
+                                    fit: BoxFit.cover,
+                                    width: 70.w,
+                                    height: 70.w,
+                                    errorBuilder: (context, error, stackTrace) {
+                                      return Image.asset(
+                                        'assets/images/BName.png',
+                                        fit: BoxFit.cover,
+                                        width: 70.w,
+                                        height: 70.w,
+                                      );
+                                    },
+                                  ),
                                 ),
                               ),
                             ),
                           ),
-                        ),
 
-                        SizedBox(height: 10.h),
+                          SizedBox(height: 10.h),
 
-                        AppText(
-                          "${provider.me!.data.name!.isEmpty ? "${provider.me?.data.name}" : provider.me?.data.name}",
-                          style: TextStyle(
-                            color: Theme.of(context).colorScheme.onSurface,
-                            fontSize: AppFontSize.fontSize20,
-                            fontWeight: FontWeight.w900,
-                          ),
-                        ),
-                        SizedBox(height: 4.h),
-                      ],
-                    ),
-                  ),
-
-                  // ----------------------------------------------------------------
-                  // MY DOWNLOADS + MEDIA LIBRARY
-                  // ----------------------------------------------------------------
-                  Padding(
-                    padding: EdgeInsets.fromLTRB(14.w, 10.h, 14.w, 12.h),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: _buildActionCard(
-                            onCallBack: () {
-                              Navigator.pushNamed(
-                                context,
-                                '/MyDownloadsScreen',
-                              );
-                            },
-                            title: "My Downloads".toUpperCase(),
-                            iconAsset: "assets/images/document_download.png",
-                            bgColor: isDark
-                                ? const Color(0xFF1B2A38)
-                                : const Color(0xFFD3EEFD),
-                            isDark: isDark,
-                          ),
-                        ),
-                        SizedBox(width: 10.w),
-                        Expanded(
-                          child: _buildActionCard(
-                            onCallBack: () {
-                              Navigator.pushNamed(context, '/MyUploadsScreen');
-                            },
-                            title: "Media Library".toUpperCase(),
-                            iconAsset: "assets/images/media.png",
-                            bgColor: isDark
-                                ? const Color(0xFF1B2A38)
-                                : const Color(0xFFD3EEFD),
-                            isDark: isDark,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-
-                  Divider(
-                    height: 1,
-                    color: isDark ? Colors.grey.shade800 : Colors.grey.shade200,
-                  ),
-
-                  Padding(
-                    padding: EdgeInsets.fromLTRB(14.w, 13.h, 14.w, 0),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Row(
-                              children: [
-                                Icon(
-                                  Icons.layers_rounded,
-                                  color: const Color(0xFFE53935),
-                                  size: 21.sp,
-                                ),
-                                SizedBox(width: 7.w),
-                                CommonHeadingText("Your Frames"),
-                              ],
+                          AppText(
+                            "${provider.me!.data.name!.isEmpty ? "${provider.me?.data.name}" : provider.me?.data.name}",
+                            style: TextStyle(
+                              color: Theme.of(context).colorScheme.onSurface,
+                              fontSize: AppFontSize.fontSize20,
+                              fontWeight: FontWeight.w900,
                             ),
-                            InkWell(
-                              onTap: () {
+                          ),
+                          SizedBox(height: 4.h),
+                        ],
+                      ),
+                    ),
+
+                    // ----------------------------------------------------------------
+                    // MY DOWNLOADS + MEDIA LIBRARY
+                    // ----------------------------------------------------------------
+                    Padding(
+                      padding: EdgeInsets.fromLTRB(14.w, 10.h, 14.w, 12.h),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: _buildActionCard(
+                              onCallBack: () {
                                 Navigator.pushNamed(
                                   context,
-                                  "/BusinessFrameScreen",
+                                  '/MyDownloadsScreen',
                                 );
                               },
-                              child: Container(
-                                height: 30.w,
-                                width: 30.w,
-                                decoration: BoxDecoration(
-                                  color: isDark
-                                      ? const Color(0xFF3A2022)
-                                      : const Color(0xFFFFE1E4),
-                                  shape: BoxShape.circle,
-                                ),
-                                child: Icon(
-                                  Icons.add_rounded,
-                                  color: const Color(0xFFE53935),
-                                  size: 20.sp,
-                                ),
-                              ),
+                              title: "My Downloads".toUpperCase(),
+                              iconAsset: "assets/images/document_download.png",
+                              bgColor: isDark
+                                  ? const Color(0xFF1B2A38)
+                                  : const Color(0xFFD3EEFD),
+                              isDark: isDark,
                             ),
-                          ],
-                        ),
+                          ),
+                          SizedBox(width: 10.w),
+                          Expanded(
+                            child: _buildActionCard(
+                              onCallBack: () {
+                                Navigator.pushNamed(
+                                  context,
+                                  '/MyUploadsScreen',
+                                );
+                              },
+                              title: "Media Library".toUpperCase(),
+                              iconAsset: "assets/images/media.png",
+                              bgColor: isDark
+                                  ? const Color(0xFF1B2A38)
+                                  : const Color(0xFFD3EEFD),
+                              isDark: isDark,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
 
-                        SizedBox(height: 11.h),
+                    Divider(
+                      height: 1,
+                      color: isDark
+                          ? Colors.grey.shade800
+                          : Colors.grey.shade200,
+                    ),
 
-                        Row(
-                          children: [
-                            GestureDetector(
-                              onTap: () =>
-                                  businessProfileProvider.updateFrameTab(0),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
+                    Padding(
+                      padding: EdgeInsets.fromLTRB(14.w, 13.h, 14.w, 0),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Row(
                                 children: [
-                                  AppText(
-                                    "Static Frames",
-                                    style: TextStyle(
-                                      color:
-                                          businessProfileProvider
-                                                  .selectedFrameTab ==
-                                              0
-                                          ? (isDark
-                                                ? Colors.white
-                                                : Colors.black)
-                                          : Colors.grey,
-                                      fontSize: AppFontSize.fontSize15,
-                                      fontWeight: FontWeight.w500,
-                                    ),
+                                  Icon(
+                                    Icons.layers_rounded,
+                                    color: const Color(0xFFE53935),
+                                    size: 21.sp,
                                   ),
-                                  if (businessProfileProvider
-                                          .selectedFrameTab ==
-                                      0)
-                                    Container(
-                                      margin: EdgeInsets.only(top: 4.h),
-                                      height: 3.h,
-                                      width: 85.w,
-                                      color: const Color(0xFFE53935),
-                                    ),
+                                  SizedBox(width: 7.w),
+                                  CommonHeadingText("Your Frames"),
                                 ],
                               ),
-                            ),
-                            SizedBox(width: 20.w),
-                            GestureDetector(
-                              onTap: () =>
-                                  businessProfileProvider.updateFrameTab(1),
-                              child: Column(
-                                children: [
-                                  AppText(
-                                    "Animated Frames",
-                                    style: TextStyle(
-                                      color:
-                                          businessProfileProvider
-                                                  .selectedFrameTab ==
-                                              1
-                                          ? (isDark
-                                                ? Colors.white
-                                                : Colors.black)
-                                          : Colors.grey.shade400,
-                                      fontSize: AppFontSize.fontSize15,
-                                      fontWeight: FontWeight.w500,
-                                    ),
+                              InkWell(
+                                onTap: () {
+                                  Navigator.pushNamed(
+                                    context,
+                                    "/BusinessFrameScreen",
+                                  );
+                                },
+                                child: Container(
+                                  height: 30.w,
+                                  width: 30.w,
+                                  decoration: BoxDecoration(
+                                    color: isDark
+                                        ? const Color(0xFF3A2022)
+                                        : const Color(0xFFFFE1E4),
+                                    shape: BoxShape.circle,
                                   ),
-                                  if (businessProfileProvider
-                                          .selectedFrameTab ==
-                                      1)
-                                    Container(
-                                      margin: EdgeInsets.only(top: 4.h),
-                                      height: 3.h,
-                                      width: 85.w,
-                                      color: const Color(0xFFE53935),
-                                    ),
-                                ],
+                                  child: Icon(
+                                    Icons.add_rounded,
+                                    color: const Color(0xFFE53935),
+                                    size: 20.sp,
+                                  ),
+                                ),
                               ),
-                            ),
-                          ],
-                        ),
+                            ],
+                          ),
 
-                        SizedBox(height: 16.h),
+                          SizedBox(height: 11.h),
 
-                        // Frames Horizontal ListView
-                        SizedBox(
-                          height: 145.h,
-                          child: ListView.builder(
-                            scrollDirection: Axis.horizontal,
-                            physics: const BouncingScrollPhysics(),
-                            itemCount:
-                                businessProfileProvider.selectedFrames.length,
-                            itemBuilder: (context, index) {
-                              final frame =
-                                  businessProfileProvider.selectedFrames[index];
-                              final image = frame.thumbnailS3Key;
-                              return Container(
-                                width: 110.w,
-                                margin: EdgeInsets.only(right: 12.w),
+                          Row(
+                            children: [
+                              GestureDetector(
+                                onTap: () =>
+                                    businessProfileProvider.updateFrameTab(0),
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    Expanded(
-                                      child: Container(
-                                        decoration: BoxDecoration(
-                                          color: isDark
-                                              ? const Color(0xFF1E1E1E)
-                                              : Colors.white,
-                                          borderRadius: BorderRadius.circular(
-                                            12.r,
-                                          ),
-                                          border: Border.all(
-                                            color: isDark
-                                                ? Colors.grey.shade800
-                                                : Colors.grey.shade300,
-                                            width: 1.2,
-                                          ),
-                                        ),
-                                        child: ClipRRect(
-                                          borderRadius: BorderRadius.circular(
-                                            10.r,
-                                          ),
-                                          child: Stack(
-                                            children: [
-                                              Positioned.fill(
-                                                child: Container(
-                                                  color: isDark
-                                                      ? const Color(0xFF1E1E1E)
-                                                      : Colors.white,
-                                                ),
-                                              ),
-                                              Positioned(
-                                                top: 8.h,
-                                                left: 0,
-                                                right: 0,
-                                                child: Center(
-                                                  child: CachedNetworkImage(
-                                                    imageUrl:
-                                                        "${ApiEndpoints.cdnImageUrl}/${image}",
-                                                    errorWidget: (_, __, ___) =>
-                                                        const Center(
-                                                          child: Icon(
-                                                            Icons
-                                                                .image_not_supported_rounded,
-                                                          ),
-                                                        ),
-                                                  ),
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                    SizedBox(height: 6.h),
                                     AppText(
-                                      frame.price ?? 'Free',
+                                      "Static Frames",
                                       style: TextStyle(
-                                        fontSize: 11.sp,
-                                        fontWeight: FontWeight.w700,
-                                        color: isDark
-                                            ? Colors.white70
-                                            : Colors.black87,
+                                        color:
+                                        businessProfileProvider
+                                            .selectedFrameTab ==
+                                            0
+                                            ? (isDark
+                                            ? Colors.white
+                                            : Colors.black)
+                                            : Colors.grey,
+                                        fontSize: AppFontSize.fontSize15,
+                                        fontWeight: FontWeight.w500,
                                       ),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
                                     ),
+                                    if (businessProfileProvider
+                                        .selectedFrameTab ==
+                                        0)
+                                      Container(
+                                        margin: EdgeInsets.only(top: 4.h),
+                                        height: 3.h,
+                                        width: 85.w,
+                                        color: const Color(0xFFE53935),
+                                      ),
                                   ],
                                 ),
-                              );
-                            },
+                              ),
+                              SizedBox(width: 20.w),
+                              GestureDetector(
+                                onTap: () =>
+                                    businessProfileProvider.updateFrameTab(1),
+                                child: Column(
+                                  children: [
+                                    AppText(
+                                      "Animated Frames",
+                                      style: TextStyle(
+                                        color:
+                                        businessProfileProvider
+                                            .selectedFrameTab ==
+                                            1
+                                            ? (isDark
+                                            ? Colors.white
+                                            : Colors.black)
+                                            : Colors.grey.shade400,
+                                        fontSize: AppFontSize.fontSize15,
+                                        fontWeight: FontWeight.w500,
+                                      ),
+                                    ),
+                                    if (businessProfileProvider
+                                        .selectedFrameTab ==
+                                        1)
+                                      Container(
+                                        margin: EdgeInsets.only(top: 4.h),
+                                        height: 3.h,
+                                        width: 85.w,
+                                        color: const Color(0xFFE53935),
+                                      ),
+                                  ],
+                                ),
+                              ),
+                            ],
                           ),
-                        ),
 
-                        SizedBox(height: 11.h),
-                      ],
+                          SizedBox(height: 16.h),
+
+                          // Frames Horizontal ListView
+                          SizedBox(
+                            height: 145.h,
+                            child: ListView.builder(
+                              scrollDirection: Axis.horizontal,
+                              physics: const BouncingScrollPhysics(),
+                              itemCount:
+                              businessProfileProvider.selectedFrames.length,
+                              itemBuilder: (context, index) {
+                                final frame = businessProfileProvider
+                                    .selectedFrames[index];
+                                final image = frame.thumbnailS3Key;
+                                return Container(
+                                  width: 110.w,
+                                  margin: EdgeInsets.only(right: 12.w),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                    CrossAxisAlignment.start,
+                                    children: [
+                                      Expanded(
+                                        child: Container(
+                                          decoration: BoxDecoration(
+                                            color: isDark
+                                                ? const Color(0xFF1E1E1E)
+                                                : Colors.white,
+                                            borderRadius: BorderRadius.circular(
+                                              12.r,
+                                            ),
+                                            border: Border.all(
+                                              color: isDark
+                                                  ? Colors.grey.shade800
+                                                  : Colors.grey.shade300,
+                                              width: 1.2,
+                                            ),
+                                          ),
+                                          child: ClipRRect(
+                                            borderRadius: BorderRadius.circular(
+                                              10.r,
+                                            ),
+                                            child: Stack(
+                                              children: [
+                                                Positioned.fill(
+                                                  child: Container(
+                                                    color: isDark
+                                                        ? const Color(
+                                                      0xFF1E1E1E,
+                                                    )
+                                                        : Colors.white,
+                                                  ),
+                                                ),
+                                                Positioned(
+                                                  top: 8.h,
+                                                  left: 0,
+                                                  right: 0,
+                                                  child: Center(
+                                                    child: CachedNetworkImage(
+                                                      imageUrl:
+                                                      "${ApiEndpoints.cdnImageUrl}/${image}",
+                                                      errorWidget:
+                                                          (
+                                                          _,
+                                                          __,
+                                                          ___,
+                                                          ) => const Center(
+                                                        child: Icon(
+                                                          Icons
+                                                              .image_not_supported_rounded,
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                      SizedBox(height: 6.h),
+                                      AppText(
+                                        frame.price ?? 'Free',
+                                        style: TextStyle(
+                                          fontSize: 11.sp,
+                                          fontWeight: FontWeight.w700,
+                                          color: isDark
+                                              ? Colors.white70
+                                              : Colors.black87,
+                                        ),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ],
+                                  ),
+                                );
+                              },
+                            ),
+                          ),
+
+                          SizedBox(height: 11.h),
+                        ],
+                      ),
                     ),
-                  ),
 
-                  SizedBox(height: 20.h),
-                ],
+                    SizedBox(height: 20.h),
+                  ],
+                ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -1426,14 +1463,14 @@ class _BrandKitSectionState extends State<_BrandKitSection> {
             child: logoKey.isEmpty
                 ? Icon(Icons.image_outlined, color: Colors.grey, size: 30.sp)
                 : Image.network(
-                    '${ApiEndpoints.cdnImageUrl}/$logoKey',
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, __, ___) => Icon(
-                      Icons.image_outlined,
-                      color: Colors.grey,
-                      size: 30.sp,
-                    ),
-                  ),
+              '${ApiEndpoints.cdnImageUrl}/$logoKey',
+              fit: BoxFit.cover,
+              errorBuilder: (_, __, ___) => Icon(
+                Icons.image_outlined,
+                color: Colors.grey,
+                size: 30.sp,
+              ),
+            ),
           ),
           SizedBox(width: 12.w),
           Expanded(
@@ -1508,7 +1545,7 @@ class _BrandKitSectionState extends State<_BrandKitSection> {
           )
         else
           ...palettes.asMap().entries.map(
-            (entry) =>
+                (entry) =>
                 _buildSingleColorCard(context, entry.key, entry.value, isDark),
           ),
       ],
@@ -1516,11 +1553,11 @@ class _BrandKitSectionState extends State<_BrandKitSection> {
   }
 
   Widget _buildSingleColorCard(
-    BuildContext context,
-    int index,
-    _BrandPalette palette,
-    bool isDark,
-  ) {
+      BuildContext context,
+      int index,
+      _BrandPalette palette,
+      bool isDark,
+      ) {
     final color = palette.colors.isEmpty ? Colors.grey : palette.colors.first;
 
     return Container(
@@ -1657,10 +1694,10 @@ class _BrandKitSectionState extends State<_BrandKitSection> {
   }
 
   Future<void> _showFontEditDialog(
-    BuildContext context,
-    int index,
-    bool isDark,
-  ) async {
+      BuildContext context,
+      int index,
+      bool isDark,
+      ) async {
     final current = fonts[index];
     final dc = _DialogColors(isDark);
     String selectedFont = current.family;
@@ -1735,11 +1772,11 @@ class _BrandKitSectionState extends State<_BrandKitSection> {
                               decoration: BoxDecoration(
                                 color: selected
                                     ? (isDark
-                                          ? const Color(0xFF3A2022)
-                                          : const Color(0xFFFFECEE))
+                                    ? const Color(0xFF3A2022)
+                                    : const Color(0xFFFFECEE))
                                     : (isDark
-                                          ? const Color(0xFF252525)
-                                          : const Color(0xFFF5F5F5)),
+                                    ? const Color(0xFF252525)
+                                    : const Color(0xFFF5F5F5)),
                                 borderRadius: BorderRadius.circular(7.r),
                               ),
                               child: AppText(
@@ -1764,9 +1801,9 @@ class _BrandKitSectionState extends State<_BrandKitSection> {
                             ),
                             trailing: selected
                                 ? const Icon(
-                                    Icons.check_circle,
-                                    color: Color(0xFFE53935),
-                                  )
+                              Icons.check_circle,
+                              color: Color(0xFFE53935),
+                            )
                                 : null,
                             onTap: () {
                               setDialogState(() => selectedFont = fontName);
@@ -2033,7 +2070,7 @@ class _BrandKitSectionState extends State<_BrandKitSection> {
                     ),
                     SizedBox(height: 8.h),
                     ...popularPalettes.map(
-                      (palette) => GestureDetector(
+                          (palette) => GestureDetector(
                         onTap: () {
                           setDialogState(() {
                             selectedColor = palette.colors.first;
@@ -2067,42 +2104,42 @@ class _BrandKitSectionState extends State<_BrandKitSection> {
                                 children: palette.colors
                                     .map(
                                       (color) => Expanded(
-                                        child: GestureDetector(
-                                          onTap: () {
-                                            setDialogState(() {
-                                              selectedColor = color;
-                                              controller.text = _hex(color);
-                                            });
-                                          },
-                                          child: Container(
-                                            height: 24.h,
-                                            margin: EdgeInsets.only(right: 3.w),
-                                            decoration: BoxDecoration(
-                                              color: color,
-                                              borderRadius:
-                                                  BorderRadius.circular(3.r),
-                                              border: Border.all(
-                                                color:
-                                                    selectedColor.value ==
-                                                        color.value
-                                                    ? const Color(0xFFE53935)
-                                                    : Colors.transparent,
-                                                width: 2,
-                                              ),
-                                            ),
-                                            child:
-                                                selectedColor.value ==
-                                                    color.value
-                                                ? const Icon(
-                                                    Icons.check,
-                                                    color: Colors.white,
-                                                    size: 15,
-                                                  )
-                                                : null,
+                                    child: GestureDetector(
+                                      onTap: () {
+                                        setDialogState(() {
+                                          selectedColor = color;
+                                          controller.text = _hex(color);
+                                        });
+                                      },
+                                      child: Container(
+                                        height: 24.h,
+                                        margin: EdgeInsets.only(right: 3.w),
+                                        decoration: BoxDecoration(
+                                          color: color,
+                                          borderRadius:
+                                          BorderRadius.circular(3.r),
+                                          border: Border.all(
+                                            color:
+                                            selectedColor.value ==
+                                                color.value
+                                                ? const Color(0xFFE53935)
+                                                : Colors.transparent,
+                                            width: 2,
                                           ),
                                         ),
+                                        child:
+                                        selectedColor.value ==
+                                            color.value
+                                            ? const Icon(
+                                          Icons.check,
+                                          color: Colors.white,
+                                          size: 15,
+                                        )
+                                            : null,
                                       ),
-                                    )
+                                    ),
+                                  ),
+                                )
                                     .toList(),
                               ),
                             ],
@@ -2208,16 +2245,16 @@ Widget _buildActionCard({
       borderRadius: BorderRadius.circular(16.r),
       child: Container(
         height: 100.h,
-        padding: EdgeInsets.all(8.r),
+        padding: EdgeInsets.all(6.r),
         decoration: BoxDecoration(
           gradient: LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
             colors: isDark
                 ? [
-                    bgColor.withValues(alpha: 0.9),
-                    bgColor.withValues(alpha: 0.5),
-                  ]
+              bgColor.withValues(alpha: 0.9),
+              bgColor.withValues(alpha: 0.5),
+            ]
                 : [bgColor, bgColor.withValues(alpha: 0.5)],
           ),
           borderRadius: BorderRadius.circular(16.r),
@@ -2228,22 +2265,28 @@ Widget _buildActionCard({
           children: [
             Image.asset(
               iconAsset,
-              height: 36.h,
-              width: 36.w,
+              height: 32.h,
+              width: 32.w,
               errorBuilder: (_, __, ___) => Icon(
                 Icons.folder_outlined,
-                size: 32.sp,
+                size: 28.sp,
                 color: isDark ? Colors.white70 : Colors.black54,
               ),
             ),
-            SizedBox(height: 8.h),
-            AppText(
-              title,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                color: isDark ? Colors.white : Colors.black,
-                fontSize: AppFontSize.fontSize15,
-                fontWeight: FontWeight.w500,
+            SizedBox(height: 4.h),
+            // Flexible: a 2-line title can never overflow the fixed-height card.
+            Flexible(
+              child: AppText(
+                title,
+                textAlign: TextAlign.center,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: isDark ? Colors.white : Colors.black,
+                  fontSize: AppFontSize.fontSize15,
+                  fontWeight: FontWeight.w500,
+                  height: 1.15,
+                ),
               ),
             ),
           ],

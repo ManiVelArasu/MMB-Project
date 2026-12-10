@@ -270,7 +270,11 @@ class FrameContent {
 
     if (s.contains('@') && !s.startsWith('@')) return 'email';
     if (s.startsWith('www.') || s.startsWith('http')) return 'web';
-    if (RegExp(r'^\+?[\d\s\-()]{8,}$').hasMatch(s)) return 'phone';
+    // phone: only digits and separators (space - ( ) . | •), 8-15 digits
+    if (RegExp(r'^\+?[\d\s\-().|•·]{8,}$').hasMatch(s)) {
+      final digits = s.replaceAll(RegExp(r'\D'), '');
+      if (digits.length >= 8 && digits.length <= 15) return 'phone';
+    }
     return null;
   }
 }

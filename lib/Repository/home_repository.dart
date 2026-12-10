@@ -96,7 +96,6 @@ class HomeRepository {
   }) async {
     final queryParams = <String, dynamic>{
       "template_type": "image",
-      "is_popular": "1",
       "language": language,
       "industry": industrySlug,
     };

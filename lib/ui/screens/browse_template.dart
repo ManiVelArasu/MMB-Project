@@ -162,7 +162,7 @@ class _BrowseView extends StatelessWidget {
             ),
             const SizedBox(width: 4),
             GestureDetector(
-              onTap: p.clearTag,
+              onTap: p.clearAllFilters,
               child: const Padding(
                 padding: EdgeInsets.all(4),
                 child: Icon(Icons.close, size: 16, color: Colors.red),
@@ -521,7 +521,10 @@ class _BrowseView extends StatelessWidget {
   Future<void> _toggleFavorite(BuildContext context, String familyUid) async {
     if (familyUid.isEmpty) return;
 
-    final ok = await context.read<FavoriteProvider>().toggle(familyUid,context);
+    final ok = await context.read<FavoriteProvider>().toggle(
+      familyUid,
+      context,
+    );
 
     if (!ok && context.mounted) {
       AppToast.show(
@@ -569,11 +572,7 @@ class _BrowseView extends StatelessWidget {
   }
 
   void _showUidMissing(BuildContext context) {
-    AppToast.show(
-      context,
-      'Template UID not available',
-      type: ToastType.error,
-    );
+    AppToast.show(context, 'Template UID not available', type: ToastType.error);
   }
 
   Widget _placeholder(bool isDark) => Container(

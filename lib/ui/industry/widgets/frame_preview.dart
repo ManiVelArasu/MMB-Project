@@ -90,7 +90,12 @@ class FramePreview extends StatelessWidget {
     return FrameContentView(
       content: frameContent,
       showSlots: form.enabled,
-      slotTexts: slots.texts(form),
+      // empty phone / email -> logged-in user's number / email
+      slotTexts: slots.texts(
+        form,
+        fallbackPhone: defaultPhone,
+        fallbackEmail: defaultEmail,
+      ),
       hiddenSlots: slots.hidden,
       // picked logo, otherwise the designer's logo stays
       logoBuilder: (w, h) => logo == null

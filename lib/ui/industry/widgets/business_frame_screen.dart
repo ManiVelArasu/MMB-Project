@@ -189,7 +189,12 @@ class _BusinessFramesViewState extends State<BusinessFramesView> {
     required String? contentJson,
     required String logoUrl,
   }) {
-    final slots = _slots.texts(_form);
+    final business = context.read<BusinessProvider>();
+    final slots = _slots.texts(
+      _form,
+      fallbackPhone: business.mobileNumber,
+      fallbackEmail: business.email,
+    );
     final visibleJson = FrameContent.customized(
       contentJson,
       hidden: _slots.hidden,
@@ -344,7 +349,11 @@ class _BusinessFramesViewState extends State<BusinessFramesView> {
 
     final content = FrameContent.customized(
       frameContentJson(detail),
-      texts: _slots.texts(_form),
+      texts: _slots.texts(
+        _form,
+        fallbackPhone: context.read<BusinessProvider>().mobileNumber,
+        fallbackEmail: context.read<BusinessProvider>().email,
+      ),
       hidden: _slots.hidden,
       logoSrc: _form.logo == null
           ? null
@@ -545,6 +554,12 @@ class _BusinessFramesViewState extends State<BusinessFramesView> {
 
         _form.syncFromProfile(resolver);
         final logoUrl = resolver.imageUrl;
+        // TEMP DEBUG: frame-la phone ethukku maaralanu paakka. Fix aana pinnaadi remove pannunga.
+        debugPrint(
+          '📞 PHONE DEBUG resolver="${resolver.phone}" form="${_form.phone.text}" '
+              'business="${business.mobileNumber}" enabled=${_form.enabled} '
+              'hasSlots=${content != null} slotKeys=${content?.slotKeys}',
+        );
         debugPrint(
           '🖼️ FRAME logoUrl="$logoUrl" | logoFile=${_form.logo} | hasSlots=${content != null}',
         );
