@@ -1282,13 +1282,33 @@ class _HomeScreenView extends StatelessWidget {
                   color: isDark ? Colors.grey.shade800 : Colors.grey.shade300,
                 ),
               ),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(20.r),
-                child: imageUrl.isEmpty
-                    ? const Center(
-                  child: Icon(Icons.image_outlined, color: Colors.grey),
-                )
-                    : buildProfileImage(imageUrl),
+              child: Stack(
+                children: [
+                  Positioned.fill(
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(20.r),
+                      child: imageUrl.isEmpty
+                          ? const Center(
+                        child: Icon(Icons.image_outlined, color: Colors.grey),
+                      )
+                          : buildProfileImage(imageUrl),
+                    ),
+                  ),
+                  // Locked (premium) template -> crown icon
+                  if ((item.isLocked as bool?) ?? false)
+                    Positioned(
+                      top: 5.h,
+                      left: 5.w,
+                      child: SizedBox(
+                        width: 24.w,
+                        height: 28.h,
+                        child: Image.asset(
+                          'assets/images/crown.png',
+                          fit: BoxFit.contain,
+                        ),
+                      ),
+                    ),
+                ],
               ),
             ),
           ),
