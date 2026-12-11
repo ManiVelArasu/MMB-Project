@@ -74,7 +74,35 @@ class AiHubProvider extends ChangeNotifier {
     return 'Tone: $t.\n$idea';
   }
 
-  /// POST ai/operations/text.post.whatsapp -> poll ai/jobs/{id} -> text
+  /// POST ai/operations/text.whatsapp -> poll ai/jobs/{id} -> text.
+  /// Shared by the AI Hub content generator and "Help me to write".
+  /// Returns null when the request is no longer needed (provider disposed).
+  Future<String?> _requestText(String context, String languageCode) async {
+    final start = await AiRepository.instance.generateText(
+      context: context,
+      language: languageCode,
+    );
+    if (!start.isSuccess) {
+      throw _BgError(start.error?.message ?? 'Unable to start AI job.');
+    }
+    debugPrint('Text start: ${start.data}');
+
+    final jobId = _jobId(start.data);
+    if (jobId.isEmpty) {
+      // job illama API direct-a text kuduthaal
+      final direct = _findMap(start.data, (m) => _textOf(m) != null);
+      final text = direct == null ? null : _textOf(direct);
+      if (text == null) throw const _BgError('Job id not found.');
+      return text;
+    }
+    return _waitForJob(
+      jobId,
+      isCancelled: () => _disposed,
+      failureMessage: 'Content generation failed.',
+      extract: _textOf,
+    );
+  }
+
   Future<void> generateContent() async {
     final idea = promptController.text.trim();
     if (idea.isEmpty || isGenerating) return;
@@ -92,32 +120,11 @@ class AiHubProvider extends ChangeNotifier {
     notifyListeners();
 
     try {
-      final start = await AiRepository.instance.generateText(
-        context: _contentContext(idea),
-        language: _languageCode(language),
+      final output = await _requestText(
+        _contentContext(idea),
+        _languageCode(language),
       );
-      if (!start.isSuccess) {
-        throw _BgError(start.error?.message ?? 'Unable to start AI job.');
-      }
-      debugPrint('Text start: ${start.data}');
-
-      final jobId = _jobId(start.data);
-      String? output;
-      if (jobId.isEmpty) {
-        // job illama API direct-a text kuduthaal
-        final direct = _findMap(start.data, (m) => _textOf(m) != null);
-        output = direct == null ? null : _textOf(direct);
-        if (output == null) throw const _BgError('Job id not found.');
-      } else {
-        output = await _waitForJob(
-          jobId,
-          isCancelled: () => _disposed,
-          failureMessage: 'Content generation failed.',
-          extract: _textOf,
-        );
-      }
       if (output == null) return;
-
       generatedContent = output;
     } on _BgError catch (e) {
       contentErrorMessage = e.message;
@@ -129,6 +136,71 @@ class AiHubProvider extends ChangeNotifier {
       isGenerating = false;
       notifyListeners();
       loadCredits(); // latest balance from the server
+    }
+  }
+
+  // ---------------- HELP ME TO WRITE (template editor) ----------------
+
+  String helpResult = '';
+  bool isHelpGenerating = false;
+  String? helpErrorMessage;
+
+  /// [refine] = the "This but..." instruction. Returns true on success.
+  Future<bool> generateHelpText({
+    required String prompt,
+    String? toneName,
+    String? languageName,
+    String? refine,
+  }) async {
+    final idea = prompt.trim();
+    if (idea.isEmpty) {
+      helpErrorMessage = 'Please enter what to write.';
+      notifyListeners();
+      return false;
+    }
+    if (isHelpGenerating) return false;
+
+    if (creditsLoaded &&
+        !isUnlimitedCredits &&
+        availableCredits < creditsPerImage) {
+      helpErrorMessage = 'Not enough AI credits.';
+      notifyListeners();
+      return false;
+    }
+
+    final isRefine =
+        refine != null && refine.trim().isNotEmpty && helpResult.isNotEmpty;
+
+    isHelpGenerating = true;
+    helpErrorMessage = null;
+    var ctx = 'Tone: ${toneName ?? 'Promotional'}.\n$idea';
+    if (isRefine) {
+      ctx += '\n\nPrevious result: $helpResult\nRewrite it, but: ${refine!.trim()}';
+    } else {
+      helpResult = '';
+    }
+    notifyListeners();
+
+    try {
+      final output = await _requestText(
+        ctx,
+        _languageCode(languageName ?? 'English'),
+      );
+      if (output == null) return false;
+      helpResult = output;
+      return true;
+    } on _BgError catch (e) {
+      helpErrorMessage = e.message;
+      return false;
+    } catch (e, st) {
+      debugPrint('Help me write error: $e');
+      debugPrintStack(stackTrace: st);
+      helpErrorMessage = 'Content generation failed. Please try again.';
+      return false;
+    } finally {
+      isHelpGenerating = false;
+      notifyListeners();
+      loadCredits();
     }
   }
 
@@ -185,7 +257,7 @@ class AiHubProvider extends ChangeNotifier {
 
   final TextEditingController promptImageController = TextEditingController(
     text:
-        'A premium coffee shop interior with warm lighting, '
+    'A premium coffee shop interior with warm lighting, '
         'modern furniture and a cup of cappuccino on the table',
   );
 
@@ -378,7 +450,7 @@ class AiHubProvider extends ChangeNotifier {
 
       final op = _findMap(
         result.data,
-        (m) => m.values.any((v) => v == 'ai_bg_remover'),
+            (m) => m.values.any((v) => v == 'ai_bg_remover'),
       );
       final cost =
           op?['credits'] ?? op?['credit_cost'] ?? op?['credits_required'];
@@ -497,7 +569,7 @@ class AiHubProvider extends ChangeNotifier {
         body = data;
         key = _findMap(
           data,
-          (m) => '${m['key'] ?? ''}'.isNotEmpty,
+              (m) => '${m['key'] ?? ''}'.isNotEmpty,
         )?['key']?.toString();
       },
       failure: (e) => error = e.message,
@@ -523,8 +595,8 @@ class AiHubProvider extends ChangeNotifier {
 
     final record = _findMap(
       body,
-      (m) =>
-          idOf(m).isNotEmpty &&
+          (m) =>
+      idOf(m).isNotEmpty &&
           m.values.any((v) => v is String && v.contains(key)),
     );
     if (record != null) return idOf(record);
@@ -532,7 +604,7 @@ class AiHubProvider extends ChangeNotifier {
     // response with an explicit upload_uid but without the key
     final direct = _findMap(
       body,
-      (m) => _guid.hasMatch('${m['upload_uid'] ?? ''}'),
+          (m) => _guid.hasMatch('${m['upload_uid'] ?? ''}'),
     );
     return '${direct?['upload_uid'] ?? ''}';
   }
@@ -540,7 +612,7 @@ class AiHubProvider extends ChangeNotifier {
   String _jobId(dynamic body) {
     final map =
         _findMap(body, (m) => m['job_uid'] != null || m['job_id'] != null) ??
-        _findMap(body, (m) => m['uid'] != null || m['id'] != null);
+            _findMap(body, (m) => m['uid'] != null || m['id'] != null);
     if (map == null) return '';
     return '${map['job_uid'] ?? map['job_id'] ?? map['uid'] ?? map['id']}';
   }
@@ -549,11 +621,11 @@ class AiHubProvider extends ChangeNotifier {
   /// (or text, when [extract] is given), or null when the request is no
   /// longer needed.
   Future<String?> _waitForJob(
-    String jobId, {
-    required bool Function() isCancelled,
-    required String failureMessage,
-    String? Function(Map job)? extract,
-  }) async {
+      String jobId, {
+        required bool Function() isCancelled,
+        required String failureMessage,
+        String? Function(Map job)? extract,
+      }) async {
     for (var i = 0; i < 60; i++) {
       await Future<void>.delayed(const Duration(seconds: 2));
       if (isCancelled()) return null;
@@ -681,9 +753,9 @@ class AiHubProvider extends ChangeNotifier {
       : '${ApiEndpoints.cdnImageUrl}/$output';
 
   Future<File> _downloadResult(
-    String output, {
-    String prefix = 'bg_removed',
-  }) async {
+      String output, {
+        String prefix = 'bg_removed',
+      }) async {
     final url = _fullUrl(output);
 
     final client = HttpClient();
@@ -697,7 +769,7 @@ class AiHubProvider extends ChangeNotifier {
       final dir = await getTemporaryDirectory();
       final file = File(
         '${dir.path}/${prefix}_${DateTime.now().millisecondsSinceEpoch}'
-        '.${_imageExtension(bytes)}',
+            '.${_imageExtension(bytes)}',
       );
       return file.writeAsBytes(bytes, flush: true);
     } finally {
@@ -924,7 +996,7 @@ class AiHubProvider extends ChangeNotifier {
 
   Future<void> downloadVoice() async {
     voiceErrorMessage =
-        'To download an audio file, connect a TTS API that returns an audio file URL.';
+    'To download an audio file, connect a TTS API that returns an audio file URL.';
     notifyListeners();
   }
 

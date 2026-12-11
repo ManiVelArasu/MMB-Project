@@ -15,6 +15,8 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_svg/flutter_svg.dart' as svg;
 import 'package:flutter_svg/svg.dart';
 import 'package:mmb_app/component/app_toast.dart';
+// NOTE: path-a unga project-la ai_help_write.dart irukkura idathukku maathunga
+import 'package:mmb_app/ui/screens/ai_help_write.dart';
 import 'package:gal/gal.dart';
 import 'package:lottie/lottie.dart';
 import 'package:mmb_app/global/native_picker.dart';
@@ -2702,8 +2704,8 @@ class _EditorViewState extends State<EditorView> {
                       size: 22,
                     ),
                     onTap: () {
-                      _addTextCentered(provider, "My Text");
                       Navigator.pop(modalContext);
+                      _openHelpMeToWrite(provider);
                     },
                   ),
                 ],
@@ -2713,6 +2715,16 @@ class _EditorViewState extends State<EditorView> {
         );
       },
     );
+  }
+
+  /// HELP ME TO WRITE -> AI screen -> INSERT returns the text -> add it
+  /// to the canvas as a text layer.
+  Future<void> _openHelpMeToWrite(EditorProvider provider) async {
+    final text = await Navigator.of(context).push<String>(
+      MaterialPageRoute(builder: (_) => const AiHelpMeWritePage()),
+    );
+    if (!mounted || text == null || text.trim().isEmpty) return;
+    _addTextCentered(provider, text.trim());
   }
 
   /// One grey rounded row: left aligned label, optional icon on the right.

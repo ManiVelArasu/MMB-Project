@@ -172,6 +172,7 @@ class _BusinessFramesViewState extends State<BusinessFramesView> {
   /// First / selected frame (tab change, category change, first load):
   /// call frames/{id} automatically, no tap needed.
   void _loadDetailOnce(String uid, BusinessProfileProvider provider) {
+
     if (uid.isEmpty || provider.frameDetailUid == uid || _requestedUid == uid) {
       return;
     }
@@ -536,6 +537,13 @@ class _BusinessFramesViewState extends State<BusinessFramesView> {
         FrameContent.assetPrefix = frameAssetPrefix(detail);
         FrameContent.frameUid = (detail?['uid'] ?? '').toString();
         final parsed = FrameContent.parse(contentJson);
+        final vs = detail?['versions'];
+        if (vs is List) {
+          for (final v in vs) {
+            debugPrint('VERSION keys=${v is Map ? v.keys.toList() : v}');
+          }
+        }
+
         final content = (parsed != null && parsed.hasSlots) ? parsed : null;
 
         // checkboxes start from what is saved in the frame

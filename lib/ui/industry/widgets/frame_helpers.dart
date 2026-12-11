@@ -117,11 +117,19 @@ String frameAssetPrefix(Map<String, dynamic>? detail) {
 String? frameContentJson(Map<String, dynamic>? detail) {
   if (detail == null) return null;
 
-  dynamic c = detail['content'];
-  if (c == null && detail['frame'] is Map) c = detail['frame']['content'];
-  if (c == null && detail['data'] is Map) c = detail['data']['content'];
+  dynamic pickContent(dynamic m) => m is Map ? m['content'] : null;
+
+  final versions = detail['versions'];
+  dynamic c = detail['content'] ??
+      pickContent(detail['frame']) ??
+      pickContent(detail['data']) ??
+      pickContent(detail['version']) ??
+      (versions is List && versions.isNotEmpty
+          ? pickContent(versions.first)
+          : null);
+
   if (c == null) return null;
-  if (c is String) return c;
+  if (c is String) return c.trim().isEmpty ? null : c;
 
   try {
     return jsonEncode(c);

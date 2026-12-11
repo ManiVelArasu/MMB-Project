@@ -1,26 +1,45 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:provider/provider.dart';
 import 'package:mmb_app/component/ai_app_bar.dart';
+import 'package:mmb_app/component/app_toast.dart';
 import 'package:mmb_app/component/custom_widget.dart';
+import 'package:mmb_app/network/provider/ai_hub_provider.dart';
 import 'package:mmb_app/ui/screens/widget/ai_design_widget.dart';
 import 'package:mmb_app/utils/theme/app.fonts.dart';
 
 
 
-/// DESIGN ONLY - no API. "Generate" just switches to the result design.
-class AiHelpMeWritePage extends StatefulWidget {
+/// AI text generator. INSERT pops the page with the generated text:
+///   final text = await Navigator.push<String>(context, MaterialPageRoute(
+///       builder: (_) => const AiHelpMeWritePage()));
+class AiHelpMeWritePage extends StatelessWidget {
   const AiHelpMeWritePage({super.key});
 
   @override
-  State<AiHelpMeWritePage> createState() => _AiHelpMeWritePageState();
+  Widget build(BuildContext context) {
+    return ChangeNotifierProvider(
+      create: (_) => AiHubProvider(),
+      child: const _AiHelpMeWriteView(),
+    );
+  }
 }
 
-class _AiHelpMeWritePageState extends State<AiHelpMeWritePage> {
+class _AiHelpMeWriteView extends StatefulWidget {
+  const _AiHelpMeWriteView();
+
+  @override
+  State<_AiHelpMeWriteView> createState() => _AiHelpMeWriteViewState();
+}
+
+class _AiHelpMeWriteViewState extends State<_AiHelpMeWriteView> {
   static const List<String> _tones = [
     'Professional',
     'Friendly',
     'Energetic',
     'Calm',
+    'Promotional',
+    'Funny',
   ];
   static const List<String> _languages = ['English', 'Tamil', 'Hindi'];
   static const List<String> _ideas = [
@@ -28,10 +47,6 @@ class _AiHelpMeWritePageState extends State<AiHelpMeWritePage> {
     'Festival wishes',
     'Product launch caption',
   ];
-
-  // TODO: replace with the API result
-  static const String _sampleResult =
-      'From the first sip to the last smile, coffee tells our story.';
 
   final TextEditingController _promptCtrl = TextEditingController();
   final TextEditingController _refineCtrl = TextEditingController();
@@ -47,12 +62,49 @@ class _AiHelpMeWritePageState extends State<AiHelpMeWritePage> {
     super.dispose();
   }
 
-  void _generate() {
+  String get _toneLabel => _tone ?? 'Promotional';
+
+  /// Calls the provider (API). [refine] = "This but..." instruction.
+  Future<void> _generate({String? refine}) async {
+    final provider = context.read<AiHubProvider>();
+    if (provider.isHelpGenerating) return;
+
     final text = _promptCtrl.text.trim();
+    if (text.isEmpty) {
+      AppToast.show(
+        context,
+        'Please enter what to write.',
+        type: ToastType.error,
+      );
+      return;
+    }
+    FocusScope.of(context).unfocus();
+
     setState(() {
-      _usedPrompt = text.isEmpty ? 'Write a story for coffee in 2 lines' : text;
+      _usedPrompt = text;
       _showResult = true;
     });
+
+    final ok = await provider.generateHelpText(
+      prompt: text,
+      toneName: _tone,
+      languageName: _language,
+      refine: refine,
+    );
+    if (!mounted || ok) return;
+
+    final err = provider.helpErrorMessage;
+    if (err != null) {
+      AppToast.show(context, err, type: ToastType.error);
+    }
+    // nothing generated yet -> back to the input screen
+    if (provider.helpResult.isEmpty) setState(() => _showResult = false);
+  }
+
+  void _insert() {
+    final result = context.read<AiHubProvider>().helpResult;
+    if (result.isEmpty) return;
+    Navigator.pop(context, result); // template editor gets this text
   }
 
   void _onBack() {
@@ -154,7 +206,7 @@ class _AiHelpMeWritePageState extends State<AiHelpMeWritePage> {
                   _plusMenu(),
                   const Spacer(),
                   GestureDetector(
-                    onTap: _generate,
+                    onTap: () => _generate(),
                     child: Container(
                       height: 36,
                       width: 36,
@@ -227,7 +279,7 @@ class _AiHelpMeWritePageState extends State<AiHelpMeWritePage> {
           label: 'GENERATE',
           subTitle: '1 Credit',
           icon: 'assets/images/star.png',
-          onTap: _generate,
+          onTap: () => _generate(),
         ),
         const SizedBox(height: 12),
         const AiDisclaimer(),
@@ -289,6 +341,9 @@ class _AiHelpMeWritePageState extends State<AiHelpMeWritePage> {
   // ───────────────────────── screen 2 : result ─────────────────────────
 
   Widget _resultView() {
+    final provider = context.watch<AiHubProvider>();
+    final loading = provider.isHelpGenerating;
+    final result = provider.helpResult;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -331,14 +386,26 @@ class _AiHelpMeWritePageState extends State<AiHelpMeWritePage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              AppText(
-                _sampleResult,
-                style: TextStyle(
-                  fontSize: AppFontSize.fontSize16,
-                  color: Colors.black54,
-                  height: 1.4,
+              if (loading && result.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 20),
+                  child: Center(
+                    child: SizedBox(
+                      width: 26,
+                      height: 26,
+                      child: CircularProgressIndicator(strokeWidth: 2.5),
+                    ),
+                  ),
+                )
+              else
+                AppText(
+                  result,
+                  style: TextStyle(
+                    fontSize: AppFontSize.fontSize16,
+                    color: Colors.black54,
+                    height: 1.4,
+                  ),
                 ),
-              ),
               const SizedBox(height: 28),
               Row(
                 children: [
@@ -352,14 +419,27 @@ class _AiHelpMeWritePageState extends State<AiHelpMeWritePage> {
                       borderColor: const Color(0xFFBDBDBD),
                       fontSize: AppFontSize.fontSize14,
                       onTap: () {
-                        // TODO: refine using the "This but..." text
+                        final r = _refineCtrl.text.trim();
+                        if (r.isEmpty) {
+                          AppToast.show(context, 'Type what to change.',
+                              type: ToastType.error);
+                          return;
+                        }
+                        _refineCtrl.clear();
+                        _generate(refine: r);
                       },
                     ),
                   ),
                   const Spacer(),
                   GestureDetector(
-                    onTap: () =>
-                        Clipboard.setData(const ClipboardData(text: _sampleResult)),
+                    onTap: () async {
+                      if (result.isEmpty) return;
+                      await Clipboard.setData(ClipboardData(text: result));
+                      if (mounted) {
+                        AppToast.show(context, 'Content copied',
+                            type: ToastType.success);
+                      }
+                    },
                     child: Container(
                       height: 36,
                       width: 36,
@@ -380,9 +460,7 @@ class _AiHelpMeWritePageState extends State<AiHelpMeWritePage> {
                     child: AiPrimaryButton(
                       label: 'INSERT',
                       height: 36,
-                      onTap: () {
-                        // TODO: insert into the editor
-                      },
+                      onTap: _insert,
                     ),
                   ),
                 ],
@@ -422,7 +500,7 @@ class _AiHelpMeWritePageState extends State<AiHelpMeWritePage> {
               borderColor: AiColors.pinkBorder,
             ),
             AiPill(
-              label: _tone ?? 'Energetic',
+              label: _toneLabel,
               background: AiColors.pinkBg,
               borderColor: AiColors.pinkBorder,
             ),
@@ -449,9 +527,7 @@ class _AiHelpMeWritePageState extends State<AiHelpMeWritePage> {
                 label: 'RE GENERATE',
                 subTitle: '1 Credit',
                 height: 42,
-                onTap: () {
-                  // TODO: call the API again
-                },
+                onTap: () => _generate(),
               ),
             ),
           ],

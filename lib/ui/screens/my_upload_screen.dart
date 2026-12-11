@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:ui' as ui;
 
 import 'package:mmb_app/component/app_toast.dart';
 import 'package:cached_network_image/cached_network_image.dart';
@@ -50,6 +51,14 @@ class _MyUploadsView extends StatefulWidget {
 class _MyUploadsViewState extends State<_MyUploadsView> {
   late final UploadProvider _uploader;
   bool _wasUploading = false;
+
+  /// 1 = perusa (full width), 2 = chinna grid
+  int _columns = 2;
+
+  /// Card size = width / height. Perusa aaga venum-na number-a kuraingka,
+  /// height kuraikka venum-na number-a athigam pannunga.
+  static const double _ratioTwoColumns = 1.45; // ~ height = 0.69 x width
+  static const double _ratioOneColumn = 1.9; // ~ height = 0.53 x width
 
   @override
   void initState() {
@@ -122,6 +131,19 @@ class _MyUploadsViewState extends State<_MyUploadsView> {
           ),
         ),
         actions: [
+          // 1 column (perusa) <-> 2 column (grid)
+          IconButton(
+            tooltip: _columns == 1 ? 'Grid view' : 'Large view',
+            visualDensity: VisualDensity.compact,
+            icon: Icon(
+              _columns == 1
+                  ? Icons.grid_view_rounded
+                  : Icons.view_agenda_outlined,
+              color: p.heading,
+              size: 22,
+            ),
+            onPressed: () => setState(() => _columns = _columns == 1 ? 2 : 1),
+          ),
           Padding(
             padding: const EdgeInsets.only(right: 10),
             child: ElevatedButton.icon(
@@ -194,14 +216,14 @@ class _MyUploadsViewState extends State<_MyUploadsView> {
                       final files = projectProvider.myUploads
                           .where(
                             (file) =>
-                                file.isVideo ==
-                                (provider.selectedTab != "Images"),
-                          )
+                        file.isVideo ==
+                            (provider.selectedTab != "Images"),
+                      )
                           .toList();
 
                       return AppLoadingView(
                         isInitialLoading:
-                            projectProvider.isLoadingUploads &&
+                        projectProvider.isLoadingUploads &&
                             projectProvider.myUploads.isEmpty,
                         isRefreshing: provider.isUploading,
                         isDark: isDark,
@@ -212,25 +234,7 @@ class _MyUploadsViewState extends State<_MyUploadsView> {
                               projectProvider.fetchUploads(silent: true),
                           child: files.isEmpty
                               ? _buildEmptyState(p, isVideo: isVideoTab)
-                              : GridView.builder(
-                                  physics:
-                                      const AlwaysScrollableScrollPhysics(),
-                                  padding: EdgeInsets.all(16.r),
-                                  itemCount: files.length,
-                                  gridDelegate:
-                                      SliverGridDelegateWithFixedCrossAxisCount(
-                                        crossAxisCount: 2,
-                                        crossAxisSpacing: 12.w,
-                                        mainAxisSpacing: 14.h,
-                                        childAspectRatio: 0.85,
-                                      ),
-                                  itemBuilder: (context, index) =>
-                                      _buildUploadCard(
-                                        context,
-                                        files[index],
-                                        p,
-                                      ),
-                                ),
+                              : _buildGrid(context, files, p),
                         ),
                       );
                     },
@@ -241,6 +245,27 @@ class _MyUploadsViewState extends State<_MyUploadsView> {
           },
         ),
       ),
+    );
+  }
+
+  /// Every card has the same size (fixed ratio), so the grid looks
+  /// standard. The full image is always visible (no crop).
+  Widget _buildGrid(
+      BuildContext context,
+      List<UploadFile> files,
+      AppPalette p,
+      ) {
+    return GridView.builder(
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: EdgeInsets.symmetric(horizontal: 8.w, vertical: 10.h),
+      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: _columns,
+        crossAxisSpacing: 8.w,
+        mainAxisSpacing: 8.h,
+        childAspectRatio: _columns == 1 ? _ratioOneColumn : _ratioTwoColumns,
+      ),
+      itemCount: files.length,
+      itemBuilder: (_, i) => _buildUploadCard(context, files[i], p),
     );
   }
 
@@ -359,48 +384,69 @@ class _MyUploadsViewState extends State<_MyUploadsView> {
   }
 
   Widget _buildUploadCard(BuildContext context, UploadFile file, AppPalette p) {
+    final Widget media = file.isVideo
+        ? ColoredBox(
+      color: p.isDark ? const Color(0xFF1E1E1E) : Colors.black,
+      child: const Icon(
+        Icons.play_circle_outline,
+        color: Colors.white,
+        size: 42,
+      ),
+    )
+        : Stack(
+      fit: StackFit.expand,
+      children: [
+        // 1. light blurred copy fills the card (no empty bars)
+        ImageFiltered(
+          imageFilter: ui.ImageFilter.blur(sigmaX: 8, sigmaY: 8),
+          child: CachedNetworkImage(
+            imageUrl: file.url,
+            fit: BoxFit.cover,
+            errorWidget: (_, __, ___) => ColoredBox(color: p.placeholder),
+          ),
+        ),
+        ColoredBox(color: Colors.black.withValues(alpha: 0.06)),
+        // 2. the real image, full and uncropped
+        CachedNetworkImage(
+          imageUrl: file.url,
+          fit: BoxFit.contain,
+          fadeInDuration: const Duration(milliseconds: 150),
+          filterQuality: FilterQuality.high,
+          placeholder: (_, __) => const Center(
+            child: CircularProgressIndicator(strokeWidth: 2),
+          ),
+          errorWidget: (_, __, ___) => Icon(
+            Icons.broken_image_outlined,
+            size: 35,
+            color: p.mutedIcon,
+          ),
+        ),
+      ],
+    );
+
     return Container(
       key: ValueKey(file.url),
       decoration: BoxDecoration(
-        color: p.surface,
+        color: p.placeholder,
+        borderRadius: BorderRadius.circular(14.r),
+        boxShadow: [
+          BoxShadow(
+            color: p.shadow,
+            blurRadius: 7,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      // border is drawn on top, so it never shrinks the image area
+      foregroundDecoration: BoxDecoration(
         borderRadius: BorderRadius.circular(14.r),
         border: Border.all(color: p.border),
-        boxShadow: [
-          BoxShadow(color: p.shadow, blurRadius: 7, offset: const Offset(0, 2)),
-        ],
       ),
       clipBehavior: Clip.antiAlias,
       child: Stack(
         fit: StackFit.expand,
         children: [
-          if (file.isVideo)
-            ColoredBox(
-              color: p.isDark ? const Color(0xFF1E1E1E) : Colors.black,
-              child: const Icon(
-                Icons.play_circle_outline,
-                color: Colors.white,
-                size: 42,
-              ),
-            )
-          else
-            CachedNetworkImage(
-              imageUrl: file.url,
-              fit: BoxFit.cover,
-              placeholder: (_, __) => ColoredBox(
-                color: p.placeholder,
-                child: const Center(
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                ),
-              ),
-              errorWidget: (_, __, ___) => ColoredBox(
-                color: p.placeholder,
-                child: Icon(
-                  Icons.broken_image_outlined,
-                  size: 35,
-                  color: p.mutedIcon,
-                ),
-              ),
-            ),
+          media,
           Positioned(
             top: 7.h,
             right: 7.w,
