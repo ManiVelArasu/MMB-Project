@@ -21,6 +21,18 @@ class ButtonWidget extends StatefulWidget {
   final Color? buttonColor;
   final Color? textColor;
 
+  /// Small text shown after the title, e.g. "1 Credit". (optional)
+  final String? subTitle;
+
+  /// Text shown next to the loader while loading. (optional)
+  final String? loadingText;
+
+  /// false = show the title as given (default: UPPERCASE).
+  final bool isUpperCase;
+
+  /// Any widget (e.g. an Icon) shown before the title. (optional)
+  final Widget? leadingWidget;
+
   const ButtonWidget({
     super.key,
     required this.buttonPress,
@@ -40,6 +52,10 @@ class ButtonWidget extends StatefulWidget {
     this.loaderColor = Colors.white,
     this.buttonColor = Colors.black,
     this.textColor = Colors.black,
+    this.subTitle,
+    this.loadingText,
+    this.isUpperCase = true,
+    this.leadingWidget,
   });
 
   @override
@@ -70,6 +86,69 @@ class _ButtonWidgetState extends State<ButtonWidget>
     });
   }
 
+  /// .png / .jpg icons use Image.asset, everything else (svg) uses SvgPicture.
+  Widget _buildIcon() {
+    final path = widget.icon!;
+    final height = widget.iconHeight!.h;
+    final width = widget.iconWidth!.w;
+    final lower = path.toLowerCase();
+
+    if (lower.endsWith('.png') ||
+        lower.endsWith('.jpg') ||
+        lower.endsWith('.jpeg') ||
+        lower.endsWith('.webp')) {
+      return Image.asset(
+        path,
+        height: height,
+        width: width,
+        color: widget.iconColor,
+      );
+    }
+    return SvgPicture.asset(
+      path,
+      height: height,
+      width: width,
+      color: widget.iconColor,
+    );
+  }
+
+  Widget _buildLoader() {
+    final loader = SizedBox(
+      height: 24,
+      width: 24,
+      child: CircularProgressIndicator(color: widget.loaderColor),
+    );
+
+    if (widget.loadingText == null) return Center(child: loader);
+
+    return Center(
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SizedBox(
+            height: 18,
+            width: 18,
+            child: CircularProgressIndicator(
+              strokeWidth: 2,
+              color: widget.loaderColor,
+            ),
+          ),
+          SizedBox(width: 10.w),
+          Text(
+            widget.loadingText!,
+            style:
+            widget.textStyle ??
+                TextStyle(
+                  color: widget.textColor,
+                  fontSize: 12.sp,
+                  fontWeight: FontWeight.w600,
+                ),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return GestureDetector(
@@ -77,9 +156,9 @@ class _ButtonWidgetState extends State<ButtonWidget>
       onTapUp: widget.isLoading
           ? null
           : (details) {
-              _onTapUp(details);
-              widget.buttonPress?.call();
-            },
+        _onTapUp(details);
+        widget.buttonPress?.call();
+      },
       onTapCancel: widget.isLoading ? null : _onTapCancel,
       child: AnimatedScale(
         scale: _scale,
@@ -89,68 +168,76 @@ class _ButtonWidgetState extends State<ButtonWidget>
           width: widget.width,
           height: widget.height ?? 48.h,
           decoration:
-              widget.decoration ??
+          widget.decoration ??
               BoxDecoration(
                 color: widget.buttonColor,
                 borderRadius: BorderRadius.circular(20.r),
               ),
           child: widget.isLoading
-              ? Center(
-                  child: SizedBox(
-                    height: 24,
-                    width: 24,
-                    child: CircularProgressIndicator(color: widget.loaderColor),
-                  ),
-                )
+              ? _buildLoader()
               : Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 10.w),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.center,
-                    children: [
-                      if (widget.isLeftIconVisible)
-                        Padding(
-                          padding: EdgeInsets.only(right: 6.w),
-                          child: SvgPicture.asset(
-                            widget.icon!,
-                            height: widget.iconHeight!.h,
-                            width: widget.iconWidth!.w,
-                            color: widget.iconColor,
-                          ),
-                        ),
+            padding: EdgeInsets.symmetric(horizontal: 10.w),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                if (widget.leadingWidget != null)
+                  Padding(
+                    padding: EdgeInsets.only(right: 6.w),
+                    child: widget.leadingWidget,
+                  ),
 
-                      // IMPORTANT:
-                      // Flexible is directly inside Row
-                      Flexible(
-                        child: Text(
-                          widget.title.toUpperCase(),
-                          textAlign: TextAlign.center,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          softWrap: false,
-                          style:
-                              widget.textStyle ??
-                              TextStyle(
-                                color: widget.textColor,
-                                fontSize: 16.sp,
-                                fontWeight: FontWeight.w700,
-                              ),
-                        ),
-                      ),
+                if (widget.isLeftIconVisible)
+                  Padding(
+                    padding: EdgeInsets.only(right: 6.w),
+                    child: _buildIcon(),
+                  ),
 
-                      if (widget.isRightIconVisible)
-                        Padding(
-                          padding: EdgeInsets.only(left: 6.w),
-                          child: SvgPicture.asset(
-                            widget.icon!,
-                            height: widget.iconHeight!.h,
-                            width: widget.iconWidth!.w,
-                            color: widget.iconColor,
-                          ),
+                // IMPORTANT:
+                // Flexible is directly inside Row
+                Flexible(
+                  child: Text(
+                    widget.isUpperCase
+                        ? widget.title.toUpperCase()
+                        : widget.title,
+                    textAlign: TextAlign.center,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    softWrap: false,
+                    style:
+                    widget.textStyle ??
+                        TextStyle(
+                          color: widget.textColor,
+                          fontSize: 16.sp,
+                          fontWeight: FontWeight.w700,
                         ),
-                    ],
                   ),
                 ),
+
+                if (widget.subTitle != null)
+                  Padding(
+                    padding: EdgeInsets.only(left: 8.w),
+                    child: Text(
+                      widget.subTitle!,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      softWrap: false,
+                      style: TextStyle(
+                        color: widget.textStyle?.color ?? widget.textColor,
+                        fontSize: 10.sp,
+                        fontWeight: FontWeight.w400,
+                      ),
+                    ),
+                  ),
+
+                if (widget.isRightIconVisible)
+                  Padding(
+                    padding: EdgeInsets.only(left: 6.w),
+                    child: _buildIcon(),
+                  ),
+              ],
+            ),
+          ),
         ),
       ),
     );

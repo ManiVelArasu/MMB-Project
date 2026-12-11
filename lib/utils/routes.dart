@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:mmb_app/ui/screens/ai_text_speech.dart';
 import 'package:mmb_app/ui/screens/create_logo_screen.dart';
 import 'package:mmb_app/ui/screens/template_list_screen.dart';
 import 'package:provider/provider.dart';
@@ -401,9 +402,8 @@ class RouteGenerator {
           builder: (_) => const BusinessSubCategoryChooseView(),
         );
       case '/TextToVoiceScreen':
-        return MaterialPageRoute(builder: (_) => const TextToVoiceScreen());
-      case '/CreateLogoScreen':
-        return MaterialPageRoute(builder: (_) => const CreateLogoScreen());
+        return MaterialPageRoute(builder: (_) => const AiTextToSpeechPage());
+
       case '/BrowseTemplatesScreen':
         final args = settings.arguments;
         String? tag;
