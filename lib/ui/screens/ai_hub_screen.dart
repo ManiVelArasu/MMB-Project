@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
+import 'package:mmb_app/component/ai_app_bar.dart';
 import 'package:mmb_app/component/app_toast.dart';
 
 import 'package:mmb_app/component/custom_searchbar.dart';
 import 'package:mmb_app/component/custom_widget.dart';
-import 'package:mmb_app/component/home_appbar.dart';
 import 'package:mmb_app/utils/theme/app.colors.dart';
 import 'package:mmb_app/utils/theme/app.fonts.dart';
 import 'package:provider/provider.dart';
@@ -27,8 +27,8 @@ class _AiHubView extends StatelessWidget {
   const _AiHubView();
 
   static const Color _red = Color(0xFFF51F2B);
-  static const Color _navy = Color(0xFF080808);
   static const Color _border = Color(0xFFFFE2E4);
+
   @override
   Widget build(BuildContext context) {
     return Consumer<AiHubProvider>(
@@ -36,9 +36,10 @@ class _AiHubView extends StatelessWidget {
         return Scaffold(
           extendBodyBehindAppBar: true,
           backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-          appBar: HomeCustomAppBar(
-            showApiName: false,
-            customName: 'AI HUB',
+          appBar: BackAppBar(
+            title: 'AI HUB',
+            backgroundColor: Colors.transparent, // gradient image theriya
+            trailing: _creditsBadge(provider),
           ),
           body: Stack(
             children: [
@@ -53,7 +54,6 @@ class _AiHubView extends StatelessWidget {
                   alignment: Alignment.topCenter,
                 ),
               ),
-
               SafeArea(
                 child: SingleChildScrollView(
                   physics: const AlwaysScrollableScrollPhysics(),
@@ -75,6 +75,25 @@ class _AiHubView extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+
+  /// Credits badge for the app bar (right side).
+  Widget _creditsBadge(AiHubProvider provider) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Image.asset("assets/images/magicpen.png", width: 16, height: 16),
+        const SizedBox(width: 4),
+        AppText(
+          provider.creditsLabel,
+          style: TextStyle(
+            fontSize: AppFontSize.fontSize13,
+            fontWeight: FontWeight.w500,
+            color: AppColors.appBlack,
+          ),
+        ),
+      ],
     );
   }
 
@@ -152,7 +171,7 @@ class _AiHubView extends StatelessWidget {
           ),
           const SizedBox(height: 5),
           ...provider.suggestions.map(
-            (suggestion) => Padding(
+                (suggestion) => Padding(
               padding: const EdgeInsets.only(bottom: 4),
               child: InkWell(
                 onTap: () => provider.selectSuggestion(suggestion),
@@ -173,7 +192,7 @@ class _AiHubView extends StatelessWidget {
                     style: TextStyle(
                       fontSize: AppFontSize.fontSize13,
                       fontWeight: FontWeight.w400,
-                      color: Color(0xFF555555),
+                      color: const Color(0xFF555555),
                     ),
                   ),
                 ),
@@ -198,9 +217,9 @@ class _AiHubView extends StatelessWidget {
                     hintStyle: TextStyle(
                       fontSize: AppFontSize.fontSize13,
                       fontWeight: FontWeight.w400,
-                      color: Color(0xFFBDBDBD),
+                      color: const Color(0xFFBDBDBD),
                     ),
-                    contentPadding: EdgeInsets.all(10),
+                    contentPadding: const EdgeInsets.all(10),
                     border: InputBorder.none,
                   ),
                   style: TextStyle(
@@ -239,9 +258,17 @@ class _AiHubView extends StatelessWidget {
                         onTap: provider.isGenerating
                             ? null
                             : () async {
-                                FocusScope.of(context).unfocus();
-                                await provider.generateContent();
-                              },
+                          FocusScope.of(context).unfocus();
+                          await provider.generateContent();
+                          final err = provider.contentErrorMessage;
+                          if (err != null && context.mounted) {
+                            AppToast.show(
+                              context,
+                              err,
+                              type: ToastType.error,
+                            );
+                          }
+                        },
                         child: Container(
                           width: 27,
                           height: 25,
@@ -251,17 +278,17 @@ class _AiHubView extends StatelessWidget {
                           ),
                           child: provider.isGenerating
                               ? const Padding(
-                                  padding: EdgeInsets.all(6),
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                    color: _red,
-                                  ),
-                                )
+                            padding: EdgeInsets.all(6),
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: _red,
+                            ),
+                          )
                               : const Icon(
-                                  Icons.play_arrow,
-                                  color: _red,
-                                  size: 20,
-                                ),
+                            Icons.play_arrow,
+                            color: _red,
+                            size: 20,
+                          ),
                         ),
                       ),
                     ],
@@ -274,7 +301,11 @@ class _AiHubView extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Image.asset("assets/images/magicpen.png",width: 18,height: 18,),
+              Image.asset(
+                "assets/images/magicpen.png",
+                width: 18,
+                height: 18,
+              ),
               const SizedBox(width: 6),
               AppText(
                 '${provider.creditsAvailable} AI Credits Available',
@@ -305,10 +336,15 @@ class _AiHubView extends StatelessWidget {
                 border: Border.all(color: _border),
                 borderRadius: BorderRadius.circular(12),
               ),
-              child:  AppText(
-                'Fill in the details and generate, your content will appear here.',
+              child: AppText(
+                provider.isGenerating
+                    ? 'Generating your content...'
+                    : 'Fill in the details and generate, your content will appear here.',
                 textAlign: TextAlign.center,
-                style: TextStyle( fontSize: AppFontSize.fontSize10, color: Color(0xFFBDBDBD)),
+                style: TextStyle(
+                  fontSize: AppFontSize.fontSize10,
+                  color: const Color(0xFFBDBDBD),
+                ),
               ),
             )
           else
@@ -370,10 +406,10 @@ class _AiHubView extends StatelessWidget {
             ),
             child: AppText(
               provider.generatedContent,
-              style:  TextStyle(
+              style: TextStyle(
                 fontSize: AppFontSize.fontSize11,
                 height: 1.4,
-                color: Color(0xFF444444),
+                color: const Color(0xFF444444),
               ),
             ),
           ),
@@ -392,7 +428,15 @@ class _AiHubView extends StatelessWidget {
             children: [
               Expanded(
                 child: OutlinedButton(
-                  onPressed: provider.regenerateContent,
+                  onPressed: provider.isGenerating
+                      ? null
+                      : () async {
+                    await provider.regenerateContent();
+                    final err = provider.contentErrorMessage;
+                    if (err != null && context.mounted) {
+                      AppToast.show(context, err, type: ToastType.error);
+                    }
+                  },
                   style: OutlinedButton.styleFrom(
                     foregroundColor: _red,
                     side: const BorderSide(color: _red),
@@ -402,9 +446,12 @@ class _AiHubView extends StatelessWidget {
                     ),
                     padding: EdgeInsets.zero,
                   ),
-                  child:  AppText(
+                  child: AppText(
                     'REGENERATE',
-                    style: TextStyle( fontSize: AppFontSize.fontSize10, fontWeight: FontWeight.w700),
+                    style: TextStyle(
+                      fontSize: AppFontSize.fontSize10,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
               ),
@@ -419,10 +466,8 @@ class _AiHubView extends StatelessWidget {
                       AppToast.show(
                         context,
                         'Content copied',
-                        type: ToastType.error,
+                        type: ToastType.success,
                       );
-
-
                     }
                   },
                   style: ElevatedButton.styleFrom(
@@ -435,9 +480,12 @@ class _AiHubView extends StatelessWidget {
                     ),
                     padding: EdgeInsets.zero,
                   ),
-                  child:  AppText(
+                  child: AppText(
                     'COPY',
-                    style: TextStyle( fontSize: AppFontSize.fontSize10, fontWeight: FontWeight.w700),
+                    style: TextStyle(
+                      fontSize: AppFontSize.fontSize10,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
               ),
@@ -455,8 +503,7 @@ class _AiHubView extends StatelessWidget {
         color: const Color(0xFFFFECEE),
         borderRadius: BorderRadius.circular(12),
       ),
-      child: AppText(text, style:  TextStyle( fontSize: AppFontSize.fontSize8,)),
+      child: AppText(text, style: TextStyle(fontSize: AppFontSize.fontSize8)),
     );
   }
-
 }

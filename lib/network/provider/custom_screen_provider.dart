@@ -15,7 +15,7 @@ class CustomScreenProvider extends ChangeNotifier {
       title: "Magic Media",
       subtitle: "Create product backgrounds with AI",
       imagePath: 'assets/images/ai_image.png',
-      routeName: '/GenerateImagesScreen',
+      routeName: '',
     ),
     AIToolModel(
       title: "BG Remover",
@@ -27,19 +27,19 @@ class CustomScreenProvider extends ChangeNotifier {
       title: "AI Image",
       subtitle: "Generate Images\nusing AI",
       imagePath: 'assets/images/magic_media.png',
-      routeName: "/AiHubPage",
+      routeName: "",
     ),
     AIToolModel(
       title: "Captions",
       subtitle: "Generate engaging captions",
       imagePath: 'assets/images/caption.png',
-      routeName: "/ContentGeneratorScreen",
+      routeName: "",
     ),
     AIToolModel(
       title: "SM Calendar",
       subtitle: "Generate monthly content calendars",
       imagePath: 'assets/images/sm_calender.png',
-      routeName: "/SocialCalendarFormScreen",
+      routeName: "",
     ),
     AIToolModel(
       title: "Text to Audio",
@@ -51,7 +51,7 @@ class CustomScreenProvider extends ChangeNotifier {
       title: "Translate",
       subtitle: "Translate to multiple\nlanguages",
       imagePath: 'assets/images/translate.png',
-      routeName: "/AiHubScreen",
+      routeName: "",
     ),
   ];
 

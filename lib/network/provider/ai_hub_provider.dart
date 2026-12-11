@@ -33,6 +33,7 @@ class AiHubProvider extends ChangeNotifier {
   String generatedContent = '';
   bool isGenerating = false;
   int selectedBottomIndex = 0;
+  String? contentErrorMessage;
 
   int get creditsAvailable => availableCredits;
   int get creditsUsed => creditsPerImage;
@@ -61,36 +62,73 @@ class AiHubProvider extends ChangeNotifier {
     setPrompt(value);
   }
 
+  String _languageCode(String value) => switch (value) {
+    'Tamil' => 'ta',
+    'Hindi' => 'hi',
+    _ => 'en',
+  };
+
+  /// "Tone: Promotional.\n<user prompt>"
+  String _contentContext(String idea) {
+    final t = tone == 'Tone' ? 'Promotional' : tone;
+    return 'Tone: $t.\n$idea';
+  }
+
+  /// POST ai/operations/text.post.whatsapp -> poll ai/jobs/{id} -> text
   Future<void> generateContent() async {
-    if (promptController.text.trim().isEmpty || isGenerating) {
+    final idea = promptController.text.trim();
+    if (idea.isEmpty || isGenerating) return;
+
+    if (creditsLoaded &&
+        !isUnlimitedCredits &&
+        availableCredits < creditsPerImage) {
+      contentErrorMessage = 'Not enough AI credits.';
+      notifyListeners();
       return;
     }
 
     isGenerating = true;
+    contentErrorMessage = null;
     notifyListeners();
 
     try {
-
-      await Future<void>.delayed(const Duration(milliseconds: 500));
-
-      final prompt = promptController.text.trim().toLowerCase();
-
-      if (prompt.contains('diwali') || prompt.contains('jewellery')) {
-        generatedContent =
-        '"Make this Diwali shine brighter with our '
-            'exclusive jewellery collection. Enjoy 20% off '
-            'selected designs — for a limited time only. ✨"';
-      } else {
-        generatedContent =
-        'Bring your idea to life! '
-            '${promptController.text.trim()} '
-            '— crafted with care to help your brand stand out.';
+      final start = await AiRepository.instance.generateText(
+        context: _contentContext(idea),
+        language: _languageCode(language),
+      );
+      if (!start.isSuccess) {
+        throw _BgError(start.error?.message ?? 'Unable to start AI job.');
       }
-    } catch (e) {
-      errorMessage = 'Content generation failed.';
+      debugPrint('Text start: ${start.data}');
+
+      final jobId = _jobId(start.data);
+      String? output;
+      if (jobId.isEmpty) {
+        // job illama API direct-a text kuduthaal
+        final direct = _findMap(start.data, (m) => _textOf(m) != null);
+        output = direct == null ? null : _textOf(direct);
+        if (output == null) throw const _BgError('Job id not found.');
+      } else {
+        output = await _waitForJob(
+          jobId,
+          isCancelled: () => _disposed,
+          failureMessage: 'Content generation failed.',
+          extract: _textOf,
+        );
+      }
+      if (output == null) return;
+
+      generatedContent = output;
+    } on _BgError catch (e) {
+      contentErrorMessage = e.message;
+    } catch (e, st) {
+      debugPrint('Content generation error: $e');
+      debugPrintStack(stackTrace: st);
+      contentErrorMessage = 'Content generation failed. Please try again.';
     } finally {
       isGenerating = false;
       notifyListeners();
+      loadCredits(); // latest balance from the server
     }
   }
 
@@ -147,7 +185,7 @@ class AiHubProvider extends ChangeNotifier {
 
   final TextEditingController promptImageController = TextEditingController(
     text:
-    'A premium coffee shop interior with warm lighting, '
+        'A premium coffee shop interior with warm lighting, '
         'modern furniture and a cup of cappuccino on the table',
   );
 
@@ -287,7 +325,6 @@ class AiHubProvider extends ChangeNotifier {
     return generateImage();
   }
 
-
   // ---------------- REMOVE BACKGROUND ----------------
 
   File? selectedBgImage;
@@ -341,7 +378,7 @@ class AiHubProvider extends ChangeNotifier {
 
       final op = _findMap(
         result.data,
-            (m) => m.values.any((v) => v == 'ai_bg_remover'),
+        (m) => m.values.any((v) => v == 'ai_bg_remover'),
       );
       final cost =
           op?['credits'] ?? op?['credit_cost'] ?? op?['credits_required'];
@@ -458,8 +495,10 @@ class AiHubProvider extends ChangeNotifier {
       success: (data) async {
         debugPrint('BG upload: $data');
         body = data;
-        key = _findMap(data, (m) => '${m['key'] ?? ''}'.isNotEmpty)?['key']
-            ?.toString();
+        key = _findMap(
+          data,
+          (m) => '${m['key'] ?? ''}'.isNotEmpty,
+        )?['key']?.toString();
       },
       failure: (e) => error = e.message,
     );
@@ -484,8 +523,8 @@ class AiHubProvider extends ChangeNotifier {
 
     final record = _findMap(
       body,
-          (m) =>
-      idOf(m).isNotEmpty &&
+      (m) =>
+          idOf(m).isNotEmpty &&
           m.values.any((v) => v is String && v.contains(key)),
     );
     if (record != null) return idOf(record);
@@ -493,7 +532,7 @@ class AiHubProvider extends ChangeNotifier {
     // response with an explicit upload_uid but without the key
     final direct = _findMap(
       body,
-          (m) => _guid.hasMatch('${m['upload_uid'] ?? ''}'),
+      (m) => _guid.hasMatch('${m['upload_uid'] ?? ''}'),
     );
     return '${direct?['upload_uid'] ?? ''}';
   }
@@ -501,18 +540,20 @@ class AiHubProvider extends ChangeNotifier {
   String _jobId(dynamic body) {
     final map =
         _findMap(body, (m) => m['job_uid'] != null || m['job_id'] != null) ??
-            _findMap(body, (m) => m['uid'] != null || m['id'] != null);
+        _findMap(body, (m) => m['uid'] != null || m['id'] != null);
     if (map == null) return '';
     return '${map['job_uid'] ?? map['job_id'] ?? map['uid'] ?? map['id']}';
   }
 
-  /// Polls every 2 seconds (max 2 minutes). Returns the output url / key,
-  /// or null when the request is no longer needed.
+  /// Polls every 2 seconds (max 2 minutes). Returns the output url / key
+  /// (or text, when [extract] is given), or null when the request is no
+  /// longer needed.
   Future<String?> _waitForJob(
-      String jobId, {
-        required bool Function() isCancelled,
-        required String failureMessage,
-      }) async {
+    String jobId, {
+    required bool Function() isCancelled,
+    required String failureMessage,
+    String? Function(Map job)? extract,
+  }) async {
     for (var i = 0; i < 60; i++) {
       await Future<void>.delayed(const Duration(seconds: 2));
       if (isCancelled()) return null;
@@ -527,9 +568,7 @@ class AiHubProvider extends ChangeNotifier {
       final status = '${job?['status'] ?? ''}'.toLowerCase();
 
       if (const ['failed', 'error', 'cancelled'].contains(status)) {
-        throw _BgError(
-          '${job?['error_message'] ?? failureMessage}',
-        );
+        throw _BgError('${job?['error_message'] ?? failureMessage}');
       }
       if (const [
         'completed',
@@ -538,8 +577,8 @@ class AiHubProvider extends ChangeNotifier {
         'success',
         'done',
       ].contains(status)) {
-        final output = _outputOf(job!);
-        if (output == null) throw const _BgError('Result image not found.');
+        final output = (extract ?? _outputOf)(job!);
+        if (output == null) throw const _BgError('Result not found.');
         return output;
       }
     }
@@ -581,6 +620,48 @@ class AiHubProvider extends ChangeNotifier {
     return null;
   }
 
+  /// Text result of a finished text job (caption / post copy).
+  String? _textOf(Map job) {
+    for (final name in const [
+      'output_text',
+      'result_text',
+      'text',
+      'output',
+      'outputs',
+      'result',
+      'results',
+      'content',
+    ]) {
+      final found = _firstText(job[name]);
+      if (found != null) return found;
+    }
+    return null;
+  }
+
+  String? _firstText(dynamic value) {
+    if (value is String) {
+      final v = value.trim();
+      return v.isEmpty ? null : v;
+    }
+    if (value is Map) {
+      for (final k in const ['text', 'content', 'message', 'caption', 'body']) {
+        final found = _firstText(value[k]);
+        if (found != null) return found;
+      }
+      for (final child in value.values) {
+        final found = _firstText(child);
+        if (found != null) return found;
+      }
+    }
+    if (value is List) {
+      for (final child in value) {
+        final found = _firstText(child);
+        if (found != null) return found;
+      }
+    }
+    return null;
+  }
+
   /// First map (depth first) matching [test].
   Map? _findMap(dynamic value, bool Function(Map) test) {
     if (value is Map && test(value)) return value;
@@ -600,9 +681,9 @@ class AiHubProvider extends ChangeNotifier {
       : '${ApiEndpoints.cdnImageUrl}/$output';
 
   Future<File> _downloadResult(
-      String output, {
-        String prefix = 'bg_removed',
-      }) async {
+    String output, {
+    String prefix = 'bg_removed',
+  }) async {
     final url = _fullUrl(output);
 
     final client = HttpClient();
@@ -616,7 +697,7 @@ class AiHubProvider extends ChangeNotifier {
       final dir = await getTemporaryDirectory();
       final file = File(
         '${dir.path}/${prefix}_${DateTime.now().millisecondsSinceEpoch}'
-            '.${_imageExtension(bytes)}',
+        '.${_imageExtension(bytes)}',
       );
       return file.writeAsBytes(bytes, flush: true);
     } finally {
@@ -706,13 +787,11 @@ class AiHubProvider extends ChangeNotifier {
     return 'png';
   }
 
-
   void clearImageResult() {
     generatedImageUrl = null;
     errorMessage = null;
     notifyListeners();
   }
-
 
   // ---------------- TEXT TO VOICE ----------------
 
@@ -730,7 +809,10 @@ class AiHubProvider extends ChangeNotifier {
   final List<String> voiceLanguages = const ['English', 'Tamil', 'Hindi'];
   final List<String> voiceGenders = const ['Male', 'Female'];
   final List<String> voiceStyles = const [
-    'Energetic', 'Calm', 'Friendly', 'Professional'
+    'Energetic',
+    'Calm',
+    'Friendly',
+    'Professional',
   ];
 
   void setVoiceLanguage(String? value) {
@@ -738,7 +820,6 @@ class AiHubProvider extends ChangeNotifier {
     voiceLanguage = value;
     notifyListeners();
   }
-
 
   void setVoiceGender(String? value) {
     if (value == null) return;
@@ -836,15 +917,17 @@ class AiHubProvider extends ChangeNotifier {
       debugPrint('TTS stop error: $e');
     }
   }
+
   Future<void> regenerateVoice() async {
     await generateVoice();
   }
 
   Future<void> downloadVoice() async {
     voiceErrorMessage =
-    'To download an audio file, connect a TTS API that returns an audio file URL.';
+        'To download an audio file, connect a TTS API that returns an audio file URL.';
     notifyListeners();
   }
+
   // ---------------- LOGO GENERATOR ----------------
 
   final TextEditingController logoTaglineController = TextEditingController();
@@ -1030,6 +1113,7 @@ class AiHubProvider extends ChangeNotifier {
     promptController.dispose();
     promptImageController.dispose();
     textToVoiceController.dispose();
+    logoTaglineController.dispose();
     _flutterTts.stop();
     super.dispose();
   }

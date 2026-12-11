@@ -1,7 +1,12 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
+import 'package:mmb_app/component/ai_app_bar.dart';
+import 'package:mmb_app/component/custom_widget.dart';
 import 'package:mmb_app/network/provider/ai_hub_provider.dart';
+import 'package:mmb_app/ui/screens/widget/ai_design_widget.dart';
+import 'package:mmb_app/utils/theme/app.colors.dart';
+import 'package:mmb_app/utils/theme/app.fonts.dart';
 import 'package:provider/provider.dart';
 
 import '../../component/app_toast.dart';
@@ -121,34 +126,27 @@ class _CreateLogoViewState extends State<_CreateLogoView> {
 
     return Scaffold(
       backgroundColor: Colors.white,
+      appBar: BackAppBar(
+        title: 'HELP ME TO WRITE',
+        onBack: (){
+          Navigator.pop(context);
+        },
+        trailing:  _creditsBadge(p),
+      ),
       body: SafeArea(
+
         child: SingleChildScrollView(
           padding: EdgeInsets.symmetric(horizontal: 20.w, vertical: 12.h),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // back button
-              InkWell(
-                customBorder: const CircleBorder(),
-                onTap: () => Navigator.maybePop(context),
-                child: Container(
-                  width: 42.w,
-                  height: 42.w,
-                  decoration: const BoxDecoration(
-                    color: _kPink,
-                    shape: BoxShape.circle,
-                  ),
-                  child: Icon(Icons.arrow_back_rounded,
-                      color: _kRed, size: 20.sp),
-                ),
-              ),
               SizedBox(height: 18.h),
-              Text(
+              AppText(
                 'Create Your Logo',
                 style: TextStyle(fontSize: 22.sp, fontWeight: FontWeight.w700),
               ),
               SizedBox(height: 8.h),
-              Text(
+              AppText(
                 "We'll generate logo concepts based on your business and style preferences.",
                 style: TextStyle(
                   fontSize: 16.sp,
@@ -203,7 +201,7 @@ class _CreateLogoViewState extends State<_CreateLogoView> {
                       color: Colors.white,
                     ),
                   )
-                      : Text(
+                      : AppText(
                     'GENERATE',
                     style: TextStyle(
                       color: Colors.white,
@@ -273,7 +271,30 @@ class _CreateLogoViewState extends State<_CreateLogoView> {
       ),
     );
   }
-
+  Widget _creditsBadge(AiHubProvider provider) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: Colors.black,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Image.asset("assets/images/crown.png",width: 25,height: 25,),
+          const SizedBox(width: 4),
+          AppText(
+            '${provider.availableCredits} Credits',
+            style: TextStyle(
+              fontSize: AppFontSize.fontSize16,
+              fontWeight: FontWeight.w500,
+              color: AppColors.appRed,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
   // ---------- widgets ----------
 
   Widget _businessInfo(AiHubProvider p) {
@@ -287,7 +308,7 @@ class _CreateLogoViewState extends State<_CreateLogoView> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Business Info',
+          AppText('Business Info',
               style: TextStyle(fontSize: 13.sp, color: Colors.black87)),
           SizedBox(height: 6.h),
           _infoTile('BUSINESS NAME', p.logoBusinessName),
@@ -309,10 +330,10 @@ class _CreateLogoViewState extends State<_CreateLogoView> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(label,
+          AppText(label,
               style: TextStyle(fontSize: 9.sp, color: _kRed)),
           SizedBox(height: 2.h),
-          Text(
+          AppText(
             value.isEmpty ? '-' : value,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
@@ -358,7 +379,7 @@ class _CreateLogoViewState extends State<_CreateLogoView> {
               onChanged: p.setGenerateTaglineWithAi,
             ),
           ),
-          Text('Generate using AI', style: TextStyle(fontSize: 14.sp)),
+          AppText('Generate using AI', style: TextStyle(fontSize: 14.sp)),
         ],
       ),
     );
@@ -407,7 +428,7 @@ class _CreateLogoViewState extends State<_CreateLogoView> {
               ),
               SizedBox(width: 5.w),
             ],
-            Text(
+            AppText(
               label,
               style: TextStyle(
                 fontSize: 14.sp,

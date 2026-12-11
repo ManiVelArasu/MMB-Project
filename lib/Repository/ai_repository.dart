@@ -36,15 +36,25 @@ class AiRepository {
     "prompt": prompt,
   });
 
+  /// POST ai/operations/text.post.whatsapp -> job id
+  /// Body: {"context": "Tone: Promotional.\n<idea>", "language": "en"}
+  Future<ApiResult<dynamic>> generateText({
+    required String context,
+    required String language,
+  }) => _operation('text.post.whatsapp', {
+    "context": context,
+    "language": language,
+  });
+
   /// GET ai/jobs/{jobId}
   Future<ApiResult<dynamic>> job(String jobId) =>
       _get(ApiEndpoints.aiJob(jobId));
 
   /// The API requires an `Idempotency-Key` header (unique per request).
   Future<ApiResult<dynamic>> _operation(
-      String name,
-      Map<String, dynamic> body,
-      ) {
+    String name,
+    Map<String, dynamic> body,
+  ) {
     return ApiRepository.instance.request<dynamic>(
       config: ApiRequestConfig(
         endpoint: ApiEndpoints.aiOperation(name),
@@ -70,9 +80,9 @@ class AiRepository {
   }
 
   Future<ApiResult<dynamic>> _get(
-      String endpoint, {
-        Map<String, dynamic>? query,
-      }) {
+    String endpoint, {
+    Map<String, dynamic>? query,
+  }) {
     return ApiRepository.instance.request<dynamic>(
       config: ApiRequestConfig(
         endpoint: endpoint,

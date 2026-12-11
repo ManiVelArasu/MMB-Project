@@ -1,5 +1,9 @@
+import 'dart:typed_data';
+import 'dart:ui' as ui;
+
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:gal/gal.dart';
 import 'package:http/http.dart' as http;
@@ -26,6 +30,56 @@ String _imageUrl(String? key) {
   final k = key?.trim() ?? '';
   if (k.isEmpty) return '';
   return k.startsWith('http') ? k : '${ApiEndpoints.cdnImageUrl}/$k';
+}
+
+const _kWatermarkAsset = 'assets/images/watermark.png';
+
+/// Draws [_kWatermarkAsset] on top of [bytes] (centered, ~50% of the width)
+/// and returns the result as PNG bytes. Used for locked (premium) templates.
+Future<Uint8List> _applyWatermark(Uint8List bytes) async {
+  final baseCodec = await ui.instantiateImageCodec(bytes);
+  final base = (await baseCodec.getNextFrame()).image;
+
+  final wmData = await rootBundle.load(_kWatermarkAsset);
+  final wmCodec = await ui.instantiateImageCodec(wmData.buffer.asUint8List());
+  final wm = (await wmCodec.getNextFrame()).image;
+
+  final w = base.width.toDouble();
+  final h = base.height.toDouble();
+
+  final recorder = ui.PictureRecorder();
+  final canvas = Canvas(recorder);
+  canvas.drawImage(base, Offset.zero, Paint());
+
+  // watermark size: 50% of image width, but never taller than 50% of height
+  var dstW = w * 0.5;
+  var dstH = dstW * wm.height / wm.width;
+  if (dstH > h * 0.5) {
+    dstH = h * 0.5;
+    dstW = dstH * wm.width / wm.height;
+  }
+  final dst = Rect.fromCenter(
+    center: Offset(w / 2, h / 2),
+    width: dstW,
+    height: dstH,
+  );
+  final src = Rect.fromLTWH(0, 0, wm.width.toDouble(), wm.height.toDouble());
+  canvas.drawImageRect(
+    wm,
+    src,
+    dst,
+    Paint()..filterQuality = FilterQuality.high,
+  );
+
+  final out = await recorder.endRecording().toImage(base.width, base.height);
+  final data = await out.toByteData(format: ui.ImageByteFormat.png);
+
+  base.dispose();
+  wm.dispose();
+  out.dispose();
+
+  if (data == null) throw Exception('Watermark render failed');
+  return data.buffer.asUint8List();
 }
 
 class _SizeOption {
@@ -654,8 +708,13 @@ class _SheetBodyState extends State<_SheetBody> {
       final res = await http.get(Uri.parse(url));
       if (res.statusCode != 200) throw Exception('Image download failed');
 
+      // locked (premium) template -> watermark oda save pannanum
+      final bytes = (t.isLocked ?? false)
+          ? await _applyWatermark(res.bodyBytes)
+          : res.bodyBytes;
+
       await Gal.putImageBytes(
-        res.bodyBytes,
+        bytes,
         name: 'MMB_${ver?.uid ?? t.uid ?? 'template'}',
       );
 
