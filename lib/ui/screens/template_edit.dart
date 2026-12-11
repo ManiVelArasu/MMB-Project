@@ -15,6 +15,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_svg/flutter_svg.dart' as svg;
 import 'package:flutter_svg/svg.dart';
 import 'package:mmb_app/component/app_toast.dart';
+import 'package:mmb_app/ui/industry/widgets/frame_images.dart';
 // NOTE: path-a unga project-la ai_help_write.dart irukkura idathukku maathunga
 import 'package:mmb_app/ui/screens/ai_help_write.dart';
 import 'package:gal/gal.dart';
@@ -1752,6 +1753,7 @@ class _EditorViewState extends State<EditorView> {
       profile: bp,
       business: context.read<BusinessProvider>(),
     );
+
     String first(String a, String b) => clean(a).isNotEmpty ? a : b;
 
     final email = pick(resolver.email, 'email');
@@ -6775,13 +6777,26 @@ class _EditorViewState extends State<EditorView> {
 
         return Positioned.fill(
           child: IgnorePointer(
-            child: FrameContentView(
-              content: fc,
-              showSlots: true,
-              slotTexts: f.slotTexts,
-              // No logoBuilder: the logo / whatsapp / website images inside
-              // the frame `content` are shown as designed.
-            ),
+          child: FrameContentView(
+            content: fc,
+            showSlots: true,
+            slotTexts: f.slotTexts,
+            // 1) picked logo  2) profile / business image  3) null -> designer logo
+            logoBuilder: (w, h) {
+              final file = f.logoFile;
+              if (file != null) {
+                return Image.file(file, width: w, height: h, fit: BoxFit.contain);
+              }
+              if (f.logoUrl.isNotEmpty) {
+                return SizedBox(
+                  width: w,
+                  height: h,
+                  child: FrameImage(url: f.logoUrl, fit: BoxFit.contain),
+                );
+              }
+              return null;
+            },
+          ),
           ),
         );
       },

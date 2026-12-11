@@ -131,7 +131,6 @@ class BusinessProfileView extends StatelessWidget {
                             horizontal: size.width * 0.04,
                             vertical: 12.h,
                           ),
-
                           child: Column(
                             children: [
                               Container(
@@ -171,17 +170,26 @@ class BusinessProfileView extends StatelessWidget {
                                         );
                                       }
                                           : null,
+                                      // contain: full logo is visible (no crop)
                                       child: hasLogo
-                                          ? Image.network(
-                                        logoUrl,
-                                        fit: BoxFit.cover,
-                                        // Image failed to load -> first letter instead.
-                                        errorBuilder:
-                                            (
-                                            context,
-                                            error,
-                                            stackTrace,
-                                            ) => initialAvatar(),
+                                          ? Container(
+                                        color: Colors.white,
+                                        padding: EdgeInsets.all(
+                                          8.r,
+                                        ),
+                                        child: Image.network(
+                                          logoUrl,
+                                          fit: BoxFit.contain,
+                                          filterQuality:
+                                          FilterQuality.high,
+                                          // Image failed to load -> first letter instead.
+                                          errorBuilder:
+                                              (
+                                              context,
+                                              error,
+                                              stackTrace,
+                                              ) => initialAvatar(),
+                                        ),
                                       )
                                           : initialAvatar(),
                                     ),
@@ -247,7 +255,6 @@ class BusinessProfileView extends StatelessWidget {
                                     isDark: isDark,
                                   ),
                                   SizedBox(width: 10.w),
-
                                   _buildActionCard(
                                     onCallBack: () {
                                       Navigator.pushNamed(
@@ -433,7 +440,6 @@ class BusinessProfileView extends StatelessWidget {
                               SizedBox(height: 16.h),
 
                               // Frames Horizontal ListView
-                              // Frames Horizontal ListView
                               SizedBox(
                                 height: 145.h,
                                 child: provider.isFramesLoading
@@ -602,72 +608,8 @@ class BusinessProfileView extends StatelessWidget {
                         ),
                         SizedBox(height: 16.h),
 
-                        /*   Padding(
-                        padding: EdgeInsets.symmetric(
-                          horizontal: size.width * 0.04,
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              mainAxisAlignment:
-                              MainAxisAlignment.spaceBetween,
-                              children: [
-                                CommonHeadingText("Business Keywords"),
-
-                                AppText(
-                                  "MANAGE",
-                                  style: TextStyle(
-                                    color: isDark
-                                        ? Colors.grey.shade400
-                                        : Colors.grey.shade600,
-                                    fontSize: AppFontSize.fontSize13,
-                                    fontWeight: FontWeight.w600,
-                                    letterSpacing: 0.5,
-                                  ),
-                                ),
-                              ],
-                            ),
-
-                            SizedBox(height: 12.h),
-
-                            Wrap(
-                              spacing: 10.w,
-                              runSpacing: 10.h,
-                              children: provider.keyWords
-                                  .where((e) => (e.name?.trim() ?? '').isNotEmpty)
-                                  .map<Widget>((e) {
-                                return Container(
-                                  padding: EdgeInsets.symmetric(
-                                    horizontal: 14.w,
-                                    vertical: 8.h,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: isDark
-                                        ? const Color(0xFF1E1E1E)
-                                        : Colors.white,
-                                    borderRadius: BorderRadius.circular(25.r),
-                                    border: Border.all(
-                                      color: isDark
-                                          ? Colors.grey.shade800
-                                          : Colors.grey.shade300,
-                                    ),
-                                  ),
-                                  child: AppText(
-                                    e.name!.trim(),
-                                    style: TextStyle(
-                                      color: isDark ? Colors.white70 : Colors.black87,
-                                      fontSize: AppFontSize.fontSize14,
-                                      fontWeight: FontWeight.w400,
-                                    ),
-                                    maxLines: 1,
-                                  ),
-                                );
-                              }).toList(),
-                            )
-                          ],
-                        ),
-                      ),*/
+                        // (Business Keywords section was commented out
+                        // in the original file, so it is removed here.)
                         SizedBox(height: 16.h),
                         Divider(
                           height: 1,
@@ -751,6 +693,21 @@ class BusinessProfileView extends StatelessWidget {
       ) {
     final String personalUrl =
         '${ApiEndpoints.cdnImageUrl}/${provider.me?.data.profilePhotoS3Key ?? ''}';
+
+    Future<void> openEditProfile() async {
+      final result = await Navigator.pushNamed(context, "/EditProfileScreen");
+
+      if (!context.mounted) return;
+
+      if (result == true) {
+        debugPrint("🔄 Edit Profile returned TRUE → refreshing profile API");
+
+        await context
+            .read<BusinessProfileProvider>()
+            .refreshProfileAfterEdit();
+      }
+    }
+
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
@@ -764,45 +721,8 @@ class BusinessProfileView extends StatelessWidget {
           showRightIcon: true,
           rightImage: "assets/images/edit_profile1.png",
           badgeCount: null,
-          onRightIconTap: provider.accountType == "personal"
-              ? () async {
-            final result = await Navigator.pushNamed(
-              context,
-              "/EditProfileScreen",
-            );
-
-            if (!context.mounted) return;
-
-            if (result == true) {
-              debugPrint(
-                "🔄 Edit Profile returned TRUE"
-                    " → refreshing profile API",
-              );
-
-              await context
-                  .read<BusinessProfileProvider>()
-                  .refreshProfileAfterEdit();
-            }
-          }
-              : () async {
-            final result = await Navigator.pushNamed(
-              context,
-              "/EditProfileScreen",
-            );
-
-            if (!context.mounted) return;
-
-            if (result == true) {
-              debugPrint(
-                "🔄 Edit Profile returned TRUE"
-                    " → refreshing profile API",
-              );
-
-              await context
-                  .read<BusinessProfileProvider>()
-                  .refreshProfileAfterEdit();
-            }
-          },
+          // personal and business both open the same edit screen
+          onRightIconTap: openEditProfile,
         ),
         body: Stack(
           children: [
@@ -846,19 +766,25 @@ class BusinessProfileView extends StatelessWidget {
                                       ),
                                     );
                                   },
-                                  child: Image.network(
-                                    personalUrl,
-                                    fit: BoxFit.cover,
-                                    width: 70.w,
-                                    height: 70.w,
-                                    errorBuilder: (context, error, stackTrace) {
-                                      return Image.asset(
-                                        'assets/images/BName.png',
-                                        fit: BoxFit.cover,
-                                        width: 70.w,
-                                        height: 70.w,
-                                      );
-                                    },
+                                  // contain: full photo is visible (no crop)
+                                  child: Container(
+                                    color: Colors.white,
+                                    child: Image.network(
+                                      personalUrl,
+                                      fit: BoxFit.contain,
+                                      filterQuality: FilterQuality.high,
+                                      width: 70.w,
+                                      height: 70.w,
+                                      errorBuilder:
+                                          (context, error, stackTrace) {
+                                        return Image.asset(
+                                          'assets/images/BName.png',
+                                          fit: BoxFit.cover,
+                                          width: 70.w,
+                                          height: 70.w,
+                                        );
+                                      },
+                                    ),
                                   ),
                                 ),
                               ),
@@ -1090,40 +1016,26 @@ class BusinessProfileView extends StatelessWidget {
                                             borderRadius: BorderRadius.circular(
                                               10.r,
                                             ),
-                                            child: Stack(
-                                              children: [
-                                                Positioned.fill(
-                                                  child: Container(
-                                                    color: isDark
-                                                        ? const Color(
-                                                      0xFF1E1E1E,
-                                                    )
-                                                        : Colors.white,
+                                            // fit: contain -> full frame is visible
+                                            child: Container(
+                                              color: isDark
+                                                  ? const Color(0xFF1E1E1E)
+                                                  : Colors.white,
+                                              padding: EdgeInsets.all(4.r),
+                                              width: double.infinity,
+                                              height: double.infinity,
+                                              child: CachedNetworkImage(
+                                                imageUrl:
+                                                "${ApiEndpoints.cdnImageUrl}/$image",
+                                                fit: BoxFit.contain,
+                                                errorWidget: (_, __, ___) =>
+                                                const Center(
+                                                  child: Icon(
+                                                    Icons
+                                                        .image_not_supported_rounded,
                                                   ),
                                                 ),
-                                                Positioned(
-                                                  top: 8.h,
-                                                  left: 0,
-                                                  right: 0,
-                                                  child: Center(
-                                                    child: CachedNetworkImage(
-                                                      imageUrl:
-                                                      "${ApiEndpoints.cdnImageUrl}/${image}",
-                                                      errorWidget:
-                                                          (
-                                                          _,
-                                                          __,
-                                                          ___,
-                                                          ) => const Center(
-                                                        child: Icon(
-                                                          Icons
-                                                              .image_not_supported_rounded,
-                                                        ),
-                                                      ),
-                                                    ),
-                                                  ),
-                                                ),
-                                              ],
+                                              ),
                                             ),
                                           ),
                                         ),
@@ -1452,11 +1364,13 @@ class _BrandKitSectionState extends State<_BrandKitSection> {
       ),
       child: Row(
         children: [
+          // rounded square + contain: the full logo is visible (no crop)
           Container(
             width: 62.w,
             height: 62.w,
+            padding: EdgeInsets.all(4.r),
             decoration: BoxDecoration(
-              shape: BoxShape.circle,
+              borderRadius: BorderRadius.circular(10.r),
               color: isDark ? Colors.black26 : Colors.grey.shade100,
             ),
             clipBehavior: Clip.antiAlias,
@@ -1464,7 +1378,8 @@ class _BrandKitSectionState extends State<_BrandKitSection> {
                 ? Icon(Icons.image_outlined, color: Colors.grey, size: 30.sp)
                 : Image.network(
               '${ApiEndpoints.cdnImageUrl}/$logoKey',
-              fit: BoxFit.cover,
+              fit: BoxFit.contain,
+              filterQuality: FilterQuality.high,
               errorBuilder: (_, __, ___) => Icon(
                 Icons.image_outlined,
                 color: Colors.grey,
@@ -2113,7 +2028,9 @@ class _BrandKitSectionState extends State<_BrandKitSection> {
                                       },
                                       child: Container(
                                         height: 24.h,
-                                        margin: EdgeInsets.only(right: 3.w),
+                                        margin: EdgeInsets.only(
+                                          right: 3.w,
+                                        ),
                                         decoration: BoxDecoration(
                                           color: color,
                                           borderRadius:

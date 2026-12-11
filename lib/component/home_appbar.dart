@@ -280,7 +280,7 @@ class _HomeCustomAppBarState extends State<HomeCustomAppBar> {
                               cacheKey: imageS3Key,
                               width: double.infinity,
                               height: double.infinity,
-                              fit: BoxFit.cover,
+                              fit: BoxFit.contain,
                               placeholder: (context, url) => _defaultLogo(),
                               errorWidget: (context, url, error) {
                                 debugPrint(

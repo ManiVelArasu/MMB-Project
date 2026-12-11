@@ -172,7 +172,7 @@ class UpdateProfileRepository {
     return ApiRepository.instance.request<dynamic>(
       config: ApiRequestConfig(
         endpoint: "${ApiEndpoints.Business}/$businessUid",
-        method: ApiMethod.put,
+        method: ApiMethod.patch,
         body: {"logo_s3_key": null},
       ),
       fromJson: (json) {

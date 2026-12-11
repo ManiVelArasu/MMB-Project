@@ -846,6 +846,7 @@ class _EditProfileViewState extends State<_EditProfileView> {
           child: Container(
             height: 85.h,
             width: 85.w,
+            padding: EdgeInsets.all(4.r), // logo oram-la ottaama irukka
             decoration: BoxDecoration(
               color: Colors.white,
               borderRadius: BorderRadius.circular(16.r),
@@ -854,29 +855,31 @@ class _EditProfileViewState extends State<_EditProfileView> {
             clipBehavior: Clip.antiAlias,
             child: provider.isUploadingImage
                 ? Center(
-                    child: SizedBox(
-                      height: 24.h,
-                      width: 24.w,
-                      child: const CircularProgressIndicator(strokeWidth: 2.5),
-                    ),
-                  )
+              child: SizedBox(
+                height: 24.h,
+                width: 24.w,
+                child: const CircularProgressIndicator(strokeWidth: 2.5),
+              ),
+            )
                 : provider.selectedImage != null &&
-                      provider.selectedImage!.existsSync()
+                provider.selectedImage!.existsSync()
                 ? Image.file(
-                    provider.selectedImage!,
-                    width: double.infinity,
-                    height: double.infinity,
-                    fit: BoxFit.cover,
-                  )
+              provider.selectedImage!,
+              width: double.infinity,
+              height: double.infinity,
+              fit: BoxFit.contain, // cover -> contain
+              filterQuality: FilterQuality.high,
+            )
                 : imageKey.isNotEmpty
                 ? Image.network(
-                    getS3ImageUrl(imageKey),
-                    width: double.infinity,
-                    height: double.infinity,
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, __, ___) =>
-                        _buildInitialAvatar(initialLetter),
-                  )
+              getS3ImageUrl(imageKey),
+              width: double.infinity,
+              height: double.infinity,
+              fit: BoxFit.contain, // cover -> contain
+              filterQuality: FilterQuality.high,
+              errorBuilder: (_, __, ___) =>
+                  _buildInitialAvatar(initialLetter),
+            )
                 : _buildInitialAvatar(initialLetter),
           ),
         ),

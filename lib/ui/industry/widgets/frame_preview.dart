@@ -86,21 +86,29 @@ class FramePreview extends StatelessWidget {
   }
 
   Widget _buildContentFrame(FrameContent frameContent) {
-    final logo = form.logo;
     return FrameContentView(
       content: frameContent,
       showSlots: form.enabled,
-      // empty phone / email -> logged-in user's number / email
       slotTexts: slots.texts(
         form,
         fallbackPhone: defaultPhone,
         fallbackEmail: defaultEmail,
       ),
       hiddenSlots: slots.hidden,
-      // picked logo, otherwise the designer's logo stays
-      logoBuilder: (w, h) => logo == null
-          ? null
-          : Image.file(logo, width: w, height: h, fit: BoxFit.contain),
+      logoBuilder: (w, h) {
+        final picked = form.logo;
+        if (picked != null) {
+          return Image.file(picked, width: w, height: h, fit: BoxFit.contain);
+        }
+        if (logoUrl.isNotEmpty) {
+          return SizedBox(
+            width: w,
+            height: h,
+            child: FrameImage(url: logoUrl, fit: BoxFit.contain),
+          );
+        }
+        return null;
+      },
     );
   }
 
