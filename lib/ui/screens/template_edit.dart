@@ -5086,6 +5086,7 @@ class _EditorViewState extends State<EditorView> {
               repeat: true,
             ),
             const SizedBox(height: 12),
+            
             AppText(
               label,
               style: TextStyle(
@@ -7842,14 +7843,40 @@ class _EditorViewState extends State<EditorView> {
                   ),
                 ),
                 const SizedBox(width: 8),
-                quick(
-                  Icons.replay_rounded,
-                  () => provider.previewGroupAnimation(),
-                ),
-                const SizedBox(width: 6),
-                quick(
-                  Icons.grid_view_rounded,
-                  count >= 2 ? () => _groupElements(provider) : null,
+                Opacity(
+                  opacity: count >= 2 ? 1 : .4,
+                  child: InkWell(
+                    onTap: count >= 2 ? () => _groupElements(provider) : null,
+                    borderRadius: BorderRadius.circular(12),
+                    child: Container(
+                      width: 76,
+                      height: 46,
+                      padding: const EdgeInsets.symmetric(horizontal: 4),
+                      decoration: BoxDecoration(
+                        color: soft,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(Icons.grid_view_rounded, size: 20, color: fg),
+                          const SizedBox(height: 3),
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: AppText(
+                              'Group elements',
+                              maxLines: 1,
+                              style: TextStyle(
+                                fontSize: AppFontSize.fontSize9,
+                                fontWeight: FontWeight.w600,
+                                color: fg,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
                 ),
                 const SizedBox(width: 6),
                 quick(
