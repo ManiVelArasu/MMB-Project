@@ -255,11 +255,7 @@ class AiHubProvider extends ChangeNotifier {
 
   // ---------------- IMAGE GENERATOR ----------------
 
-  final TextEditingController promptImageController = TextEditingController(
-    text:
-    'A premium coffee shop interior with warm lighting, '
-        'modern furniture and a cup of cappuccino on the table',
-  );
+  final TextEditingController promptImageController = TextEditingController();
 
   String selectedStyle = 'Realistic';
   String selectedRatio = '1:1';
@@ -268,6 +264,9 @@ class AiHubProvider extends ChangeNotifier {
 
   bool isGeneratingImage = false;
   String? generatedImageUrl;
+
+  /// Ratio of the image on screen (the chips may change after generating).
+  String generatedImageRatio = '1:1';
   String? errorMessage;
 
   final List<String> styles = const [
@@ -278,7 +277,7 @@ class AiHubProvider extends ChangeNotifier {
     'Cinematic',
   ];
 
-  final List<String> ratios = const ['1:1', '16:9', '9:16', '4:3'];
+  final List<String> ratios = const ['1:1', '4:5', '9:16', '16:9'];
 
   final List<String> languages = const ['English', 'Tamil', 'Hindi'];
 
@@ -347,14 +346,15 @@ class AiHubProvider extends ChangeNotifier {
     }
 
     isGeneratingImage = true;
+    final ratio = selectedRatio;
     errorMessage = null;
     notifyListeners();
 
     try {
       // 1. POST ai/operations/image.standard
       final start = await AiRepository.instance.generateImage(
-        prompt: _imagePrompt(),
-        aspectRatio: selectedRatio,
+        prompt: promptImageController.text.trim(),
+        aspectRatio: ratio,
       );
       if (!start.isSuccess) {
         throw _BgError(start.error?.message ?? 'Unable to start AI job.');
@@ -373,6 +373,7 @@ class AiHubProvider extends ChangeNotifier {
       if (output == null) return false;
 
       generatedImageUrl = _fullUrl(output);
+      generatedImageRatio = ratio;
       return true;
     } on _BgError catch (e) {
       errorMessage = e.message;
@@ -388,10 +389,6 @@ class AiHubProvider extends ChangeNotifier {
       loadCredits(); // latest balance from the server
     }
   }
-
-  /// Prompt + the selected style. Aspect ratio is sent as its own field.
-  String _imagePrompt() =>
-      '${promptImageController.text.trim()}. Style: $selectedStyle.';
 
   Future<bool> regenerateImage() async {
     return generateImage();

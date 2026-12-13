@@ -19,6 +19,7 @@ import '../ui/onboarding/onboarding_screen.dart';
 import '../ui/screens/ai_bg_remove_screen.dart';
 import '../ui/screens/ai_hub_screen.dart';
 import '../ui/screens/ai_imag_screen.dart';
+import '../ui/screens/ai_image_generate_screen.dart';
 import '../ui/screens/browse_template.dart';
 import '../ui/screens/business_profile_screen.dart';
 import '../ui/screens/content_generator.dart';
@@ -141,7 +142,7 @@ class RouteGenerator {
         return MaterialPageRoute(
           builder: (context) => const HelpSupportScreen(),
         );
-      /* case "/FeedbackScreen":
+    /* case "/FeedbackScreen":
         return MaterialPageRoute(
           builder: (context) => const FeedbackScreen(),
         );*/
@@ -184,7 +185,7 @@ class RouteGenerator {
               TemplateDetailScreen(categorySlug: category ?? ""),
         );
 
-      /* case "/EditorScreen":
+    /* case "/EditorScreen":
         return MaterialPageRoute(
           builder: (context) => const EditorScreen(),
         ); */
@@ -363,6 +364,12 @@ class RouteGenerator {
       case '/AiRemoveBg':
         return MaterialPageRoute(builder: (_) => const AiRemoveBgPage());
 
+    // AI Image tool: opens the "Change Background" screen directly.
+      case '/AiImage':
+        return MaterialPageRoute(
+          builder: (_) => const AiRemoveBgPage(startWithChangeForm: true),
+        );
+
       case '/FreePlanScreen':
         return MaterialPageRoute(builder: (_) => const FreePlanScreen());
 
@@ -403,6 +410,8 @@ class RouteGenerator {
         );
       case '/TextToVoiceScreen':
         return MaterialPageRoute(builder: (_) => const AiTextToSpeechPage());
+      case '/AiImageGeneratorPage':
+        return MaterialPageRoute(builder: (_) => const AiImageGeneratorPage());
 
       case '/BrowseTemplatesScreen':
         final args = settings.arguments;
