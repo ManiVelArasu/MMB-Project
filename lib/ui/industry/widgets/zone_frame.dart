@@ -1,15 +1,16 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:mmb_app/component/app_toast.dart';
 import 'package:mmb_app/component/custom_widget.dart';
-import 'package:mmb_app/core/api/api_endpoints.dart';
 import 'package:mmb_app/network/provider/business_provider.dart';
 import 'package:mmb_app/network/provider/businessprofile_provider.dart';
 import 'package:mmb_app/ui/industry/widgets/active_brand_frame.dart';
 import 'package:mmb_app/ui/industry/widgets/brand_profile_resolver.dart';
 import 'package:mmb_app/ui/industry/widgets/frame_content.dart';
+import 'package:mmb_app/ui/industry/widgets/frame_images.dart';
 import 'package:mmb_app/utils/theme/app.colors.dart';
 import 'package:mmb_app/utils/theme/app.fonts.dart';
 import 'package:provider/provider.dart';
@@ -36,6 +37,8 @@ class ZoneFrame extends ChangeNotifier {
   bool get isVisible => _visible && ActiveBrandFrame.instance.isActive;
 
   /// Reloads the frame list (new frames may be added).
+  /// Call this also after the profile image / logo is changed, so the
+  /// My Zone frame picks up the new image.
   void markStale() {
     _stale = true;
     notifyListeners();
@@ -97,7 +100,10 @@ class ZoneFrame extends ChangeNotifier {
 
       if (index >= 0) {
         _index = index;
-        _visible = true;
+        // Frame is already active, but the profile image / logo may have
+        // changed since: re-apply so the logo slot gets the latest image.
+        _visible = await _apply(bp, business, _uidAt(index), session);
+        if (!_visible) _visible = true;
       } else {
         _index = 0;
         _visible = await _apply(bp, business, _uidAt(0), session);
@@ -186,7 +192,6 @@ class ZoneFrame extends ChangeNotifier {
         clean(a).isNotEmpty ? clean(a) : clean(b);
 
     final resolver = BrandProfileResolver(profile: bp, business: business);
-    final logoKey = clean(bp.logoS3Key ?? bp.profileS3Key);
     final email = clean(resolver.email);
 
     ActiveBrandFrame.instance.update(
@@ -200,7 +205,9 @@ class ZoneFrame extends ChangeNotifier {
         if (email.isNotEmpty) 'email': email,
       },
       logoFile: bp.selectedLogoFile,
-      logoUrl: logoKey.isEmpty ? '' : '${ApiEndpoints.cdnImageUrl}/$logoKey',
+      // Profile image first, otherwise the business logo
+      // (already a full CDN url, "" when there is neither).
+      logoUrl: resolver.imageUrl,
     );
     return true;
   }
@@ -218,6 +225,16 @@ class ZoneFrameOverlay extends StatelessWidget {
     );
   }
 
+  /// Reads a field of [ActiveBrandFrame] by name, so a different field name
+  /// never breaks the build (same idea as `pick` in frame_helpers.dart).
+  static T? _read<T>(T? Function(dynamic f) getter) {
+    try {
+      return getter(ActiveBrandFrame.instance);
+    } catch (_) {
+      return null;
+    }
+  }
+
   Widget _frame() {
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -229,11 +246,33 @@ class ZoneFrameOverlay extends StatelessWidget {
         );
         if (content == null) return const SizedBox.shrink();
 
+        final File? logoFile = _read<File>((a) => a.logoFile);
+        final String logoUrl = _read<String>((a) => a.logoUrl) ?? '';
+
         return IgnorePointer(
           child: FrameContentView(
             content: content,
             showSlots: true,
             slotTexts: f.slotTexts,
+            logoBuilder: (w, h) {
+              // picked file -> profile image / logo url -> frame's own logo
+              if (logoFile != null) {
+                return Image.file(
+                  logoFile,
+                  width: w,
+                  height: h,
+                  fit: BoxFit.contain,
+                );
+              }
+              if (logoUrl.isNotEmpty) {
+                return SizedBox(
+                  width: w,
+                  height: h,
+                  child: FrameImage(url: logoUrl, fit: BoxFit.contain),
+                );
+              }
+              return null;
+            },
           ),
         );
       },

@@ -29,22 +29,38 @@ class BusinessFramesScreen extends StatelessWidget {
   /// "Edit" button). Empty = normal behaviour (Static tab, first frame).
   final String initialFrameUid;
 
-  const BusinessFramesScreen({super.key, this.initialFrameUid = ''});
+  /// true -> only "My Brand Frames" (frames the user already added / bought):
+  /// no Static / Animated tabs, no category chips. Used by the Profile screen.
+  final bool myFramesOnly;
+
+  const BusinessFramesScreen({
+    super.key,
+    this.initialFrameUid = '',
+    this.myFramesOnly = false,
+  });
 
   @override
   Widget build(BuildContext context) {
     // Loads static frames on create; animated frames load on first tab tap.
     return ChangeNotifierProvider(
       create: (_) => BusinessProfileProvider(),
-      child: BusinessFramesView(initialFrameUid: initialFrameUid),
+      child: BusinessFramesView(
+        initialFrameUid: initialFrameUid,
+        myFramesOnly: myFramesOnly,
+      ),
     );
   }
 }
 
 class BusinessFramesView extends StatefulWidget {
   final String initialFrameUid;
+  final bool myFramesOnly;
 
-  const BusinessFramesView({super.key, this.initialFrameUid = ''});
+  const BusinessFramesView({
+    super.key,
+    this.initialFrameUid = '',
+    this.myFramesOnly = false,
+  });
 
   @override
   State<BusinessFramesView> createState() => _BusinessFramesViewState();
@@ -91,7 +107,7 @@ class _BusinessFramesViewState extends State<BusinessFramesView> {
     // Opened from the editor's "Edit" -> go straight to that frame
     // (it is an owned frame, so it lives in the My Brand Frames tab).
     _pendingFrameUid = widget.initialFrameUid.trim();
-    if (_pendingFrameUid.isNotEmpty) {
+    if (_pendingFrameUid.isNotEmpty || widget.myFramesOnly) {
       _selectedTab = _myFramesTab;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
@@ -600,8 +616,8 @@ class _BusinessFramesViewState extends State<BusinessFramesView> {
 
         return Scaffold(
           backgroundColor: const Color(0xFFF8FAFC),
-          appBar: const CustomAppBar(
-            title: "Business Frames",
+          appBar: CustomAppBar(
+            title: widget.myFramesOnly ? "My Brand Frames" : "Business Frames",
             showTitle: true,
             showRightIcon: false,
           ),
@@ -657,8 +673,12 @@ class _BusinessFramesViewState extends State<BusinessFramesView> {
                   ],
                   SizedBox(height: 24.h),
 
-                  FrameTabs(selected: _selectedTab, onChanged: _onTabChanged),
-                  SizedBox(height: 16.h),
+                  // Static / Animated / My Brand Frames tabs are hidden in
+                  // "my frames only" mode (Profile -> My Brand Frames).
+                  if (!widget.myFramesOnly) ...[
+                    FrameTabs(selected: _selectedTab, onChanged: _onTabChanged),
+                    SizedBox(height: 16.h),
+                  ],
 
                   // Categories from API (Branding / Promotional ...)
                   if (_selectedTab != _myFramesTab)

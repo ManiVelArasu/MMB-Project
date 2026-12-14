@@ -60,9 +60,15 @@ class BrandProfileResolver {
   /// Business account -> business logo, personal account -> profile photo.
   /// The latest uploaded / saved key (BusinessProfileProvider) wins, so the
   /// preview shows a new logo before the profile model refreshes.
+  /// Profile image irundha adhu logo slot-la varum. Illana business logo.
+  /// Priority:
+  ///   1. saved / uploaded profile key (BusinessProfileProvider)
+  ///   2. profile image from the user model (me)
+  ///   3. saved / uploaded logo key
+  ///   4. business model logo
+  ///   5. json search (profile image first, then logo)
   String get imageUrl {
     final common = CommonProvider.instance;
-    final isBusiness = common.accountType?.toLowerCase() == 'business';
 
     dynamic businessModel;
     dynamic me;
@@ -91,36 +97,32 @@ class BrandProfileResolver {
           (m) => m.imageS3Key,
     ]);
 
-    final savedKey =
-    ((isBusiness ? profile.logoS3Key : profile.profileS3Key) ?? '').trim();
+    final savedProfileKey = (profile.profileS3Key ?? '').trim();
+    final savedLogoKey = (profile.logoS3Key ?? '').trim();
 
-    var raw = savedKey.isNotEmpty
-        ? savedKey
-        : (isBusiness
-        ? (fromBusiness.isNotEmpty ? fromBusiness : fromMe)
-        : (fromMe.isNotEmpty ? fromMe : fromBusiness));
+    // 1) profile image (latest uploaded key wins, then the model)
+    var raw = savedProfileKey.isNotEmpty ? savedProfileKey : fromMe;
 
-    // unknown field names -> look through the model's json
+    // 2) no profile image -> logo
+    if (raw.isEmpty) {
+      raw = savedLogoKey.isNotEmpty ? savedLogoKey : fromBusiness;
+    }
+
+    // 3) unknown field names -> search the model's json
     if (raw.isEmpty) {
       raw = _value(
-        const ['logo', 'profileimage', 'profilepic', 'photo', 'avatar', 'image'],
+        const ['profileimage', 'profilepic', 'photo', 'avatar'],
         exclude: const ['banner', 'cover', 'width', 'height', 'frame', 'bg'],
       );
     }
-    final url = cdnUrl(raw);
-
-    // TEMP DEBUG: logo enga irundhu varudhu-nu paakka. Fix aana pinnaadi remove pannunga.
-    if (kDebugMode) {
-      final line =
-          'LOGO DEBUG isBusiness=$isBusiness accountType=${common.accountType} '
-          'savedKey="$savedKey" fromBusiness="$fromBusiness" fromMe="$fromMe" '
-          'raw="$raw" url="$url"';
-      if (line != _lastLogoLog) {
-        _lastLogoLog = line;
-        debugPrint(line);
-      }
+    if (raw.isEmpty) {
+      raw = _value(
+        const ['logo', 'image'],
+        exclude: const ['banner', 'cover', 'width', 'height', 'frame', 'bg'],
+      );
     }
-    return url;
+
+    return cdnUrl(raw);
   }
 
   // ------------------------------------------------------------------
