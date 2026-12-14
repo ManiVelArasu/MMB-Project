@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 import '../../component/custom_searchbar.dart';
 import '../../component/custom_widget.dart';
 import '../../component/home_appbar.dart';
+import '../../model/custom_screen_model.dart';
 import '../../network/provider/custom_screen_provider.dart';
 import '../../network/provider/search_provider.dart';
 import '../../utils/theme/app.colors.dart';
@@ -56,6 +57,12 @@ class _CustomCreateBody extends StatelessWidget {
           );
         }
         final templateSizes = provider.plansData?.data ?? [];
+
+        // Tools with a route come first, the rest go to the end.
+        final aiTools = [
+          ...provider.aiToolsList.where((t) => t.routeName.trim().isNotEmpty),
+          ...provider.aiToolsList.where((t) => t.routeName.trim().isEmpty),
+        ];
 
         // Tallest image in the size row (the Custom Size card uses 90.h).
         // The row height follows it, so no card can overflow.
@@ -107,7 +114,6 @@ class _CustomCreateBody extends StatelessWidget {
                           _buildHeader(
                             title: "Create from Scratch",
                             subtitle: "Choose a canvas size to start designing",
-
                             iconAsset: "assets/images/myzone.png",
                             isDark: isDark,
                           ),
@@ -203,7 +209,7 @@ class _CustomCreateBody extends StatelessWidget {
                           GridView.builder(
                             shrinkWrap: true,
                             physics: const NeverScrollableScrollPhysics(),
-                            itemCount: provider.aiToolsList.length,
+                            itemCount: aiTools.length,
                             gridDelegate:
                             SliverGridDelegateWithFixedCrossAxisCount(
                               crossAxisCount: 2,
@@ -211,96 +217,11 @@ class _CustomCreateBody extends StatelessWidget {
                               mainAxisSpacing: 12.h,
                               childAspectRatio: 0.82,
                             ),
-                            itemBuilder: (context, index) {
-                              final tool = provider.aiToolsList[index];
-
-                              return InkWell(
-                                onTap: () {
-                                  Navigator.pushNamed(context, tool.routeName);
-                                },
-
-                                child: Container(
-                                  padding: EdgeInsets.all(12.r),
-                                  decoration: BoxDecoration(
-                                    color: isDark
-                                        ? const Color(0xFF1E1E1E)
-                                        : Colors.white,
-                                    borderRadius: BorderRadius.circular(16.r),
-                                    border: Border.all(
-                                      color: isDark
-                                          ? Colors.grey.shade800
-                                          : const Color(0xFFE8EEF5),
-                                      width: 1.2,
-                                    ),
-                                    boxShadow: [
-                                      BoxShadow(
-                                        color: Colors.black.withValues(
-                                          alpha: isDark ? 0.2 : 0.02,
-                                        ),
-                                        blurRadius: 8.r,
-                                        offset: Offset(0, 2.h),
-                                      ),
-                                    ],
-                                  ),
-                                  child: Column(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    children: [
-                                      SizedBox(
-                                        height: 80.h,
-                                        width: 80.w,
-                                        child: tool.imagePath.trim().isNotEmpty
-                                            ? Image.asset(
-                                          tool.imagePath,
-                                          fit: BoxFit.contain,
-                                          errorBuilder:
-                                              (
-                                              context,
-                                              error,
-                                              stackTrace,
-                                              ) => _buildFallbackIcon(),
-                                        )
-                                            : _buildFallbackIcon(),
-                                      ),
-
-                                      SizedBox(height: 10.h),
-
-                                      // 2. TOOL TITLE
-                                      AppText(
-                                        tool.title,
-                                        textAlign: TextAlign.center,
-                                        style: TextStyle(
-                                          color: isDark
-                                              ? AppColors.appWhite
-                                              : AppColors.headingBlack,
-                                          fontSize: AppFontSize.fontSize18,
-                                          fontWeight: FontWeight.w600,
-                                        ),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-
-                                      SizedBox(height: 4.h),
-
-                                      // 3. TOOL SUBTITLE
-                                      AppText(
-                                        tool.subtitle,
-                                        textAlign: TextAlign.center,
-                                        style: TextStyle(
-                                          color: isDark
-                                              ? Colors.grey.shade400
-                                              : Colors.grey.shade600,
-                                          fontSize: AppFontSize.fontSize14,
-                                          fontWeight: FontWeight.w400,
-                                          height: 1.2,
-                                        ),
-                                        maxLines: 2,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              );
-                            },
+                            itemBuilder: (context, index) => _buildAiToolCard(
+                              context,
+                              aiTools[index],
+                              isDark,
+                            ),
                           ),
 
                           SizedBox(height: 20.h),
@@ -334,6 +255,110 @@ class _CustomCreateBody extends StatelessWidget {
               onChanged: (_) {},
             ),
           ),
+        ),
+      ),
+    );
+  }
+
+  /// AI HUB card. A tool without a route is greyed out and not clickable.
+  Widget _buildAiToolCard(
+      BuildContext context,
+      AIToolModel tool,
+      bool isDark,
+      ) {
+    final bool isEnabled = tool.routeName.trim().isNotEmpty;
+
+    final Color cardColor = isEnabled
+        ? (isDark ? const Color(0xFF1E1E1E) : Colors.white)
+        : (isDark ? const Color(0xFF181818) : const Color(0xFFF1F2F4));
+
+    final Color titleColor = isEnabled
+        ? (isDark ? AppColors.appWhite : AppColors.headingBlack)
+        : (isDark ? Colors.grey.shade600 : Colors.grey.shade500);
+
+    final Color subtitleColor = isEnabled
+        ? (isDark ? Colors.grey.shade400 : Colors.grey.shade600)
+        : (isDark ? Colors.grey.shade700 : Colors.grey.shade400);
+
+    Widget icon = tool.imagePath.trim().isNotEmpty
+        ? Image.asset(
+      tool.imagePath,
+      fit: BoxFit.contain,
+      errorBuilder: (context, error, stackTrace) => _buildFallbackIcon(),
+    )
+        : _buildFallbackIcon();
+
+    // Disabled: grayscale and faded image.
+    if (!isEnabled) {
+      icon = Opacity(
+        opacity: 0.45,
+        child: ColorFiltered(
+          colorFilter: const ColorFilter.matrix(<double>[
+            0.2126, 0.7152, 0.0722, 0, 0,
+            0.2126, 0.7152, 0.0722, 0, 0,
+            0.2126, 0.7152, 0.0722, 0, 0,
+            0, 0, 0, 1, 0,
+          ]),
+          child: icon,
+        ),
+      );
+    }
+
+    return InkWell(
+      // null disables both the tap and the ripple.
+      onTap: isEnabled
+          ? () => Navigator.pushNamed(context, tool.routeName)
+          : null,
+      borderRadius: BorderRadius.circular(16.r),
+      child: Container(
+        padding: EdgeInsets.all(12.r),
+        decoration: BoxDecoration(
+          color: cardColor,
+          borderRadius: BorderRadius.circular(16.r),
+          border: Border.all(
+            color: isDark ? Colors.grey.shade800 : const Color(0xFFE8EEF5),
+            width: 1.2,
+          ),
+          boxShadow: isEnabled
+              ? [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.02),
+              blurRadius: 8.r,
+              offset: Offset(0, 2.h),
+            ),
+          ]
+              : null,
+        ),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            SizedBox(height: 80.h, width: 80.w, child: icon),
+            SizedBox(height: 10.h),
+            AppText(
+              tool.title,
+              textAlign: TextAlign.center,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: titleColor,
+                fontSize: AppFontSize.fontSize18,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            SizedBox(height: 4.h),
+            AppText(
+              tool.subtitle,
+              textAlign: TextAlign.center,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: subtitleColor,
+                fontSize: AppFontSize.fontSize14,
+                fontWeight: FontWeight.w400,
+                height: 1.2,
+              ),
+            ),
+          ],
         ),
       ),
     );

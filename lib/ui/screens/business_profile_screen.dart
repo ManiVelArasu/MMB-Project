@@ -246,7 +246,9 @@ class BusinessProfileView extends StatelessWidget {
                               Row(
                                 children: [
                                   _buildActionCard(
-                                    onCallBack: () {},
+                                    onCallBack: (){
+                                      Navigator.pushNamed(context, "/EditProfileScreen");
+                                    },
                                     title: "About Business",
                                     iconAsset: "assets/images/about.png",
                                     bgColor: isDark

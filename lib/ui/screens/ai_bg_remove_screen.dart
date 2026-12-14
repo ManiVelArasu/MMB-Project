@@ -53,7 +53,7 @@ class _AiRemoveBgScreenState extends State<AiRemoveBgScreen> {
   // Design-only state for the "Change Background" screens.
   // The upload / remove / download screens are driven by AiHubProvider.
   late bool _showChangeForm = widget.startWithChangeForm;
-  File? _changedImage; // TODO: set when a change-background API is connected
+  File? _changedImage; // result of the change-background API
   final TextEditingController _promptCtrl = TextEditingController();
   String _style = 'Studio';
   String _ratio = '1:1';
@@ -110,7 +110,7 @@ class _AiRemoveBgScreenState extends State<AiRemoveBgScreen> {
   }
 
   Widget _body(BuildContext context, AiHubProvider provider) {
-    if (_changedImage != null) return _changedView(context);
+    if (_changedImage != null) return _changedView(context, provider);
     if (_showChangeForm) return _changeFormView(context, provider);
     if (provider.removedBgImage != null) return _removedView(context, provider);
     return _uploadView(context, provider);
@@ -360,25 +360,69 @@ class _AiRemoveBgScreenState extends State<AiRemoveBgScreen> {
             ],
           ),
         ),
+        if (provider.changeBgError != null)
+          _errorText(provider.changeBgError!),
         const SizedBox(height: 14),
         _primaryButton(
           label: 'CHANGE BACKGROUND',
           creditText: '1 Credit',
+          loading: provider.isChangingBg,
+          loadingText: provider.changeBgStatus,
           onTap: () {
+            FocusScope.of(context).unfocus();
+            final prompt = _promptCtrl.text.trim();
             if (image == null) {
-              AppToast.showOn(
-                Overlay.of(context, rootOverlay: true),
-                'Please select an image',
-                type: ToastType.error,
-              );
+              _showError(context, 'Please select an image');
               return;
             }
-            // TODO: connect the change-background API here (send `image`). When the result
-            // file is ready: setState(() => _changedImage = file);
-            _usedPrompt = _promptCtrl.text.trim();
+            if (prompt.isEmpty) {
+              _showError(context, 'Please describe the new background');
+              return;
+            }
+            _changeBackground(provider, image, prompt);
           },
         ),
       ],
+    );
+  }
+
+  Future<void> _changeBackground(
+      AiHubProvider provider,
+      File image,
+      String prompt,
+      ) async {
+    final previous = _changedImage;
+    final file = await provider.changeBackground(
+      image: image,
+      prompt: prompt,
+      style: _style,
+    );
+    // Ignore the result if the user went back or changed the image meanwhile.
+    if (file == null || !mounted || !_showChangeForm) return;
+    if (_changedImage != previous) return;
+    if (image != (provider.removedBgImage ?? provider.selectedBgImage)) return;
+    setState(() {
+      _usedPrompt = prompt;
+      _changedImage = file;
+    });
+  }
+
+  void _showError(BuildContext context, String message) {
+    AppToast.showOn(
+      Overlay.of(context, rootOverlay: true),
+      message,
+      type: ToastType.error,
+    );
+  }
+
+  Widget _errorText(String message) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 10),
+      child: Text(
+        message,
+        textAlign: TextAlign.center,
+        style: TextStyle(color: accent, fontSize: AppFontSize.fontSize12),
+      ),
     );
   }
 
@@ -477,7 +521,7 @@ class _AiRemoveBgScreenState extends State<AiRemoveBgScreen> {
 
   // ───────────────────────── screen 5 : changed result ─────────────────────────
 
-  Widget _changedView(BuildContext context) {
+  Widget _changedView(BuildContext context, AiHubProvider provider) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -501,7 +545,7 @@ class _AiRemoveBgScreenState extends State<AiRemoveBgScreen> {
           borderRadius: BorderRadius.circular(14),
           child: AspectRatio(
             aspectRatio: _ratioValue(_ratio),
-            child: Image.file(_changedImage!, fit: BoxFit.cover),
+            child: Image.file(_changedImage!, fit: BoxFit.contain),
           ),
         ),
         const SizedBox(height: 10),
@@ -524,21 +568,42 @@ class _AiRemoveBgScreenState extends State<AiRemoveBgScreen> {
           ),
         ),
         const SizedBox(height: 14),
+        if (provider.changeBgError != null) ...[
+          _errorText(provider.changeBgError!),
+          const SizedBox(height: 10),
+        ],
         _outlinedButton(
           label: 'REGENERATE',
           creditText: '1 Credit',
+          loading: provider.isChangingBg,
+          loadingText: provider.changeBgStatus,
           onTap: () {
-            // TODO: call the change-background API again
+            final image = provider.removedBgImage ?? provider.selectedBgImage;
+            if (image == null) return;
+            _changeBackground(provider, image, _usedPrompt);
           },
         ),
         const SizedBox(height: 10),
         _primaryButton(
           label: 'DOWNLOAD',
-          onTap: () {
-            // TODO: save _changedImage to the gallery
-          },
+          onTap: () => _downloadChanged(context, provider),
         ),
       ],
+    );
+  }
+
+  Future<void> _downloadChanged(
+      BuildContext context,
+      AiHubProvider provider,
+      ) async {
+    final image = _changedImage;
+    if (image == null) return;
+    final overlay = Overlay.of(context, rootOverlay: true);
+    final saved = await provider.saveImage(image);
+    AppToast.showOn(
+      overlay,
+      saved ? 'Image saved to gallery' : 'Failed to save image',
+      type: saved ? ToastType.success : ToastType.error,
     );
   }
 
@@ -592,6 +657,8 @@ class _AiRemoveBgScreenState extends State<AiRemoveBgScreen> {
   Widget _outlinedButton({
     required String label,
     String? creditText,
+    bool loading = false,
+    String? loadingText,
     required VoidCallback onTap,
   }) {
     return ButtonWidget(
@@ -601,6 +668,8 @@ class _AiRemoveBgScreenState extends State<AiRemoveBgScreen> {
       title: label,
       subTitle: creditText,
       loaderColor: accent,
+      isLoading: loading,
+      loadingText: loadingText,
       textStyle: TextStyle(
         color: accent,
         fontSize: AppFontSize.fontSize14,

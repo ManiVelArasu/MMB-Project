@@ -1754,81 +1754,35 @@ class _HomeScreenView extends StatelessWidget {
           final item = zoneTemplates[index];
           final imageUrl = _cdnUrl(item.thumbnailS3Key);
 
-          final dynamic common = provider.provider;
-          final phone = _formatZonePhone(
-            _firstValue([
-                  () => common.business?.phone,
-                  () => common.me?.data.phone,
-            ]),
-          );
-          final name = _firstValue([
-                () => common.business?.name,
-                () => common.me?.data.name,
-          ]);
-          final logo = _firstValue([
-                () => common.business?.logoUrl,
-                () => common.business?.logoS3Key,
-                () => common.business?.logo,
-                () => common.me?.data.profileImage,
-          ]);
-          final logoUrl = logo.startsWith('http') ? logo : _cdnUrl(logo);
-
-          return Container(
-            margin: EdgeInsets.symmetric(horizontal: 25.w),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(16.r),
-              color: cardColor,
-            ),
-            // Everything inside this boundary is what gets downloaded.
-            child: RepaintBoundary(
-              key: provider.zoneKey(index),
-              child: ClipRRect(
+          return GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            // Tap on the image -> template quick view sheet.
+            onTap: () => _customizeTemplate(context, item),
+            child: Container(
+              margin: EdgeInsets.symmetric(horizontal: 25.w),
+              decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(16.r),
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    buildProfileImage(imageUrl),
+                color: cardColor,
+              ),
+              // Everything inside this boundary is what gets downloaded.
+              child: RepaintBoundary(
+                key: provider.zoneKey(index),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(16.r),
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      buildProfileImage(imageUrl),
 
-                    // Selected frame, otherwise the logo + strip.
-                    ListenableBuilder(
-                      listenable: ZoneFrame.instance,
-                      builder: (context, _) {
-                        if (ZoneFrame.instance.isVisible) {
-                          return const ZoneFrameOverlay();
-                        }
-                        return Stack(
-                          fit: StackFit.expand,
-                          children: [
-                            // logo - top left (cached, like the rest)
-                            if (logoUrl.isNotEmpty)
-                              Positioned(
-                                top: 16.h,
-                                left: 16.w,
-                                child: CachedNetworkImage(
-                                  imageUrl: logoUrl,
-                                  width: 52.w,
-                                  height: 52.w,
-                                  fit: BoxFit.contain,
-                                  placeholder: (_, __) =>
-                                  const SizedBox.shrink(),
-                                  errorWidget: (_, __, ___) =>
-                                  const SizedBox.shrink(),
-                                ),
-                              ),
-
-                            // curved strip - bottom right
-                            Align(
-                              alignment: Alignment.bottomRight,
-                              child: FractionallySizedBox(
-                                widthFactor: 0.76,
-                                child: _buildZoneStrip(phone, name),
-                              ),
-                            ),
-                          ],
-                        );
-                      },
-                    ),
-                  ],
+                      // Only the user's own frame; nothing when there is none.
+                      ListenableBuilder(
+                        listenable: ZoneFrame.instance,
+                        builder: (context, _) => ZoneFrame.instance.isVisible
+                            ? const ZoneFrameOverlay()
+                            : const SizedBox.shrink(),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -1836,65 +1790,6 @@ class _HomeScreenView extends StatelessWidget {
         },
       ),
     );
-  }
-
-  Widget _buildZoneStrip(String phone, String name) {
-    final textStyle = TextStyle(
-      color: Colors.white,
-      fontSize: 10.sp,
-      fontWeight: FontWeight.w600,
-    );
-
-    return ClipPath(
-      clipper: ZoneCurveClipper(),
-      child: Container(
-        height: 36.h,
-        color: const Color(0xFF1869FF),
-        padding: EdgeInsets.only(left: 34.w, right: 14.w),
-        child: Row(
-          children: [
-            if (phone.isNotEmpty) ...[
-              Icon(
-                Icons.phone_in_talk_outlined,
-                color: Colors.white,
-                size: 14.sp,
-              ),
-              SizedBox(width: 5.w),
-              Text(phone, maxLines: 1, style: textStyle),
-              SizedBox(width: 10.w),
-            ],
-            Expanded(
-              child: Text(
-                name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.right,
-                style: textStyle,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  /// First non-empty value (a missing model field is skipped).
-  String _firstValue(List<dynamic Function()> getters) {
-    for (final get in getters) {
-      try {
-        final value = get()?.toString().trim() ?? '';
-        if (value.isNotEmpty) return value;
-      } catch (_) {}
-    }
-    return '';
-  }
-
-  /// "9876543210" / "+919876543210" -> "+91 98765 43210"
-  String _formatZonePhone(String raw) {
-    final m = RegExp(
-      r'^(?:\+?91)?(\d{5})(\d{5})$',
-    ).firstMatch(raw.replaceAll(' ', ''));
-    return m == null ? raw : '+91 ${m[1]} ${m[2]}';
   }
 
   // =====================================================================

@@ -45,7 +45,7 @@ class CustomScreenProvider extends ChangeNotifier {
       title: "Text to Audio",
       subtitle: "Convert text into natural AI voiceovers",
       imagePath: 'assets/images/text_to_audio.png',
-      routeName: "/TextToVoiceScreen",
+      routeName: "",
     ),
     AIToolModel(
       title: "Translate",
