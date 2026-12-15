@@ -153,6 +153,44 @@ class _EditProfileViewState extends State<_EditProfileView> {
     );
   }
 
+  Future<void> _confirmRemovePersonalPhoto(EditPhotoProvider provider) async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          title: const Text('Remove photo?'),
+          content: const Text(
+            'Are you sure you want to remove your profile photo?',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Cancel'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('Remove', style: TextStyle(color: Colors.red)),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (confirm != true || !mounted) return;
+
+    final success = await provider.removePersonalPhoto();
+
+    if (!mounted) return;
+
+    AppToast.show(
+      context,
+      success
+          ? 'Profile photo removed successfully'
+          : provider.saveError ?? 'Failed to remove photo',
+      type: success ? ToastType.success : ToastType.error,
+    );
+  }
+
   Future<void> _saveProfile() async {
     final provider = context.read<EditPhotoProvider>();
 
@@ -353,6 +391,11 @@ class _EditProfileViewState extends State<_EditProfileView> {
       fallback: 'P',
     );
 
+    final bool hasPhoto =
+        (provider.selectedImage != null &&
+            provider.selectedImage!.existsSync()) ||
+        provider.profilePhotoS3Key.isNotEmpty;
+
     return Stack(
       clipBehavior: Clip.none,
       children: [
@@ -395,26 +438,29 @@ class _EditProfileViewState extends State<_EditProfileView> {
                 : _buildInitialAvatar(initialLetter),
           ),
         ),
-        Positioned(
-          top: -6.h,
-          right: -6.w,
-          child: GestureDetector(
-            onTap: null,
-            child: Container(
-              height: 22.h,
-              width: 22.w,
-              decoration: const BoxDecoration(
-                color: Colors.grey,
-                shape: BoxShape.circle,
-              ),
-              child: Icon(
-                Icons.close_rounded,
-                color: Colors.white,
-                size: 14.sp,
+        if (hasPhoto)
+          Positioned(
+            top: -6.h,
+            right: -6.w,
+            child: GestureDetector(
+              onTap: provider.isUploadingImage || provider.isSaving
+                  ? null
+                  : () => _confirmRemovePersonalPhoto(provider),
+              child: Container(
+                height: 22.h,
+                width: 22.w,
+                decoration: const BoxDecoration(
+                  color: Colors.red,
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                  Icons.close_rounded,
+                  color: Colors.white,
+                  size: 14.sp,
+                ),
               ),
             ),
           ),
-        ),
       ],
     );
   }
@@ -855,31 +901,31 @@ class _EditProfileViewState extends State<_EditProfileView> {
             clipBehavior: Clip.antiAlias,
             child: provider.isUploadingImage
                 ? Center(
-              child: SizedBox(
-                height: 24.h,
-                width: 24.w,
-                child: const CircularProgressIndicator(strokeWidth: 2.5),
-              ),
-            )
+                    child: SizedBox(
+                      height: 24.h,
+                      width: 24.w,
+                      child: const CircularProgressIndicator(strokeWidth: 2.5),
+                    ),
+                  )
                 : provider.selectedImage != null &&
-                provider.selectedImage!.existsSync()
+                      provider.selectedImage!.existsSync()
                 ? Image.file(
-              provider.selectedImage!,
-              width: double.infinity,
-              height: double.infinity,
-              fit: BoxFit.contain, // cover -> contain
-              filterQuality: FilterQuality.high,
-            )
+                    provider.selectedImage!,
+                    width: double.infinity,
+                    height: double.infinity,
+                    fit: BoxFit.contain, // cover -> contain
+                    filterQuality: FilterQuality.high,
+                  )
                 : imageKey.isNotEmpty
                 ? Image.network(
-              getS3ImageUrl(imageKey),
-              width: double.infinity,
-              height: double.infinity,
-              fit: BoxFit.contain, // cover -> contain
-              filterQuality: FilterQuality.high,
-              errorBuilder: (_, __, ___) =>
-                  _buildInitialAvatar(initialLetter),
-            )
+                    getS3ImageUrl(imageKey),
+                    width: double.infinity,
+                    height: double.infinity,
+                    fit: BoxFit.contain, // cover -> contain
+                    filterQuality: FilterQuality.high,
+                    errorBuilder: (_, __, ___) =>
+                        _buildInitialAvatar(initialLetter),
+                  )
                 : _buildInitialAvatar(initialLetter),
           ),
         ),

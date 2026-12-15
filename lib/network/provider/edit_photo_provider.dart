@@ -793,7 +793,50 @@ class EditPhotoProvider extends ChangeNotifier {
       notifyListeners();
     }
   }
+  Future<bool> removePersonalPhoto() async {
+    if (isSaving || _isUploadingImage) return false;
 
+    isSaving = true;
+    saveError = null;
+    notifyListeners();
+
+    try {
+      final result = await UpdateProfileRepository.instance.removePersonalPhoto();
+
+      bool success = false;
+
+      await result.when(
+        success: (data) async {
+          success = true;
+
+          profilePhotoS3Key = '';
+          _selectedImage = null;
+          _uploadedImageKey = null;
+
+          // Important: otherwise savePersonalDetails() will restore the old key
+          final prefs = await SharedPreferences.getInstance();
+          await prefs.remove('profile_photo_s3_key');
+
+          try {
+            await CommonProvider.instance.loadMe(forceRefresh: true);
+          } catch (e) {
+            debugPrint('GetMe refresh failed: $e');
+          }
+        },
+        failure: (error) {
+          saveError = error.message;
+        },
+      );
+
+      return success;
+    } catch (e) {
+      saveError = e.toString();
+      return false;
+    } finally {
+      isSaving = false;
+      notifyListeners();
+    }
+  }
   void setBrandColors(List<Map<String, dynamic>> colors) {
     brandColors = colors;
 
