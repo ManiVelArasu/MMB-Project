@@ -316,20 +316,29 @@ class _EditorVideoWidgetState extends State<EditorVideoWidget> {
     }
     final frame = _exportFrame;
     if (frame != null) {
-      return SizedBox.expand(
-        child: Image(image: frame, fit: BoxFit.cover, gaplessPlayback: true),
+      return _fillBox(
+        Image(image: frame, fit: BoxFit.cover, gaplessPlayback: true),
       );
     }
     final size = controller.value.size;
-    return SizedBox.expand(
-      child: FittedBox(
+    return _fillBox(
+      FittedBox(
         fit: BoxFit.cover,
+        clipBehavior: Clip.hardEdge,
         child: SizedBox(
           width: size.width > 0 ? size.width : 1,
           height: size.height > 0 ? size.height : 1,
           child: VideoPlayer(controller),
         ),
       ),
+    );
+  }
+
+  /// Fills the item box. The video is drawn slightly bigger and clipped, so a
+  /// thin black line at the edge of the clip is pushed out of view.
+  Widget _fillBox(Widget child) {
+    return SizedBox.expand(
+      child: ClipRect(child: Transform.scale(scale: 1.02, child: child)),
     );
   }
 }

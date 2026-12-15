@@ -18,6 +18,8 @@ import 'package:mmb_app/component/app_toast.dart';
 import 'package:mmb_app/ui/industry/widgets/frame_images.dart';
 // NOTE: path-a unga project-la ai_help_write.dart irukkura idathukku maathunga
 import 'package:mmb_app/ui/screens/ai_help_write.dart';
+// NOTE: path-a unga project-ku match pannunga (ai_hub_provider.dart irukkura idam)
+import '../../network/provider/ai_hub_provider.dart';
 import 'package:gal/gal.dart';
 import 'package:lottie/lottie.dart';
 import 'package:mmb_app/global/native_picker.dart';
@@ -274,6 +276,10 @@ class EditorView extends StatefulWidget {
 }
 
 class _EditorViewState extends State<EditorView> {
+  /// AI background removal (REMOVE BG tool).
+  final AiHubProvider _ai = AiHubProvider();
+  bool _isRemovingBg = false;
+
   /// Top toast. Safe to call after an await.
   void _toast(String message, [ToastType type = ToastType.info]) {
     if (!mounted) return;
@@ -570,6 +576,220 @@ class _EditorViewState extends State<EditorView> {
     } finally {
       await controller?.dispose();
     }
+  }
+
+  /// Slide sheet -> slide mudinjathum remove start aagum.
+  Future<void> _showRemoveBgSheet(
+    BuildContext context,
+    EditorProvider provider,
+    String itemId,
+    bool isDark,
+  ) async {
+    if (_isRemovingBg) return;
+    var slid = false;
+    await _showEditorSheet<void>(
+      context: context,
+      fitContent: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => _RemoveBackgroundSlideSheet(
+        isDark: isDark,
+        onSlideComplete: () => slid = true,
+      ),
+    );
+    // Sheet close aana PINNADI thaan start pannanum (illana sheet-oda
+    // pop() namma loader dialog-ah close pannidum).
+    if (slid && mounted) {
+      await _removeItemBackground(provider, itemId);
+    }
+  }
+
+  /// Canvas-la antha item irukkura rectangle (screen coordinates).
+  Rect? _itemScreenRect(EditorProvider provider, EditorItem item) {
+    final box = _canvasKey.currentContext?.findRenderObject();
+    if (box is! RenderBox || !box.hasSize) return null;
+    final origin = box.localToGlobal(Offset.zero);
+    final canvasW = provider.canvasWidth > 0 ? provider.canvasWidth : 1080.0;
+    final s = box.size.width / canvasW;
+    return Rect.fromLTWH(
+      origin.dx + item.position.dx * s,
+      origin.dy + item.position.dy * s,
+      item.width * item.scale * s,
+      item.height * item.scale * s,
+    );
+  }
+
+  /// Item image -> local File (network-na download pannum).
+  Future<File> _itemImageFile(String source) async {
+    if (source.startsWith('http')) {
+      final pathPart = Uri.tryParse(source)?.path.toLowerCase() ?? '';
+      final ext = RegExp(r'\.(png|jpe?g|webp)$').firstMatch(pathPart)?.group(1);
+      final dir = await getTemporaryDirectory();
+      final path =
+          '${dir.path}/bgremove_src_${DateTime.now().millisecondsSinceEpoch}'
+          '.${ext ?? 'png'}';
+      await Dio().download(source, path);
+      return File(path);
+    }
+    final path = source.startsWith('file://')
+        ? Uri.parse(source).toFilePath()
+        : source;
+    final file = File(path);
+    if (!await file.exists()) throw Exception('Image file not found');
+    return file;
+  }
+
+  Future<void> _removeItemBackground(
+    EditorProvider provider,
+    String itemId,
+  ) async {
+    if (_isRemovingBg) return;
+
+    final matching = provider.items.where((e) => e.id == itemId);
+    if (matching.isEmpty) return;
+    final item = matching.first;
+    final source = (item.contentUrl ?? '').trim();
+    if (item.type != 'image' || source.isEmpty) {
+      _toast('Select an image first', ToastType.info);
+      return;
+    }
+    if (provider.isMaskPlaceholder(itemId)) return;
+    if (provider.isItemLocked(itemId)) {
+      _toast('Unlock the image first', ToastType.info);
+      return;
+    }
+    if (_ai.creditsLoaded &&
+        !_ai.isUnlimitedCredits &&
+        _ai.availableCredits < _ai.creditsPerImage) {
+      _toast('Not enough AI credits.', ToastType.error);
+      return;
+    }
+
+    final rect = _itemScreenRect(provider, item);
+    final rotation = item.rotation.isFinite ? item.rotation : 0.0;
+    final navigator = Navigator.of(context, rootNavigator: true);
+
+    _isRemovingBg = true;
+    var dialogOpen = true;
+
+    // Full-screen modal: antha image mela mattum loader, matha ellam
+    // tap / back button / scroll - onnum work aagathu.
+    showGeneralDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      barrierColor: Colors.black26,
+      useRootNavigator: true,
+      transitionDuration: const Duration(milliseconds: 120),
+      pageBuilder: (_, __, ___) {
+        return PopScope(
+          canPop: false, // phone back button block
+          child: Material(
+            type: MaterialType.transparency,
+            child: Stack(
+              children: [
+                if (rect != null)
+                  Positioned(
+                    left: rect.left,
+                    top: rect.top,
+                    width: rect.width,
+                    height: rect.height,
+                    child: Transform.rotate(
+                      angle: rotation,
+                      child: _bgRemoveLoaderBox(),
+                    ),
+                  )
+                else
+                  Positioned.fill(child: _bgRemoveLoaderBox()),
+              ],
+            ),
+          ),
+        );
+      },
+    ).then((_) => dialogOpen = false);
+
+    String? error;
+    File? result;
+    try {
+      final file = await _itemImageFile(source);
+      _ai.selectedBgImage = file; // removeImageBackground() idha thaan use pannum
+      _ai.removedBgImage = null;
+      final ok = await _ai.removeImageBackground();
+      result = ok ? _ai.removedBgImage : null;
+      if (result == null) error = _ai.bgErrorMessage ?? 'Background removal failed.';
+    } catch (e) {
+      debugPrint('Editor remove bg error: $e');
+      error = 'Unable to load the image.';
+    } finally {
+      _isRemovingBg = false;
+      _ai.selectedBgImage = null;
+      if (dialogOpen) navigator.pop();
+    }
+
+    if (!mounted) return;
+    if (result == null) {
+      _toast(error ?? 'Background removal failed.', ToastType.error);
+      return;
+    }
+
+    // Remove aagura nerathula item delete/maathirukkalam - mirubadiyum edukkurom.
+    final current = provider.items.where((e) => e.id == itemId);
+    if (current.isEmpty) return;
+    final it = current.first;
+    // Same size + same position-la pudhu (transparent) image.
+    provider.applyImageCrop(
+      itemId,
+      result.path,
+      newSize: Size(it.width, it.height),
+      newPosition: it.position,
+    );
+    setState(() {});
+    _toast('Background removed', ToastType.success);
+  }
+
+  /// Image mela varra loader (status text: UPLOADING / REMOVING).
+  Widget _bgRemoveLoaderBox() {
+    return AnimatedBuilder(
+      animation: _ai,
+      builder: (_, __) {
+        final label = _ai.bgStatus.isEmpty
+            ? 'REMOVING BACKGROUND...'
+            : _ai.bgStatus;
+        return Container(
+          decoration: BoxDecoration(
+            color: Colors.black54,
+            borderRadius: BorderRadius.circular(6),
+          ),
+          alignment: Alignment.center,
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Padding(
+              padding: const EdgeInsets.all(8),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const SizedBox(
+                    width: 34,
+                    height: 34,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 3,
+                      color: Colors.white,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    label,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
   }
 
   Future<bool> _confirmReplaceBackground(
@@ -4855,6 +5075,7 @@ class _EditorViewState extends State<EditorView> {
   @override
   void dispose() {
     GestureBinding.instance.pointerRouter.removeGlobalRoute(_trackFingers);
+    _ai.dispose();
     _touching.dispose();
     SubscriptionRefresh.instance.removeListener(_onSubscriptionChangedInEditor);
     _projectSaveTimer?.cancel();
@@ -5086,6 +5307,7 @@ class _EditorViewState extends State<EditorView> {
               repeat: true,
             ),
             const SizedBox(height: 12),
+            
             AppText(
               label,
               style: TextStyle(
@@ -7110,7 +7332,7 @@ class _EditorViewState extends State<EditorView> {
             _bottomTool(
               Image.asset("assets/images/music.png"),
               provider.isEditorMusicPlaying ? 'PLAYING' : 'MUSIC',
-              () => _showMusicBottomSheet(context, provider, isDark),
+              () => _toast('Coming soon', ToastType.info),
             ),
             _bottomTool(
               Image.asset("assets/images/brand_kit.png"),
@@ -7842,14 +8064,40 @@ class _EditorViewState extends State<EditorView> {
                   ),
                 ),
                 const SizedBox(width: 8),
-                quick(
-                  Icons.replay_rounded,
-                  () => provider.previewGroupAnimation(),
-                ),
-                const SizedBox(width: 6),
-                quick(
-                  Icons.grid_view_rounded,
-                  count >= 2 ? () => _groupElements(provider) : null,
+                Opacity(
+                  opacity: count >= 2 ? 1 : .4,
+                  child: InkWell(
+                    onTap: count >= 2 ? () => _groupElements(provider) : null,
+                    borderRadius: BorderRadius.circular(12),
+                    child: Container(
+                      width: 76,
+                      height: 46,
+                      padding: const EdgeInsets.symmetric(horizontal: 4),
+                      decoration: BoxDecoration(
+                        color: soft,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(Icons.grid_view_rounded, size: 20, color: fg),
+                          const SizedBox(height: 3),
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: AppText(
+                              'Group elements',
+                              maxLines: 1,
+                              style: TextStyle(
+                                fontSize: AppFontSize.fontSize9,
+                                fontWeight: FontWeight.w600,
+                                color: fg,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
                 ),
                 const SizedBox(width: 6),
                 quick(
@@ -11156,8 +11404,7 @@ class _EditorViewState extends State<EditorView> {
                 _bottomTool(
                   Image.asset("assets/images/magic_pen.png"),
                   'REMOVE BG',
-                  // TODO: background-removal API ready aana sheet ah thirumba connect pannunga
-                  () => _toast('Coming soon', ToastType.info),
+                  () => _showRemoveBgSheet(context, provider, id, isDark),
                 ),
 
                 _bottomTool(
@@ -14037,11 +14284,11 @@ class _EditorViewState extends State<EditorView> {
                     ),
                   ],
                   divider(),
-                  row(
+                 /* row(
                     Icons.data_object_rounded,
                     'JSON · page data',
                     () => run(() => _exportCurrentPageJson(context)),
-                  ),
+                  ),*/
                   row(
                     Icons.folder_zip_rounded,
                     provider.selectedMusicPath != null

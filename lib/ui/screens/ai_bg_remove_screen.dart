@@ -12,19 +12,24 @@ import '../../network/provider/ai_hub_provider.dart';
 import '../../utils/theme/app.fonts.dart';
 
 class AiRemoveBgPage extends StatelessWidget {
-  const AiRemoveBgPage({super.key});
+  const AiRemoveBgPage({super.key, this.startWithChangeForm = false});
+
+  /// true: opens the "Change Background" screen directly (AI Image tool).
+  final bool startWithChangeForm;
 
   @override
   Widget build(BuildContext context) {
     return ChangeNotifierProvider<AiHubProvider>(
       create: (_) => AiHubProvider()..loadAiOperations(),
-      child: const AiRemoveBgScreen(),
+      child: AiRemoveBgScreen(startWithChangeForm: startWithChangeForm),
     );
   }
 }
 
 class AiRemoveBgScreen extends StatefulWidget {
-  const AiRemoveBgScreen({super.key});
+  const AiRemoveBgScreen({super.key, this.startWithChangeForm = false});
+
+  final bool startWithChangeForm;
 
   @override
   State<AiRemoveBgScreen> createState() => _AiRemoveBgScreenState();
@@ -47,8 +52,8 @@ class _AiRemoveBgScreenState extends State<AiRemoveBgScreen> {
 
   // Design-only state for the "Change Background" screens.
   // The upload / remove / download screens are driven by AiHubProvider.
-  bool _showChangeForm = false;
-  File? _changedImage; // TODO: set when a change-background API is connected
+  late bool _showChangeForm = widget.startWithChangeForm;
+  File? _changedImage; // result of the change-background API
   final TextEditingController _promptCtrl = TextEditingController();
   String _style = 'Studio';
   String _ratio = '1:1';
@@ -60,12 +65,16 @@ class _AiRemoveBgScreenState extends State<AiRemoveBgScreen> {
     super.dispose();
   }
 
-  bool get _hasLocalStep => _showChangeForm || _changedImage != null;
+  /// The form is a step to go back from only when it was opened from
+  /// the "background removed" screen.
+  bool get _canCloseForm => _showChangeForm && !widget.startWithChangeForm;
+
+  bool get _hasLocalStep => _canCloseForm || _changedImage != null;
 
   void _onBack() {
     if (_changedImage != null) {
       setState(() => _changedImage = null);
-    } else if (_showChangeForm) {
+    } else if (_canCloseForm) {
       setState(() => _showChangeForm = false);
     } else {
       Navigator.pop(context);
@@ -83,11 +92,11 @@ class _AiRemoveBgScreenState extends State<AiRemoveBgScreen> {
           },
           child: Scaffold(
             backgroundColor: Colors.white,
-           appBar: BackAppBar(
-            title: 'REMOVE BG',
-            onBack: _onBack,
-            trailing: _creditsBadge(provider),
-          ),
+            appBar: BackAppBar(
+              title: widget.startWithChangeForm ? 'AI IMAGE' : 'REMOVE BG',
+              onBack: _onBack,
+              trailing: _creditsBadge(provider),
+            ),
             body: SafeArea(
               child: SingleChildScrollView(
                 padding: const EdgeInsets.fromLTRB(16, 20, 16, 24),
@@ -101,7 +110,7 @@ class _AiRemoveBgScreenState extends State<AiRemoveBgScreen> {
   }
 
   Widget _body(BuildContext context, AiHubProvider provider) {
-    if (_changedImage != null) return _changedView(context);
+    if (_changedImage != null) return _changedView(context, provider);
     if (_showChangeForm) return _changeFormView(context, provider);
     if (provider.removedBgImage != null) return _removedView(context, provider);
     return _uploadView(context, provider);
@@ -116,7 +125,7 @@ class _AiRemoveBgScreenState extends State<AiRemoveBgScreen> {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-           Image.asset("assets/images/crown.png",width: 25,height: 25,),
+          Image.asset("assets/images/crown.png",width: 25,height: 25,),
           const SizedBox(width: 4),
           AppText(
             '${provider.availableCredits} Credits',
@@ -164,7 +173,11 @@ class _AiRemoveBgScreenState extends State<AiRemoveBgScreen> {
     );
   }
 
-  Widget _uploadBox(BuildContext context, AiHubProvider provider) {
+  Widget _uploadBox(
+      BuildContext context,
+      AiHubProvider provider, {
+        String title = 'Drag & drop your image',
+      }) {
     return InkWell(
       onTap: () => _showImagePicker(context, provider),
       borderRadius: BorderRadius.circular(14),
@@ -175,10 +188,10 @@ class _AiRemoveBgScreenState extends State<AiRemoveBgScreen> {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-               Image.asset('assets/images/bg_remove_image.png',height: 35,width: 35,),
+              Image.asset('assets/images/bg_remove_image.png',height: 35,width: 35,),
               const SizedBox(height: 10),
               AppText(
-                'Drag & drop your image',
+                title,
                 style: TextStyle(
                   fontSize: AppFontSize.fontSize13,
                   fontWeight: FontWeight.w600,
@@ -294,51 +307,15 @@ class _AiRemoveBgScreenState extends State<AiRemoveBgScreen> {
   // ───────────────────────── screen 4 : change background form ─────────────────────────
 
   Widget _changeFormView(BuildContext context, AiHubProvider provider) {
-    final fileName = (provider.selectedBgImage?.path ?? 'product-image.png')
-        .split(Platform.pathSeparator)
-        .last;
+    // BG removed image first; a newly picked image if the old one was closed.
+    final File? image = provider.removedBgImage ?? provider.selectedBgImage;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Align(
-          alignment: Alignment.centerLeft,
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            decoration: BoxDecoration(
-              color: pinkBg,
-              borderRadius: BorderRadius.circular(20),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(Icons.image_outlined, size: 18, color: accent),
-                const SizedBox(width: 8),
-                ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 190),
-                  child: AppText(
-                    fileName,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: AppFontSize.fontSize12,
-                      fontWeight: FontWeight.w500,
-                      color: Colors.black87,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                GestureDetector(
-                  onTap: () {
-                    provider.clearBackgroundImage();
-                    setState(() => _showChangeForm = false);
-                  },
-                  child: const Icon(Icons.close, size: 16, color: accent),
-                ),
-              ],
-            ),
-          ),
-        ),
+        image == null
+            ? _uploadBox(context, provider, title: 'Select from gallery')
+            : _formImageCard(provider, image),
         const SizedBox(height: 14),
         Container(
           padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
@@ -383,17 +360,113 @@ class _AiRemoveBgScreenState extends State<AiRemoveBgScreen> {
             ],
           ),
         ),
+        if (provider.changeBgError != null)
+          _errorText(provider.changeBgError!),
         const SizedBox(height: 14),
         _primaryButton(
           label: 'CHANGE BACKGROUND',
           creditText: '1 Credit',
+          loading: provider.isChangingBg,
+          loadingText: provider.changeBgStatus,
           onTap: () {
-            // TODO: connect the change-background API here. When the result
-            // file is ready: setState(() => _changedImage = file);
-            _usedPrompt = _promptCtrl.text.trim();
+            FocusScope.of(context).unfocus();
+            final prompt = _promptCtrl.text.trim();
+            if (image == null) {
+              _showError(context, 'Please select an image');
+              return;
+            }
+            if (prompt.isEmpty) {
+              _showError(context, 'Please describe the new background');
+              return;
+            }
+            _changeBackground(provider, image, prompt);
           },
         ),
       ],
+    );
+  }
+
+  Future<void> _changeBackground(
+      AiHubProvider provider,
+      File image,
+      String prompt,
+      ) async {
+    final previous = _changedImage;
+    final file = await provider.changeBackground(
+      image: image,
+      prompt: prompt,
+      style: _style,
+    );
+    // Ignore the result if the user went back or changed the image meanwhile.
+    if (file == null || !mounted || !_showChangeForm) return;
+    if (_changedImage != previous) return;
+    if (image != (provider.removedBgImage ?? provider.selectedBgImage)) return;
+    setState(() {
+      _usedPrompt = prompt;
+      _changedImage = file;
+    });
+  }
+
+  void _showError(BuildContext context, String message) {
+    AppToast.showOn(
+      Overlay.of(context, rootOverlay: true),
+      message,
+      type: ToastType.error,
+    );
+  }
+
+  Widget _errorText(String message) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 10),
+      child: Text(
+        message,
+        textAlign: TextAlign.center,
+        style: TextStyle(color: accent, fontSize: AppFontSize.fontSize12),
+      ),
+    );
+  }
+
+  Widget _formImageCard(AiHubProvider provider, File image) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(14),
+      child: Container(
+        height: 220,
+        foregroundDecoration: BoxDecoration(
+          border: Border.all(color: borderColor),
+          borderRadius: BorderRadius.circular(14),
+        ),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            CustomPaint(
+              painter: _CheckerPainter(),
+              child: Padding(
+                padding: const EdgeInsets.all(8),
+                child: Image.file(image, fit: BoxFit.contain),
+              ),
+            ),
+            Positioned(
+              right: 8,
+              top: 8,
+              child: GestureDetector(
+                // Stays on this screen and shows "Select from gallery".
+                onTap: provider.clearBackgroundImage,
+                child: Container(
+                  padding: const EdgeInsets.all(4),
+                  decoration: const BoxDecoration(
+                    color: Colors.white,
+                    shape: BoxShape.circle,
+                    boxShadow: [
+                      BoxShadow(color: Colors.black12, blurRadius: 4),
+                    ],
+                  ),
+                  child: const Icon(Icons.close, size: 16, color: accent),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -448,7 +521,7 @@ class _AiRemoveBgScreenState extends State<AiRemoveBgScreen> {
 
   // ───────────────────────── screen 5 : changed result ─────────────────────────
 
-  Widget _changedView(BuildContext context) {
+  Widget _changedView(BuildContext context, AiHubProvider provider) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -472,7 +545,7 @@ class _AiRemoveBgScreenState extends State<AiRemoveBgScreen> {
           borderRadius: BorderRadius.circular(14),
           child: AspectRatio(
             aspectRatio: _ratioValue(_ratio),
-            child: Image.file(_changedImage!, fit: BoxFit.cover),
+            child: Image.file(_changedImage!, fit: BoxFit.contain),
           ),
         ),
         const SizedBox(height: 10),
@@ -495,21 +568,42 @@ class _AiRemoveBgScreenState extends State<AiRemoveBgScreen> {
           ),
         ),
         const SizedBox(height: 14),
+        if (provider.changeBgError != null) ...[
+          _errorText(provider.changeBgError!),
+          const SizedBox(height: 10),
+        ],
         _outlinedButton(
           label: 'REGENERATE',
           creditText: '1 Credit',
+          loading: provider.isChangingBg,
+          loadingText: provider.changeBgStatus,
           onTap: () {
-            // TODO: call the change-background API again
+            final image = provider.removedBgImage ?? provider.selectedBgImage;
+            if (image == null) return;
+            _changeBackground(provider, image, _usedPrompt);
           },
         ),
         const SizedBox(height: 10),
         _primaryButton(
           label: 'DOWNLOAD',
-          onTap: () {
-            // TODO: save _changedImage to the gallery
-          },
+          onTap: () => _downloadChanged(context, provider),
         ),
       ],
+    );
+  }
+
+  Future<void> _downloadChanged(
+      BuildContext context,
+      AiHubProvider provider,
+      ) async {
+    final image = _changedImage;
+    if (image == null) return;
+    final overlay = Overlay.of(context, rootOverlay: true);
+    final saved = await provider.saveImage(image);
+    AppToast.showOn(
+      overlay,
+      saved ? 'Image saved to gallery' : 'Failed to save image',
+      type: saved ? ToastType.success : ToastType.error,
     );
   }
 
@@ -563,6 +657,8 @@ class _AiRemoveBgScreenState extends State<AiRemoveBgScreen> {
   Widget _outlinedButton({
     required String label,
     String? creditText,
+    bool loading = false,
+    String? loadingText,
     required VoidCallback onTap,
   }) {
     return ButtonWidget(
@@ -572,6 +668,8 @@ class _AiRemoveBgScreenState extends State<AiRemoveBgScreen> {
       title: label,
       subTitle: creditText,
       loaderColor: accent,
+      isLoading: loading,
+      loadingText: loadingText,
       textStyle: TextStyle(
         color: accent,
         fontSize: AppFontSize.fontSize14,

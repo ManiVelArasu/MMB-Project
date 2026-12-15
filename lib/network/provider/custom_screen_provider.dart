@@ -15,7 +15,7 @@ class CustomScreenProvider extends ChangeNotifier {
       title: "Magic Media",
       subtitle: "Create product backgrounds with AI",
       imagePath: 'assets/images/ai_image.png',
-      routeName: '',
+      routeName: '/AiImageGeneratorPage',
     ),
     AIToolModel(
       title: "BG Remover",
@@ -27,7 +27,7 @@ class CustomScreenProvider extends ChangeNotifier {
       title: "AI Image",
       subtitle: "Generate Images\nusing AI",
       imagePath: 'assets/images/magic_media.png',
-      routeName: "",
+      routeName: "/AiImage",
     ),
     AIToolModel(
       title: "Captions",
@@ -45,7 +45,7 @@ class CustomScreenProvider extends ChangeNotifier {
       title: "Text to Audio",
       subtitle: "Convert text into natural AI voiceovers",
       imagePath: 'assets/images/text_to_audio.png',
-      routeName: "/TextToVoiceScreen",
+      routeName: "",
     ),
     AIToolModel(
       title: "Translate",

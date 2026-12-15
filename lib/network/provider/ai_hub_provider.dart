@@ -255,11 +255,7 @@ class AiHubProvider extends ChangeNotifier {
 
   // ---------------- IMAGE GENERATOR ----------------
 
-  final TextEditingController promptImageController = TextEditingController(
-    text:
-    'A premium coffee shop interior with warm lighting, '
-        'modern furniture and a cup of cappuccino on the table',
-  );
+  final TextEditingController promptImageController = TextEditingController();
 
   String selectedStyle = 'Realistic';
   String selectedRatio = '1:1';
@@ -268,6 +264,9 @@ class AiHubProvider extends ChangeNotifier {
 
   bool isGeneratingImage = false;
   String? generatedImageUrl;
+
+  /// Ratio of the image on screen (the chips may change after generating).
+  String generatedImageRatio = '1:1';
   String? errorMessage;
 
   final List<String> styles = const [
@@ -278,7 +277,7 @@ class AiHubProvider extends ChangeNotifier {
     'Cinematic',
   ];
 
-  final List<String> ratios = const ['1:1', '16:9', '9:16', '4:3'];
+  final List<String> ratios = const ['1:1', '4:5', '9:16', '16:9'];
 
   final List<String> languages = const ['English', 'Tamil', 'Hindi'];
 
@@ -347,14 +346,15 @@ class AiHubProvider extends ChangeNotifier {
     }
 
     isGeneratingImage = true;
+    final ratio = selectedRatio;
     errorMessage = null;
     notifyListeners();
 
     try {
       // 1. POST ai/operations/image.standard
       final start = await AiRepository.instance.generateImage(
-        prompt: _imagePrompt(),
-        aspectRatio: selectedRatio,
+        prompt: promptImageController.text.trim(),
+        aspectRatio: ratio,
       );
       if (!start.isSuccess) {
         throw _BgError(start.error?.message ?? 'Unable to start AI job.');
@@ -373,6 +373,7 @@ class AiHubProvider extends ChangeNotifier {
       if (output == null) return false;
 
       generatedImageUrl = _fullUrl(output);
+      generatedImageRatio = ratio;
       return true;
     } on _BgError catch (e) {
       errorMessage = e.message;
@@ -388,10 +389,6 @@ class AiHubProvider extends ChangeNotifier {
       loadCredits(); // latest balance from the server
     }
   }
-
-  /// Prompt + the selected style. Aspect ratio is sent as its own field.
-  String _imagePrompt() =>
-      '${promptImageController.text.trim()}. Style: $selectedStyle.';
 
   Future<bool> regenerateImage() async {
     return generateImage();
@@ -421,6 +418,7 @@ class AiHubProvider extends ChangeNotifier {
 
       selectedBgImage = File(pickedFile.path);
       removedBgImage = null;
+      changeBgError = null;
 
       notifyListeners();
     } catch (e) {
@@ -433,6 +431,7 @@ class AiHubProvider extends ChangeNotifier {
     selectedBgImage = null;
     removedBgImage = null;
     bgErrorMessage = null;
+    changeBgError = null;
     notifyListeners();
   }
 
@@ -537,6 +536,96 @@ class AiHubProvider extends ChangeNotifier {
     } finally {
       isRemovingBackground = false;
       bgStatus = '';
+      notifyListeners();
+      loadCredits();
+    }
+  }
+
+  // ---------------- CHANGE BACKGROUND ----------------
+
+  bool isChangingBg = false;
+  String? changeBgError;
+
+  /// Shown on the button: "UPLOADING IMAGE..." / "CHANGING BACKGROUND..."
+  String changeBgStatus = '';
+
+  /// upload -> image.product_background -> poll job -> download.
+  /// Returns the new image, or null on failure (see [changeBgError]).
+  Future<File?> changeBackground({
+    required File image,
+    required String prompt,
+    required String style,
+  }) async {
+    if (isChangingBg) return null;
+
+    if (creditsLoaded &&
+        !isUnlimitedCredits &&
+        availableCredits < creditsPerImage) {
+      changeBgError = 'Not enough AI credits.';
+      notifyListeners();
+      return null;
+    }
+
+    isChangingBg = true;
+    changeBgError = null;
+    changeBgStatus = 'UPLOADING IMAGE...';
+    notifyListeners();
+
+    try {
+      if (await image.length() > 10 * 1024 * 1024) {
+        throw const _BgError('Image must be smaller than 10MB.');
+      }
+
+      // 1. upload and get the GUID of the upload
+      final upload = await _uploadBgImage(image);
+      var uploadUid = _uploadUid(upload.data, upload.key);
+      if (uploadUid.isEmpty) {
+        final library = await AiRepository.instance.mediaLibrary();
+        uploadUid = _uploadUid(library.data, upload.key);
+      }
+      if (uploadUid.isEmpty) {
+        throw const _BgError('Uploaded image id not found.');
+      }
+      if (_disposed) return null;
+
+      // 2. POST ai/operations/image.product_background
+      changeBgStatus = 'CHANGING BACKGROUND...';
+      notifyListeners();
+
+      // The API has no style field, so the style goes inside the prompt.
+      final start = await AiRepository.instance.changeBackground(
+        productImage: uploadUid,
+        prompt: '$prompt. Style: $style.',
+      );
+      if (!start.isSuccess) {
+        throw _BgError(start.error?.message ?? 'Unable to start AI job.');
+      }
+      debugPrint('Change BG start: ${start.data}');
+
+      final jobId = _jobId(start.data);
+      if (jobId.isEmpty) throw const _BgError('Job id not found.');
+
+      // 3. jobs/{id} until finished
+      final output = await _waitForJob(
+        jobId,
+        isCancelled: () => _disposed,
+        failureMessage: 'Background change failed.',
+      );
+      if (output == null) return null;
+
+      // 4. download the result
+      return await _downloadResult(output, prefix: 'ai_background');
+    } on _BgError catch (e) {
+      changeBgError = e.message;
+      return null;
+    } catch (e, stackTrace) {
+      debugPrint('Change background error: $e');
+      debugPrintStack(stackTrace: stackTrace);
+      changeBgError = 'Background change failed.';
+      return null;
+    } finally {
+      isChangingBg = false;
+      changeBgStatus = '';
       notifyListeners();
       loadCredits();
     }
@@ -805,6 +894,17 @@ class AiHubProvider extends ChangeNotifier {
     } finally {
       isDownloading = false;
       notifyListeners();
+    }
+  }
+
+  /// Saves any local image to the gallery. Returns true on success.
+  Future<bool> saveImage(File image) async {
+    try {
+      await _saveToGallery(image);
+      return true;
+    } catch (e) {
+      debugPrint('Save to gallery error: $e');
+      return false;
     }
   }
 

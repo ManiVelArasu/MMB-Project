@@ -26,6 +26,16 @@ class AiRepository {
     {"image": uploadUid}, // GUID of the upload
   );
 
+  /// POST ai/operations/image.product_background -> job id
+  /// Body: {"product_image": "<upload GUID>", "prompt": "..."}
+  Future<ApiResult<dynamic>> changeBackground({
+    required String productImage,
+    required String prompt,
+  }) => _operation('image.product_background', {
+    "product_image": productImage,
+    "prompt": prompt,
+  });
+
   /// POST ai/operations/image.standard  -> job id
   /// Body: {"aspect_ratio": "9:16", "prompt": "..."}
   Future<ApiResult<dynamic>> generateImage({
@@ -52,9 +62,9 @@ class AiRepository {
 
   /// The API requires an `Idempotency-Key` header (unique per request).
   Future<ApiResult<dynamic>> _operation(
-    String name,
-    Map<String, dynamic> body,
-  ) {
+      String name,
+      Map<String, dynamic> body,
+      ) {
     return ApiRepository.instance.request<dynamic>(
       config: ApiRequestConfig(
         endpoint: ApiEndpoints.aiOperation(name),
@@ -80,9 +90,9 @@ class AiRepository {
   }
 
   Future<ApiResult<dynamic>> _get(
-    String endpoint, {
-    Map<String, dynamic>? query,
-  }) {
+      String endpoint, {
+        Map<String, dynamic>? query,
+      }) {
     return ApiRepository.instance.request<dynamic>(
       config: ApiRequestConfig(
         endpoint: endpoint,
