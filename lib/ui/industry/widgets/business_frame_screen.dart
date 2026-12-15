@@ -681,12 +681,17 @@ class _BusinessFramesViewState extends State<BusinessFramesView> {
                   ],
 
                   // Categories from API (Branding / Promotional ...)
+                  // Categories from API (Branding / Promotional ...)
                   if (_selectedTab != _myFramesTab)
-                    FrameCategoryChips(
-                      categories: profile.selectedFrameCategories,
-                      isLoading: profile.isCategoriesLoading,
-                      selectedIndex: _selectedCategory,
-                      onTap: _onCategoryTap,
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      physics: const BouncingScrollPhysics(),
+                      child: FrameCategoryChips(
+                        categories: profile.selectedFrameCategories,
+                        isLoading: profile.isCategoriesLoading,
+                        selectedIndex: _selectedCategory,
+                        onTap: _onCategoryTap,
+                      ),
                     ),
                   SizedBox(height: 20.h),
 
