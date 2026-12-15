@@ -78,7 +78,7 @@ class LoginScreen extends StatelessWidget {
                           const SizedBox(height: 6),
 
                           TextFormField(
-                            keyboardType: TextInputType.phone,
+                            keyboardType: TextInputType.number,
                             onChanged: authProvider.updateMobile,
                             maxLength: 10,
                             decoration: const InputDecoration(

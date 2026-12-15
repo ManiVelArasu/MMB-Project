@@ -36,14 +36,14 @@ class CommonShareBottomSheet {
   onTap: onInstagram),
   ShareItem('Facebook', Icons.facebook_rounded,
   onTap: onFacebook),
-  ShareItem('X (Twitter)', Icons.close_rounded,
+ /* ShareItem('X (Twitter)', Icons.close_rounded,
   onTap: onX),
   ShareItem('LinkedIn', Icons.link_rounded,
   onTap: onLinkedIn),
   ShareItem('Pinterest', Icons.push_pin_rounded,
   onTap: onPinterest),
   ShareItem('Boost', Icons.rocket_launch_rounded,
-  onTap: onBoost),
+  onTap: onBoost),*/
   ];
 
   final messageItems = <ShareItem>[
@@ -120,7 +120,7 @@ class CommonShareBottomSheet {
                     isDark: isDark,
                   ),
                   SizedBox(height: 16.h),
-                  _section(
+                 /* _section(
                     context: sheetContext,
                     title: 'Message',
                     items: messageItems,
@@ -132,7 +132,7 @@ class CommonShareBottomSheet {
                     title: 'Manage',
                     items: manageItems ,
                     isDark: isDark,
-                  ),
+                  ),*/
                 ],
               ),
             ),

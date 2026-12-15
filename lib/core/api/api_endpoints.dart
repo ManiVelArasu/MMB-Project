@@ -3,7 +3,7 @@ class ApiEndpoints {
 
   static const String baseUrl =
       'https://lightslategray-llama-976293.hostingersite.com/api/v1';
-  /*static const String baseUrl =
+/*  static const String baseUrl =
       'https://api.makemybrand.live/api/v1';*/
   // ── Asset Categories ──────────────────────────────────────
   static const String assetCategories = '/asset-categories';

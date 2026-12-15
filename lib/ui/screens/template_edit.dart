@@ -710,11 +710,13 @@ class _EditorViewState extends State<EditorView> {
     File? result;
     try {
       final file = await _itemImageFile(source);
-      _ai.selectedBgImage = file; // removeImageBackground() idha thaan use pannum
+      _ai.selectedBgImage =
+          file; // removeImageBackground() idha thaan use pannum
       _ai.removedBgImage = null;
       final ok = await _ai.removeImageBackground();
       result = ok ? _ai.removedBgImage : null;
-      if (result == null) error = _ai.bgErrorMessage ?? 'Background removal failed.';
+      if (result == null)
+        error = _ai.bgErrorMessage ?? 'Background removal failed.';
     } catch (e) {
       debugPrint('Editor remove bg error: $e');
       error = 'Unable to load the image.';
@@ -1264,6 +1266,53 @@ class _EditorViewState extends State<EditorView> {
         );
       },
     );
+  }
+
+  /// Locked shape tapped. Returns true when the user opened the plan screen
+  /// and came back.
+  Future<bool> _showPremiumShapeDialog(BuildContext context) async {
+    final visited = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const AppText(
+          'Premium Shape',
+          style: TextStyle(fontWeight: FontWeight.bold),
+        ),
+        content: const AppText(
+          'This shape is locked. Please pay for a premium plan to use it.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const AppText('Not Now'),
+          ),
+          ElevatedButton(
+            onPressed: () async {
+              final bool hasActivePlan = await PlanProvider()
+                  .fetchMySubscription();
+              if (!dialogContext.mounted) return;
+
+              if (hasActivePlan) {
+                await Navigator.pushNamed(
+                  dialogContext,
+                  '/MySubscriptionScreen',
+                );
+              } else {
+                await Navigator.pushNamed(
+                  dialogContext,
+                  '/FreePlanScreen',
+                  arguments: {'showSkip': true},
+                );
+              }
+              if (dialogContext.mounted) Navigator.pop(dialogContext, true);
+            },
+            child: const AppText('Buy Premium'),
+          ),
+        ],
+      ),
+    );
+    return visited == true;
   }
 
   void _enableProjectAutoSave() {
@@ -2015,8 +2064,7 @@ class _EditorViewState extends State<EditorView> {
           child: Switch(
             value: _showBrandFrame.value,
             activeTrackColor: accent,
-            materialTapTargetSize:
-            MaterialTapTargetSize.shrinkWrap,
+            materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
             onChanged: _setBrandFrameVisible,
           ),
         );
@@ -2273,10 +2321,7 @@ class _EditorViewState extends State<EditorView> {
 
                             const SizedBox(width: 8),
 
-                            _sheetCloseButton(
-                              modalContext,
-                              isDark: isDark,
-                            ),
+                            _sheetCloseButton(modalContext, isDark: isDark),
                           ],
                         ),
                       ),
@@ -3220,6 +3265,7 @@ class _EditorViewState extends State<EditorView> {
               String url, {
               bool locked = false,
               VoidCallback? onTap,
+              VoidCallback? onLockedTap,
             }) {
               final isLocalShape = url.startsWith('assets/shapes/');
               final bool isSvg = url
@@ -3284,7 +3330,7 @@ class _EditorViewState extends State<EditorView> {
 
               return GestureDetector(
                 onTap: locked
-                    ? null
+                    ? onLockedTap
                     : onTap ??
                           () {
                             if (isLocalShape) {
@@ -3366,6 +3412,23 @@ class _EditorViewState extends State<EditorView> {
               return elementCard(
                 previewUrl,
                 locked: item.isLocked,
+                onLockedTap: !isShape
+                    ? null
+                    : () async {
+                        final visited = await _showPremiumShapeDialog(
+                          sheetContext,
+                        );
+                        if (!visited || !sheetOpen || !sheetContext.mounted) {
+                          return;
+                        }
+                        // Shapes API again, loader while it runs.
+                        final reload = provider.reloadShapes();
+                        setSheetState(() {});
+                        await reload;
+                        if (sheetOpen && sheetContext.mounted) {
+                          setSheetState(() {});
+                        }
+                      },
                 onTap: item.isLocked
                     ? null
                     : () async {
@@ -5307,7 +5370,7 @@ class _EditorViewState extends State<EditorView> {
               repeat: true,
             ),
             const SizedBox(height: 12),
-            
+
             AppText(
               label,
               style: TextStyle(
@@ -6999,26 +7062,31 @@ class _EditorViewState extends State<EditorView> {
 
         return Positioned.fill(
           child: IgnorePointer(
-          child: FrameContentView(
-            content: fc,
-            showSlots: true,
-            slotTexts: f.slotTexts,
-            // 1) picked logo  2) profile / business image  3) null -> designer logo
-            logoBuilder: (w, h) {
-              final file = f.logoFile;
-              if (file != null) {
-                return Image.file(file, width: w, height: h, fit: BoxFit.contain);
-              }
-              if (f.logoUrl.isNotEmpty) {
-                return SizedBox(
-                  width: w,
-                  height: h,
-                  child: FrameImage(url: f.logoUrl, fit: BoxFit.contain),
-                );
-              }
-              return null;
-            },
-          ),
+            child: FrameContentView(
+              content: fc,
+              showSlots: true,
+              slotTexts: f.slotTexts,
+              // 1) picked logo  2) profile / business image  3) null -> designer logo
+              logoBuilder: (w, h) {
+                final file = f.logoFile;
+                if (file != null) {
+                  return Image.file(
+                    file,
+                    width: w,
+                    height: h,
+                    fit: BoxFit.contain,
+                  );
+                }
+                if (f.logoUrl.isNotEmpty) {
+                  return SizedBox(
+                    width: w,
+                    height: h,
+                    child: FrameImage(url: f.logoUrl, fit: BoxFit.contain),
+                  );
+                }
+                return null;
+              },
+            ),
           ),
         );
       },
@@ -7761,9 +7829,8 @@ class _EditorViewState extends State<EditorView> {
                         'Clockwise',
                         Icons.rotate_right_rounded,
                         anim.clockwise,
-                        () => provider.setSelectedGroupAnimation(
-                          clockwise: true,
-                        ),
+                        () =>
+                            provider.setSelectedGroupAnimation(clockwise: true),
                       ),
                       chip(
                         'Anticlockwise',
@@ -8085,7 +8152,7 @@ class _EditorViewState extends State<EditorView> {
                           FittedBox(
                             fit: BoxFit.scaleDown,
                             child: AppText(
-                              'Group elements',
+                              'Group',
                               maxLines: 1,
                               style: TextStyle(
                                 fontSize: AppFontSize.fontSize9,
@@ -9915,6 +9982,50 @@ class _EditorViewState extends State<EditorView> {
                   ),
                 ),
               );
+          Widget weightChip(String label, FontWeight w) {
+            final selected = provider.textWeight(id) == w;
+            return Expanded(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 3),
+                child: InkWell(
+                  onTap: () {
+                    provider.setTextWeight(id, w);
+                    setSheetState(() {});
+                  },
+                  borderRadius: BorderRadius.circular(12),
+                  child: Container(
+                    height: 43,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: selected
+                          ? const Color(0xFFFFE5E5)
+                          : (isDark
+                                ? const Color(0xFF292B31)
+                                : const Color(0xFFF2F2F2)),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: selected ? Colors.red : Colors.transparent,
+                        width: 1.2,
+                      ),
+                    ),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        label,
+                        maxLines: 1,
+                        style: TextStyle(
+                          color: selected ? Colors.red : fg,
+                          fontSize: 12,
+                          fontWeight: w,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            );
+          }
+
           Widget sliderRow(
             String title,
             double value,
@@ -10046,7 +10157,7 @@ class _EditorViewState extends State<EditorView> {
                       children: [
                         iconButton(
                           Icons.format_bold_rounded,
-                          provider.textWeight(id) == FontWeight.bold,
+                          provider.textWeight(id).value >= 700,
                           () => provider.toggleTextBold(id),
                         ),
                         // "Tт": toggles UPPERCASE <-> normal case.
@@ -10071,6 +10182,21 @@ class _EditorViewState extends State<EditorView> {
                           provider.textStrike(id),
                           () => provider.toggleTextStrike(id),
                         ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    // Weight: Regular 400 / Bold 700 / Extra Bold 800 / Black 900
+                    Row(
+                      children: [
+                        weightChip('Thin', FontWeight.w100),
+                        weightChip('Extra Light', FontWeight.w200),
+                        weightChip('Light', FontWeight.w300),
+                        weightChip('Regular', FontWeight.w400),
+                        weightChip('Medium', FontWeight.w500),
+                        weightChip('Semi Bold', FontWeight.w600),
+                        weightChip('Bold', FontWeight.w700),
+                        weightChip('Extra Bold', FontWeight.w800),
+                        weightChip('Black', FontWeight.w900),
                       ],
                     ),
                     const SizedBox(height: 12),
@@ -14284,18 +14410,18 @@ class _EditorViewState extends State<EditorView> {
                     ),
                   ],
                   divider(),
-                 /* row(
+                  /* row(
                     Icons.data_object_rounded,
                     'JSON · page data',
                     () => run(() => _exportCurrentPageJson(context)),
                   ),*/
-                  row(
+                  /* row(
                     Icons.folder_zip_rounded,
                     provider.selectedMusicPath != null
                         ? 'ZIP · JSON + PNG + Music'
                         : 'ZIP · JSON + PNG',
                     () => run(() => _exportCurrentPageZip(context)),
-                  ),
+                  ),*/
                   const SizedBox(height: 8),
                 ],
               ),
@@ -15159,10 +15285,14 @@ class _TransformSelectionOverlayState
   static _TransformSelectionOverlayState? _resizeOwner;
   static Alignment? _resizeHandle;
 
+  // Live "w: .. h: .." tooltip shown while a text side handle is dragged.
+  String? _dragLabel;
+
   void _endResize(Alignment alignment) {
     if (!identical(_resizeOwner, this) || _resizeHandle != alignment) return;
     _resizeOwner = null;
     _resizeHandle = null;
+    if (_dragLabel != null && mounted) setState(() => _dragLabel = null);
     _provider.commitTransform();
   }
 
@@ -15239,10 +15369,6 @@ class _TransformSelectionOverlayState
         worldC - _rot((vis.center - Offset(bw / 2, bh / 2)) * scale, rot);
     return itemCentre - Offset(bw * scale / 2, bh * scale / 2);
   }
-
-  // Includes API Fabric Textboxes (auto-wrapping at their width).
-  bool get _isMultilineText =>
-      _isText && EditableItemWidget.isMultilineText(widget.item, _provider);
 
   // Text uses the very same measurement as the rendered text widget, so the
   // box, the rotation pivot and the drawn glyphs can never disagree.
@@ -15490,7 +15616,7 @@ class _TransformSelectionOverlayState
             ),
 
             // Side knobs.
-            if (sideLenV >= 14) ...[
+            if (!_isText && sideLenV >= 14) ...[
               _handle(
                 alignment: Alignment.centerLeft,
                 box: bs,
@@ -15552,53 +15678,80 @@ class _TransformSelectionOverlayState
               ),
             ),
 
+            // Text side pills (Canva style): drag = the box gets wider /
+            // narrower, the text wraps and the height follows. Drawn after
+            // the corners so they win the touch on small, one-line text.
+            if (_isText) ...[
+              _handle(
+                alignment: Alignment.centerLeft,
+                box: bs,
+                hit: Rect.fromLTRB(
+                  -outer,
+                  sideLenV >= 14 ? insetY : height / 2 - 22.0,
+                  innerX,
+                  sideLenV >= 14 ? height - insetY : height / 2 + 22.0,
+                ),
+              ),
+              _handle(
+                alignment: Alignment.centerRight,
+                box: bs,
+                hit: Rect.fromLTRB(
+                  width - innerX,
+                  sideLenV >= 14 ? insetY : height / 2 - 22.0,
+                  width + outer,
+                  sideLenV >= 14 ? height - insetY : height / 2 + 22.0,
+                ),
+              ),
+            ],
+
             // Rotate (below the box).
-            _actionButton(
-              center: rotateCenter,
-              icon: Icons.rotate_right_rounded,
-              background: Colors.white,
-              foreground: Colors.black87,
-              onPanStart: (details) {
-                _startRotation = _rotation;
-                final v0 = _vis;
-                _gMasked = v0 != null;
-                _gVisLocal = v0 ?? Rect.zero;
-                if (v0 != null) {
-                  _rotWorldCentre =
-                      _selTopLeft + Offset(_selW, _selH) * (_itemScale / 2);
-                }
-                _rotationCenterGlobal = _globalCenter();
-                _rotationStartAngle = math.atan2(
-                  details.globalPosition.dy - _rotationCenterGlobal.dy,
-                  details.globalPosition.dx - _rotationCenterGlobal.dx,
-                );
-              },
-              onPanUpdate: (details) {
-                final currentAngle = math.atan2(
-                  details.globalPosition.dy - _rotationCenterGlobal.dy,
-                  details.globalPosition.dx - _rotationCenterGlobal.dx,
-                );
-                final newRot =
-                    _startRotation +
-                    _normalizeAngle(currentAngle - _rotationStartAngle);
-                _provider.updateItemTransform(
-                  itemId,
-                  rotation: newRot,
-                  // Masked image: rotate around the visible part's centre.
-                  position: _gMasked
-                      ? _itemPosForSelCentre(
-                          _rotWorldCentre,
-                          _gVisLocal,
-                          _itemScale,
-                          newRot,
-                        )
-                      : null,
-                );
-              },
-            ),
+            if (_dragLabel == null)
+              _actionButton(
+                center: rotateCenter,
+                icon: Icons.rotate_right_rounded,
+                background: Colors.white,
+                foreground: Colors.black87,
+                onPanStart: (details) {
+                  _startRotation = _rotation;
+                  final v0 = _vis;
+                  _gMasked = v0 != null;
+                  _gVisLocal = v0 ?? Rect.zero;
+                  if (v0 != null) {
+                    _rotWorldCentre =
+                        _selTopLeft + Offset(_selW, _selH) * (_itemScale / 2);
+                  }
+                  _rotationCenterGlobal = _globalCenter();
+                  _rotationStartAngle = math.atan2(
+                    details.globalPosition.dy - _rotationCenterGlobal.dy,
+                    details.globalPosition.dx - _rotationCenterGlobal.dx,
+                  );
+                },
+                onPanUpdate: (details) {
+                  final currentAngle = math.atan2(
+                    details.globalPosition.dy - _rotationCenterGlobal.dy,
+                    details.globalPosition.dx - _rotationCenterGlobal.dx,
+                  );
+                  final newRot =
+                      _startRotation +
+                      _normalizeAngle(currentAngle - _rotationStartAngle);
+                  _provider.updateItemTransform(
+                    itemId,
+                    rotation: newRot,
+                    // Masked image: rotate around the visible part's centre.
+                    position: _gMasked
+                        ? _itemPosForSelCentre(
+                            _rotWorldCentre,
+                            _gVisLocal,
+                            _itemScale,
+                            newRot,
+                          )
+                        : null,
+                  );
+                },
+              ),
 
             // Move handle (text only): drag it to move the text anywhere.
-            if (_isText)
+            if (_isText && _dragLabel == null)
               _actionButton(
                 center: moveCenter,
                 icon: Icons.open_with_rounded,
@@ -15645,7 +15798,41 @@ class _TransformSelectionOverlayState
             clipBehavior: Clip.none,
             children: [
               rotatedBox,
-              Positioned(left: left, top: top, child: toolbar),
+              if (_dragLabel == null)
+                Positioned(left: left, top: top, child: toolbar),
+              if (_dragLabel != null)
+                Positioned(
+                  left: (cx - 80)
+                      .clamp(0.0, math.max(0.0, vw - 160))
+                      .toDouble(),
+                  width: 160,
+                  top: (cy + ey + 18)
+                      .clamp(6.0, math.max(6.0, vh - 40))
+                      .toDouble(),
+                  child: IgnorePointer(
+                    child: Center(
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 7,
+                        ),
+                        decoration: BoxDecoration(
+                          color: const Color(0xE61F2226),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Text(
+                          _dragLabel!,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            decoration: TextDecoration.none,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
             ],
           );
         },
@@ -15791,7 +15978,11 @@ class _TransformSelectionOverlayState
                       top: py,
                       child: FractionalTranslation(
                         translation: const Offset(-0.5, -0.5),
-                        child: _ResizeHandleVisual(alignment: alignment),
+                        child: _ResizeHandleVisual(
+                          alignment: alignment,
+                          verticalPill:
+                              _isText && alignment.y == 0 && alignment.x != 0,
+                        ),
                       ),
                     ),
                   ],
@@ -15805,7 +15996,11 @@ class _TransformSelectionOverlayState
                     top: py,
                     child: FractionalTranslation(
                       translation: const Offset(-0.5, -0.5),
-                      child: _ResizeHandleVisual(alignment: alignment),
+                      child: _ResizeHandleVisual(
+                        alignment: alignment,
+                        verticalPill:
+                            _isText && alignment.y == 0 && alignment.x != 0,
+                      ),
                     ),
                   ),
                 ],
@@ -15843,12 +16038,17 @@ class _TransformSelectionOverlayState
 
     // Side handles stretch (images/shapes; multi-line text wraps). Everything
     // else - corners, and sides of single-line text - scales uniformly.
-    final stretchX = !_gMasked && hy == 0 && (!_isText || _isMultilineText);
+    // Curved text keeps the uniform scale (its box is the arc, not a column).
+    final curvedText =
+        _isText && _provider.textEffect(id).type == TextEffectType.curve;
+    // Side handles stretch the width (text wraps, height follows) for every
+    // text and image; corners always scale uniformly.
+    final stretchX = !_gMasked && hy == 0 && !curvedText;
     final stretchY = !_gMasked && hx == 0 && !_isText;
 
     if (stretchX) {
       final newItemW = ((w0 + hx * local.dx) / _gStartScale)
-          .clamp(12.0, 4000.0)
+          .clamp(_isText ? 24.0 : 12.0, 4000.0)
           .toDouble();
       Size s1;
       if (_isText) {
@@ -15856,8 +16056,14 @@ class _TransformSelectionOverlayState
           item,
           _provider,
           widthOverride: newItemW,
+          forceWrap: true,
         );
         s1 = Size(box.width * _gStartScale, box.height * _gStartScale);
+        final label =
+            'w: ${s1.width.toStringAsFixed(1)} h: ${s1.height.toStringAsFixed(1)}';
+        if (_dragLabel != label && mounted) {
+          setState(() => _dragLabel = label);
+        }
       } else {
         s1 = Size(newItemW * _gStartScale, h0);
       }
@@ -15876,6 +16082,7 @@ class _TransformSelectionOverlayState
           rot: _gStartRot,
         ),
         clampToFrame: false,
+        wrapText: _isText,
       );
       return;
     }
@@ -16031,13 +16238,30 @@ class _MaskBoundsCache extends ChangeNotifier {
 class _ResizeHandleVisual extends StatelessWidget {
   final Alignment alignment;
 
-  const _ResizeHandleVisual({required this.alignment});
+  /// Tall thin pill used on the left / right edge of a text box.
+  final bool verticalPill;
+
+  const _ResizeHandleVisual({
+    required this.alignment,
+    this.verticalPill = false,
+  });
 
   @override
   Widget build(BuildContext context) {
     const shadow = [
       BoxShadow(color: Color(0x40000000), blurRadius: 4, offset: Offset(0, 1)),
     ];
+    if (verticalPill) {
+      return Container(
+        width: 8,
+        height: 26,
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(4),
+          boxShadow: shadow,
+        ),
+      );
+    }
     // Top / bottom: white pill. Everything else: white round knob.
     if (alignment.x == 0) {
       return Container(

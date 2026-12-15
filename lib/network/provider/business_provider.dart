@@ -11,6 +11,11 @@ import 'package:path_provider/path_provider.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../Api Model/me_api.dart';
+import '../../core/api/api_endpoints.dart';
+import '../../core/api/api_repository.dart';
+import '../../core/api/enums/api_method.dart';
+import '../../core/api/models/api_request_config.dart';
+import '../../core/api/models/api_result.dart';
 import '../../Repository/business_repository.dart';
 import '../../Repository/get_me_repository.dart';
 import '../../Repository/image_upload_repository.dart';
@@ -216,6 +221,50 @@ class BusinessProvider extends ChangeNotifier {
   void setBusinessUid(String uid) {
     _businessUid = uid;
     notifyListeners();
+  }
+
+  /// GET /businesses -> this user's business uid. Saves it in
+  /// SharedPreferences too. Returns null when there is none or on failure.
+  Future<String?> fetchBusinessUid() async {
+    try {
+      final result = await ApiRepository.instance.request<Map<String, dynamic>>(
+        config: ApiRequestConfig(
+          endpoint: ApiEndpoints.Business,
+          method: ApiMethod.get,
+        ),
+        fromJson: (json) => Map<String, dynamic>.from(json as Map),
+      );
+
+      String? uid;
+      result.when(
+        success: (response) {
+          debugPrint('🏢 BUSINESS API RESPONSE: $response');
+
+          // Accepts {data: [..]}, {data: {..}} and {data: {items: [..]}}
+          dynamic data = response['data'] ?? response;
+          if (data is Map && data['items'] is List) data = data['items'];
+          if (data is List) data = data.isNotEmpty ? data.first : null;
+          if (data is Map) uid = data['uid']?.toString().trim();
+        },
+        failure: (error) {
+          _errorMessage = error.message;
+          debugPrint('❌ Business fetch failed: ${error.message}');
+        },
+      );
+
+      if (uid == null || uid!.isEmpty) return null;
+
+      _businessUid = uid;
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('business_uid', uid!);
+
+      debugPrint('🏢 BUSINESS UID = $uid');
+      notifyListeners();
+      return uid;
+    } catch (e) {
+      debugPrint('❌ fetchBusinessUid error: $e');
+      return null;
+    }
   }
 
   // ------------------------------------------------------------

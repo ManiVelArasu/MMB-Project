@@ -35,6 +35,9 @@ class _BusinessDetailsScreenState
     extends State<BusinessDetailsScreen> {
   bool _isLoadingMe = true;
 
+  /// Business uid from the business API (business accounts only).
+  String? _fetchedBusinessUid;
+
   @override
   void initState() {
     super.initState();
@@ -76,6 +79,15 @@ class _BusinessDetailsScreenState
       await context.read<BusinessProvider>().loadSavedData();
 
       if (!mounted) return;
+
+      // Business account -> call the business API and get the uid.
+      // Personal account -> no business call.
+      if (accountType == 'business') {
+        _fetchedBusinessUid =
+        await context.read<BusinessProvider>().fetchBusinessUid();
+
+        if (!mounted) return;
+      }
 
       // Check stale image after saved data loading.
       final provider = context.read<BusinessProvider>();
@@ -165,7 +177,8 @@ class _BusinessDetailsScreenState
       }
 
       if (isBusiness) {
-        String businessUid = widget.businessUid.trim();
+        String businessUid =
+            _fetchedBusinessUid ?? widget.businessUid.trim();
 
         if (businessUid.isEmpty) {
           final prefs =
@@ -765,4 +778,3 @@ void uploadImageSheet(
     },
   );
 }
-

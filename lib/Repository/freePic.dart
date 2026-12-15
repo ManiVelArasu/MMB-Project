@@ -2,6 +2,12 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
+import '../core/api/api_endpoints.dart';
+import '../core/api/api_repository.dart';
+import '../core/api/enums/api_method.dart';
+import '../core/api/models/api_request_config.dart';
+import '../core/api/models/api_result.dart';
+
 class PexelsVideoAsset {
   final String videoUrl;
   final String? thumbnailUrl;
@@ -57,26 +63,28 @@ class AssetCategoryItem {
       id: json['id'] is num ? (json['id'] as num).toInt() : null,
       name: json['name']?.toString() ?? '',
       s3Key:
-      (json['s3_key'] ??
-          json['key'] ??
-          json['path'] ??
-          json['url'] ??
-          json['asset_url'] ??
-          json['preview_url'] ??
-          '')
-          .toString(),
+          (json['s3_key'] ??
+                  json['key'] ??
+                  json['path'] ??
+                  json['url'] ??
+                  json['asset_url'] ??
+                  json['preview_url'] ??
+                  '')
+              .toString(),
       thumbnailS3Key:
-      (json['thumbnail_s3_key'] ??
-          json['thumbnail_url'] ??
-          json['thumbnailUrl'] ??
-          json['preview_url'] ??
-          json['previewUrl'])
-          ?.toString(),
+          (json['thumbnail_s3_key'] ??
+                  json['thumbnail_url'] ??
+                  json['thumbnailUrl'] ??
+                  json['preview_url'] ??
+                  json['previewUrl'])
+              ?.toString(),
       assetType: (json['asset_type'] ?? json['type'] ?? '').toString(),
-      isPremium: json['is_premium'] == 1 ||
+      isPremium:
+          json['is_premium'] == 1 ||
           json['is_premium'] == true ||
           json['is_premium']?.toString().toLowerCase() == 'true',
-      isLocked: json['is_locked'] == true ||
+      isLocked:
+          json['is_locked'] == true ||
           json['is_locked'] == 1 ||
           json['is_locked']?.toString().toLowerCase() == 'true',
     );
@@ -90,12 +98,14 @@ class AssetCategoryItem {
 
     if (key.isEmpty) return '';
 
-    if (key.startsWith('http://') ||
-        key.startsWith('https://')) {
+    if (key.startsWith('http://') || key.startsWith('https://')) {
       return key;
     }
 
-    final base = FreePikService.assetCdnBaseUrl.replaceFirst(RegExp(r'/+$'), '');
+    final base = FreePikService.assetCdnBaseUrl.replaceFirst(
+      RegExp(r'/+$'),
+      '',
+    );
     final path = key.replaceFirst(RegExp(r'^/+'), '');
     return '$base/$path';
   }
@@ -109,25 +119,24 @@ class FreePikService {
       _svgByThumbnail[thumbnailUrl];
   static const String proxyBaseUrl =
       'https://mmb-v3.vercel.app/api/freepik/stickers';
-  static const String assetCategoryBaseUrl =
-      'https://mmb-v3.vercel.app/api/assets';
-  static const String assetCdnBaseUrl =
-      'https://temp-m2b-assets.s3.ap-south-1.amazonaws.com';
+  static const String assetCdnBaseUrl = ApiEndpoints.cdnImageUrl;
 
   /// Fetches sticker assets from the backend proxy.
   ///
   /// The backend response shape is:
   /// { data: [{ thumbnails: [{ url: "..." }] }], meta: {...} }
   static Future<List<AssetCategoryItem>> fetchAssetsByCategory(
-      String category, {
-        int page = 1,
-        int perPage = 30,
-      }) async {
+    String category, {
+    int page = 1,
+    int perPage = 30,
+  }) async {
     final slug = category.trim().toLowerCase();
     if (slug.isEmpty) return <AssetCategoryItem>[];
 
     try {
-      final uri = Uri.parse(assetCategoryBaseUrl).replace(
+      // Relative path: ApiRepository adds ApiEndpoints.baseUrl.
+      final uri = Uri(
+        path: ApiEndpoints.asset,
         queryParameters: {
           'category': slug,
           'page': '$page',
@@ -135,43 +144,46 @@ class FreePikService {
         },
       );
 
-      final response = await http
-          .get(
-        uri,
-        headers: const {
-          'Accept': 'application/json',
-          'Cache-Control': 'no-cache',
-        },
-      )
+      // ApiRepository sends the auth token, so the backend can return the
+      // correct `is_locked` value for this user.
+      final result = await ApiRepository.instance
+          .request<Map<String, dynamic>>(
+            config: ApiRequestConfig(
+              endpoint: uri.toString(),
+              method: ApiMethod.get,
+            ),
+            fromJson: (json) => Map<String, dynamic>.from(json as Map),
+          )
           .timeout(const Duration(seconds: 20));
 
-      if (response.statusCode != 200) {
-        debugPrint(
-          'Asset category error [$slug]: '
-              '${response.statusCode} ${response.body}',
-        );
-        return <AssetCategoryItem>[];
-      }
-
-      final decoded = jsonDecode(response.body);
+      Map<String, dynamic>? decoded;
+      result.when(
+        success: (body) {
+          decoded = body;
+        },
+        failure: (error) {
+          debugPrint('Asset category error [$slug]: ${error.message}');
+        },
+      );
+      if (decoded == null) return <AssetCategoryItem>[];
 
       // The assets API has returned a few response shapes across versions:
       // {data:[...]}, {items:[...]}, {assets:[...]}, and sometimes a nested
       // {data:{items:[...]}}. Accept all of them.
       dynamic data = decoded;
       if (data is Map) {
-        data = data['items'] ?? data['data'] ?? data['assets'] ?? data['results'];
+        data =
+            data['items'] ?? data['data'] ?? data['assets'] ?? data['results'];
         if (data is Map) {
-          data = data['items'] ??
+          data =
+              data['items'] ??
               data['assets'] ??
               data['results'] ??
               data['data'];
         }
       }
       if (data is! List) {
-        debugPrint(
-          'Assets API [$slug] returned unexpected shape: ${response.body}',
-        );
+        debugPrint('Assets API [$slug] returned unexpected shape: $decoded');
         return <AssetCategoryItem>[];
       }
 
@@ -182,22 +194,22 @@ class FreePikService {
         // Accept backend naming variants. If a direct URL is supplied, keep
         // it as s3Key so previewKey returns the URL unchanged.
         final directUrl =
-        (item['url'] ??
-            item['asset_url'] ??
-            item['preview_url'] ??
-            item['previewUrl'] ??
-            item['thumbnail_url'] ??
-            item['thumbnailUrl'])
-            ?.toString()
-            .trim();
+            (item['url'] ??
+                    item['asset_url'] ??
+                    item['preview_url'] ??
+                    item['previewUrl'] ??
+                    item['thumbnail_url'] ??
+                    item['thumbnailUrl'])
+                ?.toString()
+                .trim();
         if ((item['s3_key'] == null ||
-            item['s3_key'].toString().trim().isEmpty) &&
+                item['s3_key'].toString().trim().isEmpty) &&
             directUrl != null &&
             directUrl.isNotEmpty) {
           item['s3_key'] = directUrl;
         }
         if ((item['thumbnail_s3_key'] == null ||
-            item['thumbnail_s3_key'].toString().trim().isEmpty) &&
+                item['thumbnail_s3_key'].toString().trim().isEmpty) &&
             directUrl != null &&
             directUrl.isNotEmpty) {
           item['thumbnail_s3_key'] = directUrl;
@@ -213,10 +225,10 @@ class FreePikService {
   }
 
   static Future<List<String>> searchAssets(
-      String query, {
-        int page = 1,
-        int limit = 4,
-      }) async {
+    String query, {
+    int page = 1,
+    int limit = 4,
+  }) async {
     try {
       final uri = Uri.parse(proxyBaseUrl).replace(
         queryParameters: {
@@ -228,12 +240,12 @@ class FreePikService {
 
       final response = await http
           .get(
-        uri,
-        headers: const {
-          'Accept': 'application/json',
-          'Cache-Control': 'no-cache',
-        },
-      )
+            uri,
+            headers: const {
+              'Accept': 'application/json',
+              'Cache-Control': 'no-cache',
+            },
+          )
           .timeout(const Duration(seconds: 15));
 
       if (response.statusCode != 200) {
@@ -293,18 +305,18 @@ class FreePikService {
 
       final response = await http
           .get(
-        uri,
-        headers: const {
-          'Accept': 'application/json',
-          'Cache-Control': 'no-cache, no-store',
-          'Pragma': 'no-cache',
-        },
-      )
+            uri,
+            headers: const {
+              'Accept': 'application/json',
+              'Cache-Control': 'no-cache, no-store',
+              'Pragma': 'no-cache',
+            },
+          )
           .timeout(const Duration(seconds: 20));
 
       debugPrint(
         'Freepik stickers status: ${response.statusCode}, '
-            'page=$page, per_page=$perPage, term=${term ?? ""}',
+        'page=$page, per_page=$perPage, term=${term ?? ""}',
       );
 
       if (response.statusCode != 200) {
@@ -386,10 +398,10 @@ class FreePikService {
   /// calls:
   ///   /api/pexels/photos?page=1&per_page=24&term=nature+landscape
   static Future<List<String>> searchPexelsImagesByCategory(
-      String category, {
-        int page = 1,
-        int limit = 24,
-      }) {
+    String category, {
+    int page = 1,
+    int limit = 24,
+  }) {
     return searchPexelsPhotos(
       pexelsTermForCategory(category),
       page: page,
@@ -400,10 +412,10 @@ class FreePikService {
   /// Pexels background images. The backend can return a normal Pexels
   /// response (`photos`), or a wrapped response (`data` / `results`).
   static Future<List<String>> searchPexelsPhotos(
-      String query, {
-        int page = 1,
-        int limit = 24,
-      }) async {
+    String query, {
+    int page = 1,
+    int limit = 24,
+  }) async {
     try {
       final uri = Uri.parse(pexelsPhotosProxyUrl).replace(
         queryParameters: {
@@ -415,13 +427,13 @@ class FreePikService {
 
       final response = await http
           .get(
-        uri,
-        headers: const {
-          'Accept': 'application/json',
-          'Cache-Control': 'no-cache, no-store',
-          'Pragma': 'no-cache',
-        },
-      )
+            uri,
+            headers: const {
+              'Accept': 'application/json',
+              'Cache-Control': 'no-cache, no-store',
+              'Pragma': 'no-cache',
+            },
+          )
           .timeout(const Duration(seconds: 20));
 
       debugPrint('Pexels photos status: ${response.statusCode}');
@@ -506,10 +518,10 @@ class FreePikService {
   /// It may return a normal Pexels `videos` response, a wrapped `data`
   /// response, or a list containing `video_files` / `videos`.
   static Future<List<PexelsVideoAsset>> searchPexelsVideoAssets(
-      String query, {
-        int page = 1,
-        int limit = 24,
-      }) async {
+    String query, {
+    int page = 1,
+    int limit = 24,
+  }) async {
     try {
       final uri = Uri.parse(pexelsVideosProxyUrl).replace(
         queryParameters: {
@@ -521,13 +533,13 @@ class FreePikService {
 
       final response = await http
           .get(
-        uri,
-        headers: const {
-          'Accept': 'application/json',
-          'Cache-Control': 'no-cache, no-store',
-          'Pragma': 'no-cache',
-        },
-      )
+            uri,
+            headers: const {
+              'Accept': 'application/json',
+              'Cache-Control': 'no-cache, no-store',
+              'Pragma': 'no-cache',
+            },
+          )
           .timeout(const Duration(seconds: 20));
 
       debugPrint('Pexels videos endpoint: $pexelsVideosProxyUrl');
@@ -554,9 +566,9 @@ class FreePikService {
         double fileW = 0, fileH = 0;
         final files =
             item['video_files'] ??
-                item['videoFiles'] ??
-                item['files'] ??
-                item['videos'];
+            item['videoFiles'] ??
+            item['files'] ??
+            item['videos'];
 
         if (files is List) {
           final candidates = files.whereType<Map>().toList();
@@ -569,12 +581,12 @@ class FreePikService {
           // Prefer a real mp4/webm URL. Avoid thumbnail/image URLs.
           for (final file in candidates.reversed) {
             final value =
-            (file['link'] ??
-                file['url'] ??
-                file['video_url'] ??
-                file['videoUrl'])
-                ?.toString()
-                .trim();
+                (file['link'] ??
+                        file['url'] ??
+                        file['video_url'] ??
+                        file['videoUrl'])
+                    ?.toString()
+                    .trim();
             if (_isHttpUrl(value) && _looksLikeVideoUrl(value!)) {
               videoUrl = value;
               fileW = double.tryParse('${file['width'] ?? 0}') ?? 0;
@@ -585,13 +597,13 @@ class FreePikService {
         }
 
         final direct =
-        (item['video'] ??
-            item['video_url'] ??
-            item['videoUrl'] ??
-            item['link'] ??
-            item['url'])
-            ?.toString()
-            .trim();
+            (item['video'] ??
+                    item['video_url'] ??
+                    item['videoUrl'] ??
+                    item['link'] ??
+                    item['url'])
+                ?.toString()
+                .trim();
         if (videoUrl == null &&
             _isHttpUrl(direct) &&
             _looksLikeVideoUrl(direct!)) {
@@ -625,15 +637,15 @@ class FreePikService {
         if (thumbnail == null) {
           final pictures =
               item['video_pictures'] ??
-                  item['videoPictures'] ??
-                  item['pictures'];
+              item['videoPictures'] ??
+              item['pictures'];
           if (pictures is List) {
             for (final picture in pictures) {
               if (picture is Map) {
                 final value =
-                (picture['picture'] ?? picture['url'] ?? picture['image'])
-                    ?.toString()
-                    .trim();
+                    (picture['picture'] ?? picture['url'] ?? picture['image'])
+                        ?.toString()
+                        .trim();
                 if (_isHttpUrl(value)) {
                   thumbnail = value;
                   break;
@@ -667,8 +679,8 @@ class FreePikService {
           }
         }
 
-        final durationSeconds =
-        (num.tryParse('${item['duration'] ?? 0}') ?? 0).round();
+        final durationSeconds = (num.tryParse('${item['duration'] ?? 0}') ?? 0)
+            .round();
         var itemW = double.tryParse('${item['width'] ?? 0}') ?? 0;
         var itemH = double.tryParse('${item['height'] ?? 0}') ?? 0;
         if (itemW <= 0 || itemH <= 0) {
@@ -753,9 +765,9 @@ class FreePikService {
   static bool _looksLikeVideoItem(Map item) {
     final files =
         item['video_files'] ??
-            item['videoFiles'] ??
-            item['files'] ??
-            item['videos'];
+        item['videoFiles'] ??
+        item['files'] ??
+        item['videos'];
     if (files is List && files.isNotEmpty) return true;
 
     for (final key in const ['video', 'video_url', 'videoUrl']) {
@@ -774,10 +786,10 @@ class FreePikService {
   }
 
   static Future<List<String>> searchPexelsVideos(
-      String query, {
-        int page = 1,
-        int limit = 24,
-      }) async {
+    String query, {
+    int page = 1,
+    int limit = 24,
+  }) async {
     final assets = await searchPexelsVideoAssets(
       query,
       page: page,

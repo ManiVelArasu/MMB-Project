@@ -56,7 +56,11 @@ class CustomScreenProvider extends ChangeNotifier {
   ];
 
   int selectedCanvasIndex = 0;
-
+  /// routes irukkura tools first, route illaadhavai last (order maaraadhu)
+  List<AIToolModel> get sortedAiTools => [
+    ...aiToolsList.where((t) => t.routeName.trim().isNotEmpty),
+    ...aiToolsList.where((t) => t.routeName.trim().isEmpty),
+  ];
   void selectCanvas(int index) {
     selectedCanvasIndex = index;
     notifyListeners();

@@ -14,13 +14,21 @@ import '../../Repository/plan_repository.dart';
 import 'common_provider.dart';
 
 class BusinessProfileProvider extends ChangeNotifier {
-  BusinessProfileProvider({bool autoInit = true}) {
+  BusinessProfileProvider({
+    bool autoInit = true,
+    bool autoLoadStatic = true, // false -> only "My Brand Frames" (frames/mine)
+  }) : _autoLoadStatic = autoLoadStatic {
+    // static load pannaadha screens -> direct-ah My Brand Frames tab
+    if (!autoLoadStatic) _selectedFrameTab = 2;
+
     if (autoInit) {
       _initialize();
     } else {
       _isInitialLoading = false;
     }
   }
+
+  final bool _autoLoadStatic;
 
   final CommonProvider commonProvider = CommonProvider.instance;
 
@@ -55,8 +63,8 @@ class BusinessProfileProvider extends ChangeNotifier {
       // Personal -> frames only. Business -> frames + keywords + saved name,
       // all in parallel, each called exactly once.
       await Future.wait([
-        loadFrames('static'),
-        loadFrameCategories('static'),
+        if (_autoLoadStatic) loadFrames('static'),
+        if (_autoLoadStatic) loadFrameCategories('static'),
         loadMyFrames(),
         if (isBusiness) loadKeyWords(),
         if (isBusiness) loadSavedBusinessName(),
@@ -706,6 +714,7 @@ class BusinessProfileProvider extends ChangeNotifier {
       _selectedFrameTab == 2 ? _mineError : _framesError;
 
   Future<void> loadMyFrames({bool forceRefresh = false}) async {
+    if (_isMineLoading) return; // already loading -> duplicate call vendaam
     if (_mineFrames.isNotEmpty && !forceRefresh) return;
 
     _isMineLoading = true;

@@ -84,6 +84,10 @@ class EditorProvider extends ChangeNotifier with MyNotifier {
     debugPrint('🔄 EDITOR: subscription changed -> reload templates sheet');
     _editorTemplatesByCategory.clear();
     _editorTemplateErrorByCategory.clear();
+    // Shapes already loaded -> fetch again for fresh `is_locked` values.
+    if (_assetCategoryItems['shapes']?.isNotEmpty ?? false) {
+      unawaited(reloadShapes());
+    }
     notifyListeners();
     if (_editorTemplateChips.isNotEmpty) {
       // Reloads the selected chip (and its children) from the API.
@@ -2151,6 +2155,9 @@ class EditorProvider extends ChangeNotifier with MyNotifier {
   final Map<String, double> _textLineSpacing = {};
   final Map<String, TextAlign> _textAlignment = {};
   final Map<String, FontWeight> _textWeight = {};
+  // Text items the user stretched with a side handle: they wrap inside their
+  // box width (Canva style) instead of staying on one line.
+  final Set<String> _textWrap = {};
   final Map<String, FontStyle> _textStyle = {};
   final Map<String, bool> _textUnderline = {};
   final Map<String, bool> _textStrike = {};
@@ -2162,6 +2169,7 @@ class EditorProvider extends ChangeNotifier with MyNotifier {
   FontStyle textStyle(String id) => _textStyle[id] ?? FontStyle.normal;
   bool textUnderline(String id) => _textUnderline[id] ?? false;
   bool textStrike(String id) => _textStrike[id] ?? false;
+  bool isTextWrapped(String id) => _textWrap.contains(id);
   EditorItem? _copiedItem;
   int? _copiedFromPageIndex;
 
@@ -2173,6 +2181,7 @@ class EditorProvider extends ChangeNotifier with MyNotifier {
   final Map<String, double> _copiedLineSpacing = {};
   final Map<String, TextAlign> _copiedAlignment = {};
   final Map<String, FontWeight> _copiedWeight = {};
+  final Set<String> _copiedWrap = {};
   final Map<String, FontStyle> _copiedStyle = {};
   final Map<String, bool> _copiedUnderline = {};
   final Map<String, bool> _copiedStrike = {};
@@ -2211,9 +2220,18 @@ class EditorProvider extends ChangeNotifier with MyNotifier {
 
   void toggleTextBold(String id) {
     _saveState();
-    _textWeight[id] = textWeight(id) == FontWeight.bold
+    // Any heavy weight (700 / 800 / 900) counts as "bold" -> back to normal.
+    _textWeight[id] = textWeight(id).value >= 700
         ? FontWeight.normal
         : FontWeight.bold;
+    notifyListeners();
+  }
+
+  /// Weight picker: Regular 400, Bold 700, Extra Bold 800, Black 900.
+  void setTextWeight(String id, FontWeight weight) {
+    if (textWeight(id) == weight) return;
+    _saveState();
+    _textWeight[id] = weight;
     notifyListeners();
   }
 
@@ -2309,6 +2327,7 @@ class EditorProvider extends ChangeNotifier with MyNotifier {
     keep(_clipWindows);
     keep(_maskPlaceholders);
     keepSet(_detachedBackgroundIds);
+    keepSet(_textWrap);
     keep(_outlineStyles);
     keep(_outlineJoins);
     keep(_itemAnimations);
@@ -2792,6 +2811,12 @@ class EditorProvider extends ChangeNotifier with MyNotifier {
 
   void resetElementCategoryRequest(String query) {
     _elementCategoryRequested.remove(query.trim().toLowerCase());
+  }
+
+  /// Calls the shapes API again (used after a successful payment).
+  Future<void> reloadShapes() async {
+    resetElementCategoryRequest('shapes');
+    await fetchElementCategoryAll('shapes');
   }
 
   Future<void> fetchElementCategoryAll(String query) async {
@@ -3381,6 +3406,7 @@ class EditorProvider extends ChangeNotifier with MyNotifier {
         _textStyle.clear();
         _textUnderline.clear();
         _textStrike.clear();
+        _textWrap.clear();
       }
 
       var idIndex = 0;
@@ -3777,7 +3803,10 @@ class EditorProvider extends ChangeNotifier with MyNotifier {
 
   FontWeight _parseFontWeight(dynamic value) {
     final weight = int.tryParse(value?.toString() ?? '700') ?? 700;
-    return weight >= 700 ? FontWeight.bold : FontWeight.normal;
+    if (weight < 600) return FontWeight.normal;
+    if (weight >= 900) return FontWeight.w900;
+    if (weight >= 800) return FontWeight.w800;
+    return FontWeight.bold;
   }
 
   Gradient? _parseGradient(dynamic fill) {
@@ -4691,6 +4720,7 @@ class EditorProvider extends ChangeNotifier with MyNotifier {
       copyTo(_textStyle);
       copyTo(_textUnderline);
       copyTo(_textStrike);
+      if (_textWrap.contains(sourceId)) _textWrap.add(newId);
       copyTo(_templateFlipX);
       copyTo(_templateFlipY);
       copyTo(_imageFilterIntensity);
@@ -4806,6 +4836,7 @@ class EditorProvider extends ChangeNotifier with MyNotifier {
           'lineSpacing': textLineSpacing(id),
           'alignment': textAlignment(id).name,
           'fontWeight': textWeight(id).value,
+          'wrap': isTextWrapped(id),
           'fontStyle': textStyle(id).name,
           'underline': textUnderline(id),
           'linethrough': textStrike(id),
@@ -4933,6 +4964,7 @@ class EditorProvider extends ChangeNotifier with MyNotifier {
       _textStyle.clear();
       _textUnderline.clear();
       _textStrike.clear();
+      _textWrap.clear();
 
       _backgroundColor = hexArgb(root['backgroundColor']) ?? Colors.white;
       _importedBackgroundGradient = null;
@@ -5047,6 +5079,7 @@ class EditorProvider extends ChangeNotifier with MyNotifier {
                 : FontStyle.normal;
             _textUnderline[id] = tf['underline'] == true;
             _textStrike[id] = tf['linethrough'] == true;
+            if (tf['wrap'] == true) _textWrap.add(id);
 
             // Projects saved before the line-height fix stored
             // height / fontSize (e.g. 1.885). If the stored value is exactly
@@ -6528,6 +6561,7 @@ class EditorProvider extends ChangeNotifier with MyNotifier {
     cs(_lockedItems);
     cs(_templateBackgroundIds);
     cs(_shapeImageIds);
+    cs(_textWrap);
     final raw = _templateRawObjects[oldId];
     if (raw != null) {
       _templateRawObjects[newId] = Map<String, dynamic>.from(
@@ -6652,6 +6686,7 @@ class EditorProvider extends ChangeNotifier with MyNotifier {
     _copiedLineSpacing.clear();
     _copiedAlignment.clear();
     _copiedWeight.clear();
+    _copiedWrap.clear();
     _copiedStyle.clear();
     _copiedUnderline.clear();
     _copiedStrike.clear();
@@ -6665,6 +6700,7 @@ class EditorProvider extends ChangeNotifier with MyNotifier {
       _copiedLineSpacing[id] = textLineSpacing(id);
       _copiedAlignment[id] = textAlignment(id);
       _copiedWeight[id] = textWeight(id);
+      if (isTextWrapped(id)) _copiedWrap.add(id);
       _copiedStyle[id] = textStyle(id);
       _copiedUnderline[id] = textUnderline(id);
       _copiedStrike[id] = textStrike(id);
@@ -6695,6 +6731,7 @@ class EditorProvider extends ChangeNotifier with MyNotifier {
       _textLineSpacing[newId] = _copiedLineSpacing[oldId] ?? 1.0;
       _textAlignment[newId] = _copiedAlignment[oldId] ?? TextAlign.left;
       _textWeight[newId] = _copiedWeight[oldId] ?? FontWeight.bold;
+      if (_copiedWrap.contains(oldId)) _textWrap.add(newId);
       _textStyle[newId] = _copiedStyle[oldId] ?? FontStyle.normal;
       _textUnderline[newId] = _copiedUnderline[oldId] ?? false;
       _textStrike[newId] = _copiedStrike[oldId] ?? false;
@@ -6834,6 +6871,7 @@ class EditorProvider extends ChangeNotifier with MyNotifier {
         double? width,
         double? height,
         bool clampToFrame = true,
+        bool wrapText = false,
       }) {
     if (_lockedItems.contains(id)) return;
     final index = _items.indexWhere((item) => item.id == id);
@@ -6855,6 +6893,7 @@ class EditorProvider extends ChangeNotifier with MyNotifier {
 
     // State BEFORE the first frame of this drag / pinch / rotate.
     _transformBaseline ??= _takeSnapshot();
+    if (wrapText) _textWrap.add(id);
 
     // Move only (no resize / rotate).
     final pureMove =
