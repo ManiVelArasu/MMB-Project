@@ -104,15 +104,53 @@ class AuthProvider extends ChangeNotifier with MyNotifier {
     return number;
   }
 
+  bool _isUpdateMobileLoading = false;
+  bool get isUpdateMobileLoading => _isUpdateMobileLoading;
+
+  /// "Change Mobile Number" -> Save: calls the LOGIN send-OTP API for the new
+  /// number. The number is replaced only when the API succeeds, so a failed
+  /// call never leaves the screen on a number that did not get an OTP.
   Future<bool> updateAndSaveNewMobile() async {
-    if (newMobileInput.trim().length != 10) {
+    if (_isUpdateMobileLoading) return false;
+
+    final input = newMobileInput.trim();
+    if (input.length != 10) {
       mobileError = "Enter a valid 10-digit number";
       notifyListeners();
       return false;
     }
+
+    _isUpdateMobileLoading = true;
+    _errorMessage = null;
+    mobileError = null;
+    notifyListeners();
+
     try {
-      _mobileNumber = newMobileInput.trim();
-      mobileError = null;
+      final formattedPhone = _formatIndianMobile(input);
+
+      // Same API + purpose as the login screen / resend.
+      final result = await AuthRepository.instance.sendOtp(
+        formattedPhone,
+        "login",
+      );
+
+      final sent = await result.when(
+        success: (data) => true,
+        failure: (error) {
+          _errorMessage = error.toString();
+          return false;
+        },
+      );
+
+      if (!sent) {
+        _isUpdateMobileLoading = false;
+        notifyListeners();
+        return false;
+      }
+
+      // verifyOtpApi uses this exact value, so store the same +91 number
+      // that the OTP was sent to.
+      _mobileNumber = formattedPhone;
 
       // New number -> old OTP clear, test number na refill
       _autoVerifyDone = false;
@@ -123,10 +161,14 @@ class AuthProvider extends ChangeNotifier with MyNotifier {
       await prefs.setString('saved_mobile_number', _mobileNumber);
 
       _isEditingMobile = false;
+      _isUpdateMobileLoading = false;
       notifyListeners();
       return true;
     } catch (e) {
       debugPrint("Error saving mobile: $e");
+      _errorMessage = e.toString();
+      _isUpdateMobileLoading = false;
+      notifyListeners();
       return false;
     }
   }

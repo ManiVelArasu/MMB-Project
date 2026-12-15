@@ -224,27 +224,18 @@ class OtpScreen extends StatelessWidget {
                       }),
                     ),
 
+                    // Hidden field that receives the typed / autofilled OTP.
+                    // NOTE: no ValueKey(mobileNumber) here any more. Changing
+                    // the key re-created the field while the keyboard was
+                    // still connected to the old one -> 'attached' assertion.
                     Positioned.fill(
                       child: Opacity(
                         opacity: 0.0,
-                        child: TextFormField(
-                          // Number maarina field rebuild aagi
-                          // initialValue refresh aagum
-                          key: ValueKey(authProvider.mobileNumber),
-                          initialValue: authProvider.isTestNumber
+                        child: _HiddenOtpField(
+                          resetKey: authProvider.mobileNumber,
+                          initialText: authProvider.isTestNumber
                               ? AuthProvider.testOtp
                               : null,
-                          autofocus: true,
-                          keyboardType: TextInputType.number,
-                          autofillHints: const [AutofillHints.oneTimeCode],
-                          maxLength: 6,
-                          inputFormatters: [
-                            FilteringTextInputFormatter.digitsOnly,
-                          ],
-                          decoration: const InputDecoration(
-                            counterText: '',
-                            border: InputBorder.none,
-                          ),
                           onChanged: (value) async {
                             for (int i = 0; i < 6; i++) {
                               if (i < value.length) {
@@ -468,78 +459,183 @@ class OtpScreen extends StatelessWidget {
         .trim();
 
     final controller = TextEditingController(text: currentNumber);
-
     authProvider.newMobileInput = currentNumber;
+
+    bool saving = false;
 
     showDialog(
       context: context,
+      barrierDismissible: false,
       builder: (dialogContext) {
-        return AlertDialog(
-          backgroundColor: customColor.whiteColor,
-          title: Text(
-            "Change Mobile Number",
-            style: theme.titleMedium!.copyWith(
-              fontWeight: FontWeight.bold,
-              color: customColor.baseColor,
-            ),
-          ),
-          content: TextField(
-            controller: controller,
-            keyboardType: TextInputType.phone,
-            maxLength: 10,
-            autofocus: true,
-            inputFormatters: [
-              FilteringTextInputFormatter.digitsOnly,
-              LengthLimitingTextInputFormatter(10),
-            ],
-            onChanged: (value) {
-              authProvider.setNewMobileInput(value);
-            },
-            decoration: const InputDecoration(
-              counterText: "",
-              prefixText: "+91 ",
-              hintText: "Enter mobile number",
-            ),
-            style: theme.bodyMedium!.copyWith(
-              color: customColor.baseColor,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: const Text("Cancel", style: TextStyle(color: Colors.grey)),
-            ),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: customColor.redColor,
+        return StatefulBuilder(
+          builder: (dialogContext, setDialogState) {
+            return PopScope(
+              // No back / outside close while the login API is running.
+              canPop: !saving,
+              child: AlertDialog(
+                backgroundColor: customColor.whiteColor,
+                title: Text(
+                  "Change Mobile Number",
+                  style: theme.titleMedium!.copyWith(
+                    fontWeight: FontWeight.bold,
+                    color: customColor.baseColor,
+                  ),
+                ),
+                content: TextField(
+                  controller: controller,
+                  enabled: !saving,
+                  keyboardType: TextInputType.phone,
+                  maxLength: 10,
+                  autofocus: true,
+                  inputFormatters: [
+                    FilteringTextInputFormatter.digitsOnly,
+                    LengthLimitingTextInputFormatter(10),
+                  ],
+                  onChanged: (value) {
+                    authProvider.setNewMobileInput(value);
+                  },
+                  decoration: const InputDecoration(
+                    counterText: "",
+                    prefixText: "+91 ",
+                    hintText: "Enter mobile number",
+                  ),
+                  style: theme.bodyMedium!.copyWith(
+                    color: customColor.baseColor,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                actions: [
+                  TextButton(
+                    onPressed:
+                    saving ? null : () => Navigator.pop(dialogContext),
+                    child: const Text(
+                      "Cancel",
+                      style: TextStyle(color: Colors.grey),
+                    ),
+                  ),
+                  ElevatedButton(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: customColor.redColor,
+                    ),
+                    onPressed: saving
+                        ? null
+                        : () async {
+                      final number = controller.text;
+                      if (number.length != 10) {
+                        Fluttertoast.showToast(
+                          msg: "Enter a valid 10-digit mobile number",
+                        );
+                        return;
+                      }
+
+                      // Close the keyboard connection first.
+                      FocusScope.of(dialogContext).unfocus();
+
+                      authProvider.setNewMobileInput(number);
+                      setDialogState(() => saving = true);
+
+                      // Calls the LOGIN send-OTP API for the new number.
+                      final success =
+                      await authProvider.updateAndSaveNewMobile();
+
+                      if (!dialogContext.mounted) return;
+                      setDialogState(() => saving = false);
+
+                      if (success) {
+                        Navigator.pop(dialogContext);
+                        Fluttertoast.showToast(
+                          msg: "OTP sent to +91 $number",
+                        );
+                      } else {
+                        Fluttertoast.showToast(
+                          msg: authProvider.errorMessage ??
+                              authProvider.mobileError ??
+                              "Unable to send OTP. Please try again.",
+                        );
+                      }
+                    },
+                    child: saving
+                        ? const SizedBox(
+                      height: 18,
+                      width: 18,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                        : const Text(
+                      "Save",
+                      style: TextStyle(color: Colors.white),
+                    ),
+                  ),
+                ],
               ),
-              onPressed: () async {
-                if (controller.text.length != 10) {
-                  Fluttertoast.showToast(
-                    msg: "Enter a valid 10-digit mobile number",
-                  );
-                  return;
-                }
-
-                authProvider.setNewMobileInput(controller.text);
-
-                final success = await authProvider.updateAndSaveNewMobile();
-
-                if (!dialogContext.mounted) return;
-
-                if (success) {
-                  Navigator.pop(dialogContext);
-                  Fluttertoast.showToast(
-                    msg: "Mobile number updated successfully!",
-                  );
-                }
-              },
-              child: const Text("Save", style: TextStyle(color: Colors.white)),
-            ),
-          ],
+            );
+          },
         );
       },
-    ).then((_) => controller.dispose());
+    ).then(
+      // Dispose only AFTER the dialog close animation is over.
+          (_) => Future.delayed(
+        const Duration(milliseconds: 400),
+        controller.dispose,
+      ),
+    );
+  }
+}
+
+/// Invisible OTP input. It owns its own [TextEditingController], so when the
+/// mobile number changes the SAME field is kept and only its text is reset
+/// (no widget re-creation, no detached RenderEditable).
+class _HiddenOtpField extends StatefulWidget {
+  final String? initialText;
+
+  /// Changes whenever the field text must be reset (the mobile number).
+  final String resetKey;
+  final ValueChanged<String> onChanged;
+
+  const _HiddenOtpField({
+    required this.initialText,
+    required this.resetKey,
+    required this.onChanged,
+  });
+
+  @override
+  State<_HiddenOtpField> createState() => _HiddenOtpFieldState();
+}
+
+class _HiddenOtpFieldState extends State<_HiddenOtpField> {
+  late final TextEditingController _controller =
+  TextEditingController(text: widget.initialText ?? '');
+
+  @override
+  void didUpdateWidget(covariant _HiddenOtpField oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.resetKey != widget.resetKey) {
+      _controller.text = widget.initialText ?? '';
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return TextFormField(
+      controller: _controller,
+      autofocus: true,
+      keyboardType: TextInputType.number,
+      autofillHints: const [AutofillHints.oneTimeCode],
+      maxLength: 6,
+      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+      decoration: const InputDecoration(
+        counterText: '',
+        border: InputBorder.none,
+      ),
+      onChanged: widget.onChanged,
+    );
   }
 }

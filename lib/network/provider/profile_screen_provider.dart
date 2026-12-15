@@ -18,11 +18,14 @@ class ProfileScreenProvider extends ChangeNotifier {
   bool isDarkMode = false;
   bool isWatermarkEnabled = false;
   bool _isLogoutLoading = false;
+
   bool get isLogoutLoading => _isLogoutLoading;
   LanguageModel? _plansData;
+
   LanguageModel? get plansData => _plansData;
 
   String? _plansErrorMessage;
+
   String? get plansErrorMessage => _plansErrorMessage;
   bool _isDeactivateLoading = false;
 
@@ -193,6 +196,7 @@ class ProfileScreenProvider extends ChangeNotifier {
   }
 
   final ProfileRepository _repository = ProfileRepository.instance;
+
   void toggleWatermark(bool value) {
     isWatermarkEnabled = value;
     notifyListeners();
@@ -224,6 +228,7 @@ class ProfileScreenProvider extends ChangeNotifier {
       },
     ),
   ];
+
   Future<void> logoutApi(BuildContext context) async {
     _isLogoutLoading = true;
     notifyListeners();
@@ -324,51 +329,41 @@ class ProfileScreenProvider extends ChangeNotifier {
       },
     );
 
-    if (confirmed != true || !context.mounted) {
-      return;
-    }
+    if (confirmed != true || !context.mounted) return;
+
+// Capture BEFORE the screen goes away.
+    final navigator = Navigator.of(context, rootNavigator: true);
+    final businessProvider = context.read<BusinessProvider>();
 
     final success = await deactivateAccount();
-
     if (!context.mounted) return;
 
-    if (success) {
-      // Clear local data
-      await ApiHandler.instance.clearTokens();
-
-      if (!context.mounted) return;
-
-      // Wipe the deleted account's local data (prefs + BusinessProvider
-      // fields) so the next login does not show it in Business Details.
-      try {
-        await context.read<BusinessProvider>().clearBusinessDataForNewLogin();
-      } catch (e) {
-        debugPrint('Business data clear error: $e');
-      }
-      if (!context.mounted) return;
-      await clearUserSession(context);
-
-      if (!context.mounted) return;
-
-      AppToast.show(
-        context,
-        "Account deletion requested. Your account will be deleted within 24 hours.",
-        type: ToastType.success,
-      );
-
-      await Future.delayed(const Duration(milliseconds: 800));
-
-      if (!context.mounted) return;
-
-      Navigator.of(
-        context,
-      ).pushNamedAndRemoveUntil("/LoginScreen", (route) => false);
-    } else {
+    if (!success) {
       AppToast.show(
         context,
         "Unable to delete account. Please try again.",
         type: ToastType.error,
       );
+      return;
     }
+
+// 1) Leave first: old screens are disposed, nothing can call an API now.
+    navigator.pushNamedAndRemoveUntil("/LoginScreen", (route) => false);
+
+// 2) Now wipe everything (no delay, no listeners left on old screens).
+    await ApiHandler.instance.clearTokens();
+    try {
+      await businessProvider.clearBusinessDataForNewLogin();
+    } catch (e) {
+      debugPrint('Business data clear error: $e');
+    }
+    await clearUserSession(navigator.context);
+
+// 3) Toast on the login screen.
+    AppToast.show(
+      navigator.context,
+      "Account deletion requested. Your account will be deleted within hours.",
+      type: ToastType.success,
+    );
   }
 }
