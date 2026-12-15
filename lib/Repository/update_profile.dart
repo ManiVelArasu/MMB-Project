@@ -180,4 +180,17 @@ class UpdateProfileRepository {
       },
     );
   }
+
+  Future<ApiResult<dynamic>> removePersonalPhoto() async {
+    return ApiRepository.instance.request<dynamic>(
+      config: ApiRequestConfig(
+        endpoint: "${ApiEndpoints.user}",
+        method: ApiMethod.patch,
+        body: {"profile_photo_s3_key": null},
+      ),
+      fromJson: (json) {
+        return json;
+      },
+    );
+  }
 }
