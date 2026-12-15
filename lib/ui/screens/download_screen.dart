@@ -25,7 +25,7 @@ import '../../network/provider/prpject_provider.dart';
 import '../../utils/theme/app.fonts.dart';
 
 import '../shimmer/app_loading.dart';
-import '../shimmer/home_shimmer.dart'; // AppShimmer / ShimmerBox (as in home_screen)
+// AppShimmer / ShimmerBox (as in home_screen)
 
 /// "My Designs" full list (params illaama).
 Future<List<ProjectListModel>> _fetchAllProjects() async {
@@ -63,6 +63,9 @@ class MyDownloadScreen extends StatelessWidget {
 
 class _MyUploadsView extends StatelessWidget {
   const _MyUploadsView();
+
+  /// Double tap guard: the editor must not be opened twice.
+  static bool _isOpeningEditor = false;
 
   @override
   Widget build(BuildContext context) {
@@ -585,10 +588,13 @@ class _MyUploadsView extends StatelessWidget {
 
   /// Edit -> opens the saved project in the editor. The editor loads the
   /// project and calls the UPDATE project API as soon as it opens.
+  /// Used by the card tap AND the "Edit" item of the 3-dot menu.
   Future<void> _openProjectInEditor(
       BuildContext context,
       ProjectListModel project,
       ) async {
+    if (_isOpeningEditor) return; // double tap guard
+
     // await-ku munnadi eduthukonga
     final designs = context.read<PaginationController<ProjectListModel>>();
     final uid = project.uid?.trim() ?? '';
@@ -622,12 +628,17 @@ class _MyUploadsView extends StatelessWidget {
       ),
     );
 
-    await Navigator.push(context, route); // wait until the user comes back
-    await route.completed; // editor is closed
-    await Future<void>.delayed(const Duration(milliseconds: 300));
+    _isOpeningEditor = true;
     try {
-      await TemplateEditScreen.exitSave; // let the last save finish
-    } catch (_) {}
+      await Navigator.push(context, route); // wait until the user comes back
+      await route.completed; // editor is closed
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      try {
+        await TemplateEditScreen.exitSave; // let the last save finish
+      } catch (_) {}
+    } finally {
+      _isOpeningEditor = false;
+    }
 
     // Background reload: no shimmer, the current list stays on screen.
     await designs.reload();
@@ -649,7 +660,7 @@ class _MyUploadsView extends StatelessWidget {
 
     final isVideo = _isVideoUrl(imageUrl);
 
-    return Container(
+    final card = Container(
       decoration: BoxDecoration(
         color: p.surface,
         borderRadius: BorderRadius.circular(14),
@@ -762,6 +773,14 @@ class _MyUploadsView extends StatelessWidget {
           ),
         ],
       ),
+    );
+
+    // Tapping anywhere on the card opens the project in the editor.
+    // The 3-dot menu sits on top, so it still opens its own menu.
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => _openProjectInEditor(context, project),
+      child: card,
     );
   }
 

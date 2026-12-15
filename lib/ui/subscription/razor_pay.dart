@@ -40,108 +40,54 @@ class _RazorpaySubscriptionScreenState
     }
 
     _controller = WebViewController()
-      ..setJavaScriptMode(
-        JavaScriptMode.unrestricted,
-      )
-      ..setBackgroundColor(
-        Colors.white,
-      )
+      ..setJavaScriptMode(JavaScriptMode.unrestricted)
+      ..setBackgroundColor(Colors.white)
       ..enableZoom(false)
       ..setNavigationDelegate(
         NavigationDelegate(
-          // --------------------------------------------------
-          // PROGRESS
-          // --------------------------------------------------
           onProgress: (progress) {
-            debugPrint(
-              "Razorpay loading: $progress%",
-            );
+            debugPrint("Razorpay loading: $progress%");
           },
-
-          // --------------------------------------------------
-          // PAGE STARTED
-          // --------------------------------------------------
           onPageStarted: (url) {
-            debugPrint(
-              "🌐 Razorpay started: $url",
-            );
+            debugPrint("🌐 Razorpay started: $url");
 
             if (mounted) {
-              setState(() {
-                isLoading = true;
-              });
+              setState(() => isLoading = true);
             }
 
             _checkUrl(url);
           },
-
-          // --------------------------------------------------
-          // PAGE FINISHED
-          // --------------------------------------------------
           onPageFinished: (url) {
-            debugPrint(
-              "✅ Razorpay finished: $url",
-            );
+            debugPrint("✅ Razorpay finished: $url");
 
             if (mounted) {
-              setState(() {
-                isLoading = false;
-              });
+              setState(() => isLoading = false);
             }
 
             _checkUrl(url);
 
-            // IMPORTANT:
-            // Razorpay success happens inside same URL.
-            // So check the page text also.
+            // Razorpay success happens inside the same URL,
+            // so the page text is checked as well.
             _startPageStatusChecking();
           },
-
-          // --------------------------------------------------
-          // URL CHANGE
-          // --------------------------------------------------
           onUrlChange: (change) {
             final url = change.url ?? '';
-
-            debugPrint(
-              "🔗 Razorpay URL changed: $url",
-            );
-
+            debugPrint("🔗 Razorpay URL changed: $url");
             _checkUrl(url);
           },
-
-          // --------------------------------------------------
-          // NAVIGATION
-          // --------------------------------------------------
           onNavigationRequest: (request) {
             final url = request.url;
-
-            debugPrint(
-              "➡️ Razorpay navigation: $url",
-            );
-
+            debugPrint("➡️ Razorpay navigation: $url");
             _checkUrl(url);
-
             return NavigationDecision.navigate;
           },
-
-          // --------------------------------------------------
-          // RESOURCE ERROR
-          // --------------------------------------------------
           onWebResourceError: (error) {
             debugPrint(
-              "⚠️ Razorpay WebView Resource Error: "
-                  "${error.description}",
+              "⚠️ Razorpay WebView Resource Error: ${error.description}",
             );
-
-            debugPrint(
-              "Main frame: ${error.isForMainFrame}",
-            );
-
-            // ERR_BLOCKED_BY_ORB is usually an internal
-            // Razorpay resource error.
-            //
-            // Don't treat this as payment failure.
+            debugPrint("Main frame: ${error.isForMainFrame}");
+            // ERR_BLOCKED_BY_ORB is usually an internal Razorpay resource
+            // error. It is NOT a payment failure.
           },
         ),
       );
@@ -156,26 +102,14 @@ class _RazorpaySubscriptionScreenState
   Future<void> _loadPayment() async {
     final url = widget.url.trim();
 
-    debugPrint(
-      "================================",
-    );
-    debugPrint(
-      "💳 RAZORPAY CHECKOUT",
-    );
-    debugPrint(
-      "URL: $url",
-    );
-    debugPrint(
-      "Subscription ID: ${widget.subscriptionId}",
-    );
-    debugPrint(
-      "================================",
-    );
+    debugPrint("================================");
+    debugPrint("💳 RAZORPAY CHECKOUT");
+    debugPrint("URL: $url");
+    debugPrint("Subscription ID: ${widget.subscriptionId}");
+    debugPrint("================================");
 
     if (url.isEmpty) {
-      debugPrint(
-        "❌ Razorpay URL empty",
-      );
+      debugPrint("❌ Razorpay URL empty");
       return;
     }
 
@@ -183,20 +117,15 @@ class _RazorpaySubscriptionScreenState
 
     if (uri == null ||
         !uri.hasScheme ||
-        (uri.scheme != "https" &&
-            uri.scheme != "http")) {
-      debugPrint(
-        "❌ Invalid Razorpay URL: $url",
-      );
+        (uri.scheme != "https" && uri.scheme != "http")) {
+      debugPrint("❌ Invalid Razorpay URL: $url");
       return;
     }
 
     try {
       await _controller.loadRequest(uri);
     } catch (e) {
-      debugPrint(
-        "❌ Razorpay WebView load error: $e",
-      );
+      debugPrint("❌ Razorpay WebView load error: $e");
     }
   }
 
@@ -205,21 +134,13 @@ class _RazorpaySubscriptionScreenState
   // ==========================================================
 
   void _checkUrl(String url) {
-    if (_paymentCompleted) {
-      return;
-    }
-
-    if (url.trim().isEmpty) {
-      return;
-    }
+    if (_paymentCompleted) return;
+    if (url.trim().isEmpty) return;
 
     final lowerUrl = url.toLowerCase();
 
-    debugPrint(
-      "🔍 Checking URL: $lowerUrl",
-    );
+    debugPrint("🔍 Checking URL: $lowerUrl");
 
-    // URL success cases
     final urlSuccess =
         lowerUrl.contains("payment_success") ||
             lowerUrl.contains("payment-success") ||
@@ -230,16 +151,7 @@ class _RazorpaySubscriptionScreenState
             lowerUrl.contains("razorpay_payment_id");
 
     if (urlSuccess) {
-      debugPrint(
-        "================================",
-      );
-      debugPrint(
-        "✅ SUCCESS DETECTED FROM URL",
-      );
-      debugPrint(
-        "================================",
-      );
-
+      debugPrint("✅ SUCCESS DETECTED FROM URL");
       _goToSuccess();
     }
   }
@@ -254,146 +166,64 @@ class _RazorpaySubscriptionScreenState
     // Immediately check
     _checkRazorpayPage();
 
-    // Continue checking because Razorpay can update
-    // the page without changing the URL.
-    _statusTimer = Timer.periodic(
-      const Duration(seconds: 1),
-          (_) {
-        if (!_paymentCompleted) {
-          _checkRazorpayPage();
-        }
-      },
-    );
+    // Razorpay can update the page without changing the URL.
+    _statusTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (!_paymentCompleted) {
+        _checkRazorpayPage();
+      }
+    });
   }
 
-  // ==========================================================
-  // READ RAZORPAY WEB PAGE TEXT
-  // ==========================================================
-
   Future<void> _checkRazorpayPage() async {
-    if (_paymentCompleted) {
-      return;
-    }
-
-    if (_checkingPage) {
-      return;
-    }
+    if (_paymentCompleted) return;
+    if (_checkingPage) return;
 
     _checkingPage = true;
 
     try {
-      final result = await _controller.runJavaScriptReturningResult(
-        '''
+      final result = await _controller.runJavaScriptReturningResult('''
         (function() {
           return document.body
             ? document.body.innerText
             : "";
         })();
-        ''',
-      );
+        ''');
 
-      final pageText = result
-          .toString()
-          .toLowerCase();
-
-      debugPrint(
-        "📄 Razorpay page text:",
-      );
-
-      debugPrint(
-        pageText.length > 1000
-            ? pageText.substring(0, 1000)
-            : pageText,
-      );
+      final pageText = result.toString().toLowerCase();
 
       // ------------------------------------------------------
       // SUCCESS
       // ------------------------------------------------------
-
       final isSuccess =
-          pageText.contains(
-            "your subscription is active",
-          ) ||
-              pageText.contains(
-                "subscription is active",
-              ) ||
-              pageText.contains(
-                "subscription active",
-              ) ||
-              pageText.contains(
-                "payment successful",
-              ) ||
-              pageText.contains(
-                "payment successful",
-              ) ||
-              pageText.contains(
-                "payment completed",
-              );
+          pageText.contains("your subscription is active") ||
+              pageText.contains("subscription is active") ||
+              pageText.contains("subscription active") ||
+              pageText.contains("payment successful") ||
+              pageText.contains("payment completed");
 
       if (isSuccess) {
-        debugPrint(
-          "================================",
-        );
-
-        debugPrint(
-          "🎉 RAZORPAY PAYMENT SUCCESS",
-        );
-
-        debugPrint(
-          "🎉 SUBSCRIPTION ACTIVE",
-        );
-
-        debugPrint(
-          "================================",
-        );
-
+        debugPrint("🎉 RAZORPAY PAYMENT SUCCESS / SUBSCRIPTION ACTIVE");
         _goToSuccess();
-
         return;
       }
 
       // ------------------------------------------------------
       // FAILURE
       // ------------------------------------------------------
-
       final isFailure =
-          pageText.contains(
-            "payment failed",
-          ) ||
-              pageText.contains(
-                "payment unsuccessful",
-              ) ||
-              pageText.contains(
-                "payment cancelled",
-              ) ||
-              pageText.contains(
-                "payment canceled",
-              ) ||
-              pageText.contains(
-                "transaction failed",
-              );
+          pageText.contains("payment failed") ||
+              pageText.contains("payment unsuccessful") ||
+              pageText.contains("payment cancelled") ||
+              pageText.contains("payment canceled") ||
+              pageText.contains("transaction failed");
 
       if (isFailure) {
-        debugPrint(
-          "================================",
-        );
-
-        debugPrint(
-          "❌ RAZORPAY PAYMENT FAILED",
-        );
-
-        debugPrint(
-          "================================",
-        );
-
+        debugPrint("❌ RAZORPAY PAYMENT FAILED");
         _goToFailure();
-
         return;
       }
     } catch (e) {
-      debugPrint(
-        "⚠️ Razorpay page status check error: $e",
-      );
+      debugPrint("⚠️ Razorpay page status check error: $e");
     } finally {
       _checkingPage = false;
     }
@@ -404,26 +234,24 @@ class _RazorpaySubscriptionScreenState
   // ==========================================================
 
   void _goToSuccess() {
-    if (_paymentCompleted) {
-      return;
-    }
+    if (_paymentCompleted) return;
 
     _paymentCompleted = true;
-
     _statusTimer?.cancel();
 
-    if (!mounted) {
-      return;
-    }
+    if (!mounted) return;
 
-    debugPrint(
-      "🚀 Navigating to SubscriptionActivatedScreen",
-    );
+    debugPrint("🚀 Navigating to SubscriptionActivatedScreen");
 
+    // IMPORTANT:
+    // `(route) => false` removed EVERY route, so the editor dialog that was
+    // still waiting for the plan screen popped the new screen and the
+    // navigator history became empty (_history.isNotEmpty assertion).
+    // Keep the first route (home / bottom nav) in the stack.
     Navigator.pushNamedAndRemoveUntil(
       context,
       "/SubscriptionActivatedScreen",
-          (route) => false,
+          (route) => route.isFirst,
     );
   }
 
@@ -432,34 +260,19 @@ class _RazorpaySubscriptionScreenState
   // ==========================================================
 
   void _goToFailure() {
-    if (_paymentCompleted) {
-      return;
-    }
+    if (_paymentCompleted) return;
 
     _statusTimer?.cancel();
 
-    if (!mounted) {
-      return;
-    }
+    if (!mounted) return;
 
-    debugPrint(
-      "❌ Navigating to payment failure",
-    );
+    debugPrint("❌ Payment failure");
 
-    // If you already have a failure route:
-    //
-    // Navigator.pushNamedAndRemoveUntil(
-    //   context,
-    //   "/PaymentFailedScreen",
-    //   (route) => false,
-    // );
     AppToast.show(
       context,
       'Payment failed or was cancelled.',
       type: ToastType.error,
     );
-
-
   }
 
   // ==========================================================
@@ -480,44 +293,29 @@ class _RazorpaySubscriptionScreenState
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Colors.white,
-
       appBar: AppBar(
         backgroundColor: Colors.white,
         elevation: 0,
-
         leading: IconButton(
-          icon: const Icon(
-            Icons.arrow_back,
-            color: Colors.black,
-          ),
+          icon: const Icon(Icons.arrow_back, color: Colors.black),
           onPressed: () {
             _statusTimer?.cancel();
             Navigator.pop(context);
           },
         ),
-
         title: const Text(
           "Payment",
-          style: TextStyle(
-            color: Colors.black,
-            fontWeight: FontWeight.w600,
-          ),
+          style: TextStyle(color: Colors.black, fontWeight: FontWeight.w600),
         ),
       ),
-
       body: SafeArea(
         child: Stack(
           children: [
-            WebViewWidget(
-              controller: _controller,
-            ),
-        
+            WebViewWidget(controller: _controller),
             if (isLoading)
               Container(
-                color: Colors.white.withOpacity(0.4),
-                child: const Center(
-                  child: CircularProgressIndicator(),
-                ),
+                color: Colors.white.withValues(alpha: 0.4),
+                child: const Center(child: CircularProgressIndicator()),
               ),
           ],
         ),

@@ -15,6 +15,7 @@ import 'package:mmb_app/ui/screens/widget/template_popup.dart';
 import 'package:mmb_app/ui/screens/widget/template_single_view_sheet.dart';
 import 'package:mmb_app/widgets/button_widget.dart';
 import 'package:provider/provider.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../Api Model/Template_model.dart';
 import '../../Api Model/special_days.dart';
@@ -42,6 +43,14 @@ const _kRed = Color(0xFFE53935);
 const double _kLandscapeZoneWidth = 375;
 const double _kLandscapeBannerWidth = 560;
 const double _kLandscapeSearchWidth = 560;
+
+/// Same tiled "make my brand" watermark the editor puts on locked templates
+/// (listed in pubspec.yaml).
+const String _kWatermarkAsset = 'assets/images/watermark.png';
+
+/// Index of the My Zone page that carries the watermark while it is being
+/// captured for download (null = nothing on screen).
+final ValueNotifier<int?> _zoneWatermarkPage = ValueNotifier<int?>(null);
 
 /// Current page of a PageController, safe when the controller briefly has
 /// 0 or 2+ PageViews attached (`controller.page` asserts in that case).
@@ -1507,11 +1516,7 @@ class _HomeScreenView extends StatelessWidget {
                                 ? const Color(0xFF252525)
                                 : Colors.grey.shade100,
                             child: imageUrl.isEmpty
-                                ? Icon(
-                              Icons.image_outlined,
-                              size: 28.sp,
-                              color: Colors.grey,
-                            )
+                                ? Image.asset("assets/images/default.png")
                                 : CachedNetworkImage(
                               imageUrl: imageUrl,
                               width: 84.w,
@@ -1677,10 +1682,62 @@ class _HomeScreenView extends StatelessWidget {
   // MY ZONE
   // =====================================================================
 
+  /// Opens the installed Instagram / Facebook app. When the app is not
+  /// installed (or cannot be opened) the website opens instead.
+  Future<void> _openSocialApp(
+      BuildContext context, {
+        required String name,
+        required String appUrl,
+        required String webUrl,
+      }) async {
+    final overlay = Overlay.of(context, rootOverlay: true);
+
+    Future<bool> open(String url) async {
+      try {
+        return await launchUrl(
+          Uri.parse(url),
+          mode: LaunchMode.externalApplication,
+        );
+      } catch (_) {
+        return false;
+      }
+    }
+
+    if (await open(appUrl)) return; // app opened
+    if (await open(webUrl)) return; // not installed -> website
+
+    AppToast.showOn(overlay, 'Unable to open $name', type: ToastType.error);
+  }
+
   Future<void> _onDownloadMyZone(BuildContext context) async {
     final overlay = Overlay.of(context, rootOverlay: true);
-    final message = await context.read<HomeScreenProvider>().downloadMyZone();
-    AppToast.showOn(overlay, message);
+    final provider = context.read<HomeScreenProvider>();
+
+    // LOCKED template (is_locked == true for this user) -> the downloaded
+    // image carries the watermark. Free / unlocked ones are saved clean.
+    final template = _currentZoneTemplate(provider);
+    final locked = template != null && ((template.isLocked as bool?) ?? false);
+    final page = _safePage(
+      provider.zonePageController,
+      provider.zoneTemplates.take(4).length,
+    );
+
+    if (locked) {
+      // Decode the watermark first, then wait until the frame that contains
+      // it is really painted. The capture reads that frame.
+      try {
+        await precacheImage(const AssetImage(_kWatermarkAsset), context);
+      } catch (_) {}
+      _zoneWatermarkPage.value = page;
+      await WidgetsBinding.instance.endOfFrame;
+    }
+
+    try {
+      final message = await provider.downloadMyZone();
+      AppToast.showOn(overlay, message);
+    } finally {
+      if (locked) _zoneWatermarkPage.value = null;
+    }
   }
 
   /// One dot per My Zone post; the dot of the post on screen is the red pill.
@@ -1781,6 +1838,22 @@ class _HomeScreenView extends StatelessWidget {
                             ? const ZoneFrameOverlay()
                             : const SizedBox.shrink(),
                       ),
+
+                      // Watermark: only while a LOCKED post is being
+                      // captured for download (see _onDownloadMyZone).
+                      ValueListenableBuilder<int?>(
+                        valueListenable: _zoneWatermarkPage,
+                        builder: (context, page, _) => page == index
+                            ? IgnorePointer(
+                          child: Image.asset(
+                            _kWatermarkAsset,
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, __, ___) =>
+                            const SizedBox.shrink(),
+                          ),
+                        )
+                            : const SizedBox.shrink(),
+                      ),
                     ],
                   ),
                 ),
@@ -1857,8 +1930,18 @@ class _HomeScreenView extends StatelessWidget {
               context: context,
               isDark: isDark,
               onDownload: () => _onDownloadMyZone(context),
-              onInstagram: () {},
-              onFacebook: () {},
+              onInstagram: () => _openSocialApp(
+                context,
+                name: 'Instagram',
+                appUrl: 'instagram://app',
+                webUrl: 'https://www.instagram.com',
+              ),
+              onFacebook: () => _openSocialApp(
+                context,
+                name: 'Facebook',
+                appUrl: 'fb://feed',
+                webUrl: 'https://www.facebook.com',
+              ),
               onX: () {},
               onLinkedIn: () {},
               onPinterest: () {},
@@ -2142,7 +2225,7 @@ class _HomeScreenView extends StatelessWidget {
 
   Widget _defaultLogo() {
     return Image.asset(
-      'assets/images/BName.png',
+      'assets/images/default.png',
       width: 50.w,
       height: 50.w,
       fit: BoxFit.cover,

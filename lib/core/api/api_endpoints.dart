@@ -1,10 +1,28 @@
 class ApiEndpoints {
   ApiEndpoints._(); // no instances
 
-  static const String baseUrl =
+  /// Build-time environment. Default = live, so a normal release build can
+  /// never accidentally point to staging.
+  ///   staging : flutter run   --dart-define=ENV=staging
+  ///   live    : flutter build apk --release   (ENV not given = live)
+  static const String env = String.fromEnvironment('ENV', defaultValue: 'live');
+  static const bool isStaging = env == 'staging';
+
+  // ── LIVE ──────────────────────────────────────────────────
+  static const String _liveBaseUrl = 'https://api.makemybrand.live/api/v1';
+  static const String _liveCdnUrl =
+      'https://mmb-app.s3.ap-south-1.amazonaws.com';
+
+  // ── STAGING ───────────────────────────────────────────────
+  static const String _stagingBaseUrl =
       'https://lightslategray-llama-976293.hostingersite.com/api/v1';
-/*  static const String baseUrl =
-      'https://api.makemybrand.live/api/v1';*/
+  static const String _stagingCdnUrl =
+      'https://temp-m2b-assets.s3.ap-south-1.amazonaws.com';
+
+  // ── Active ────────────────────────────────────────────────
+  static const String baseUrl = isStaging ? _stagingBaseUrl : _liveBaseUrl;
+  static const String cdnImageUrl = isStaging ? _stagingCdnUrl : _liveCdnUrl;
+
   // ── Asset Categories ──────────────────────────────────────
   static const String assetCategories = '/asset-categories';
 
@@ -19,8 +37,6 @@ class ApiEndpoints {
   static const String templateCategory = '/template-categories';
   static const String templates = '/templates';
 
-  static const String cdnImageUrl =
-      'https://temp-m2b-assets.s3.ap-south-1.amazonaws.com';
 
   // ── Auth ──────────────────────────────────────────────────
   static const String login = '/auth/send-otp';
@@ -109,3 +125,10 @@ class ApiEndpoints {
   static const String mediaLibrarySlot = 'media_library';
   static const String faq = '/faq-categories';
 }
+/*
+flutter build apk --dart-define=ENV=staging*/
+/*flutter run --dart-define=ENV=staging*/
+/*
+flutter build apk --release*/
+
+/*flutter build appbundle --release*/

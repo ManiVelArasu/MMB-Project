@@ -18,6 +18,7 @@ import 'package:mmb_app/component/app_toast.dart';
 import 'package:mmb_app/ui/industry/widgets/frame_images.dart';
 // NOTE: path-a unga project-la ai_help_write.dart irukkura idathukku maathunga
 import 'package:mmb_app/ui/screens/ai_help_write.dart';
+import 'package:url_launcher/url_launcher.dart';
 // NOTE: path-a unga project-ku match pannunga (ai_hub_provider.dart irukkura idam)
 import '../../network/provider/ai_hub_provider.dart';
 import 'package:gal/gal.dart';
@@ -1236,24 +1237,20 @@ class _EditorViewState extends State<EditorView> {
               ),
               ElevatedButton(
                 onPressed: () async {
-                  // Do NOT pop the dialog: the plan screen opens on top of it,
-                  // so coming back lands on the same dialog.
                   final planProvider = PlanProvider();
-                  final bool hasActivePlan = await planProvider
+                  final hasActivePlan = await planProvider
                       .fetchMySubscription();
-
                   if (!dialogContext.mounted) return;
-
                   if (hasActivePlan) {
                     await Navigator.pushNamed(
                       dialogContext,
-                      "/MySubscriptionScreen",
+                      '/MySubscriptionScreen',
                     );
                   } else {
                     await Navigator.pushNamed(
                       dialogContext,
-                      "/FreePlanScreen",
-                      arguments: {"showSkip": true},
+                      '/FreePlanScreen',
+                      arguments: {'showSkip': true},
                     );
                   }
                 },
@@ -1266,48 +1263,159 @@ class _EditorViewState extends State<EditorView> {
     );
   }
 
-  /// Locked shape tapped. Returns true when the user opened the plan screen
-  /// and came back.
-  Future<bool> _showPremiumShapeDialog(BuildContext context) async {
+  /// True when an asset (mask / shape / element) is premium. Reads every
+  /// field the API may use, so a differently-named flag still works.
+  bool _isPremiumItem(dynamic item) {
+    bool truthy(dynamic v) =>
+        v == true || v == 1 || v?.toString().toLowerCase() == 'true';
+    bool read(dynamic Function() f) {
+      try {
+        return truthy(f());
+      } catch (_) {
+        return false;
+      }
+    }
+
+    return read(() => item.isLocked) ||
+        read(() => item.isPremium) ||
+        read(() => item.is_locked) ||
+        read(() => item.locked);
+  }
+
+  /// Preview image of a mask when its real file key is hidden (premium).
+  String _maskPreviewUrl(dynamic mask) {
+    try {
+      final v = (mask.previewKey ?? '').toString().trim();
+      if (v.isEmpty) return '';
+      if (v.startsWith('http://') || v.startsWith('https://')) return v;
+      return '${FreePikService.assetCdnBaseUrl}/${v.replaceFirst(RegExp(r'^/+'), '')}';
+    } catch (_) {
+      return '';
+    }
+  }
+
+  /// Small white circle with a red gem – marks premium (locked) items.
+  Widget _premiumBadge({double size = 18}) {
+    return Container(
+      width: size,
+      height: size,
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        shape: BoxShape.circle,
+        boxShadow: [BoxShadow(blurRadius: 3, color: Color(0x33000000))],
+      ),
+      child: Icon(
+        Icons.diamond_rounded,
+        size: size * 0.65,
+        color: const Color(0xFFE53935),
+      ),
+    );
+  }
+
+  /// Locked mask / shape / element tapped. Returns true when the user opened
+  /// the plan screen and came back.
+  Future<bool> _showPremiumDialog(
+    BuildContext context, {
+    required String kind,
+    String name = '',
+  }) async {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final kindTitle = kind.isEmpty
+        ? kind
+        : '${kind[0].toUpperCase()}${kind.substring(1)}';
+    final message = name.trim().isEmpty
+        ? 'This $kind is part of the premium collection. Upgrade your plan to use it in your designs.'
+        : '"$name" is part of the premium collection. Upgrade your plan to use it in your designs.';
     final visited = await showDialog<bool>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: const AppText(
-          'Premium Shape',
-          style: TextStyle(fontWeight: FontWeight.bold),
-        ),
-        content: const AppText(
-          'This shape is locked. Please pay for a premium plan to use it.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: const AppText('Not Now'),
+      builder: (dialogContext) => Dialog(
+        backgroundColor: isDark ? const Color(0xFF1E1E1E) : Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 20, 20, 14),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  const Icon(
+                    Icons.diamond_rounded,
+                    color: Color(0xFFE53935),
+                    size: 22,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: AppText(
+                      'Premium $kindTitle',
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 17,
+                        color: isDark ? Colors.white : Colors.black,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              AppText(
+                message,
+                style: TextStyle(
+                  fontSize: 14,
+                  height: 1.4,
+                  color: isDark ? Colors.white70 : Colors.black87,
+                ),
+              ),
+              const SizedBox(height: 18),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(dialogContext, false),
+                    child: AppText(
+                      'Not now',
+                      style: TextStyle(
+                        color: isDark ? Colors.white70 : Colors.black87,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  ElevatedButton(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: isDark ? Colors.white : Colors.black,
+                      foregroundColor: isDark ? Colors.black : Colors.white,
+                      elevation: 0,
+                      shape: const StadiumBorder(),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 18,
+                        vertical: 10,
+                      ),
+                    ),
+                    onPressed: () async {
+                      final planProvider = PlanProvider();
+                      final hasActivePlan = await planProvider
+                          .fetchMySubscription();
+                      if (!dialogContext.mounted) return;
+                      if (hasActivePlan) {
+                        await Navigator.pushNamed(
+                          dialogContext,
+                          '/MySubscriptionScreen',
+                        );
+                      } else {
+                        await Navigator.pushNamed(
+                          dialogContext,
+                          '/FreePlanScreen',
+                          arguments: {'showSkip': true},
+                        );
+                      }
+                    },
+                    child: const AppText('Upgrade to premium'),
+                  ),
+                ],
+              ),
+            ],
           ),
-          ElevatedButton(
-            onPressed: () async {
-              final bool hasActivePlan = await PlanProvider()
-                  .fetchMySubscription();
-              if (!dialogContext.mounted) return;
-
-              if (hasActivePlan) {
-                await Navigator.pushNamed(
-                  dialogContext,
-                  '/MySubscriptionScreen',
-                );
-              } else {
-                await Navigator.pushNamed(
-                  dialogContext,
-                  '/FreePlanScreen',
-                  arguments: {'showSkip': true},
-                );
-              }
-              if (dialogContext.mounted) Navigator.pop(dialogContext, true);
-            },
-            child: const AppText('Buy Premium'),
-          ),
-        ],
+        ),
       ),
     );
     return visited == true;
@@ -3339,6 +3447,7 @@ class _EditorViewState extends State<EditorView> {
                             }
                           },
                 child: Stack(
+                  clipBehavior: Clip.none,
                   children: [
                     Container(
                       height: 58,
@@ -3349,45 +3458,19 @@ class _EditorViewState extends State<EditorView> {
                             : const Color(0xFFF8F8F8),
                         borderRadius: BorderRadius.circular(9),
                         border: Border.all(
-                          color: locked
-                              ? (isDark
-                                    ? Colors.orange.withValues(alpha: .55)
-                                    : Colors.orange.shade200)
-                              : (isDark
-                                    ? Colors.white12
-                                    : const Color(0xFFE8E8E8)),
+                          color: isDark
+                              ? Colors.white12
+                              : const Color(0xFFE8E8E8),
                         ),
                       ),
                       clipBehavior: Clip.antiAlias,
-                      child: Opacity(opacity: locked ? .38 : 1, child: preview),
+                      child: preview,
                     ),
                     if (locked)
-                      Positioned.fill(
-                        child: Container(
-                          decoration: BoxDecoration(
-                            color: Colors.black.withValues(alpha: .18),
-                            borderRadius: BorderRadius.circular(9),
-                          ),
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: const [
-                              Icon(
-                                Icons.lock_rounded,
-                                size: 24,
-                                color: Colors.orange,
-                              ),
-                              SizedBox(height: 2),
-                              AppText(
-                                'LOCKED',
-                                style: TextStyle(
-                                  color: Colors.orange,
-                                  fontSize: 7,
-                                  fontWeight: FontWeight.w900,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
+                      Positioned(
+                        top: 2,
+                        right: 2,
+                        child: _premiumBadge(size: 16),
                       ),
                   ],
                 ),
@@ -3410,23 +3493,25 @@ class _EditorViewState extends State<EditorView> {
               return elementCard(
                 previewUrl,
                 locked: item.isLocked,
-                onLockedTap: !isShape
-                    ? null
-                    : () async {
-                        final visited = await _showPremiumShapeDialog(
-                          sheetContext,
-                        );
-                        if (!visited || !sheetOpen || !sheetContext.mounted) {
-                          return;
-                        }
-                        // Shapes API again, loader while it runs.
-                        final reload = provider.reloadShapes();
-                        setSheetState(() {});
-                        await reload;
-                        if (sheetOpen && sheetContext.mounted) {
-                          setSheetState(() {});
-                        }
-                      },
+                onLockedTap: () async {
+                  final visited = await _showPremiumDialog(
+                    sheetContext,
+                    kind: isShape ? 'shape' : 'element',
+                    name: (item.name ?? '').toString(),
+                  );
+                  if (!visited || !sheetOpen || !sheetContext.mounted) {
+                    return;
+                  }
+                  if (isShape) {
+                    // Shapes API again, loader while it runs.
+                    final reload = provider.reloadShapes();
+                    setSheetState(() {});
+                    await reload;
+                  }
+                  if (sheetOpen && sheetContext.mounted) {
+                    setSheetState(() {});
+                  }
+                },
                 onTap: item.isLocked
                     ? null
                     : () async {
@@ -6425,8 +6510,18 @@ class _EditorViewState extends State<EditorView> {
                 context: context,
                 isDark: isDark,
                 onDownload: () => _showExportSheet(context, provider),
-                onInstagram: () => (),
-                onFacebook: () => (),
+                onInstagram: () => _openSocialApp(
+                  context,
+                  name: 'Instagram',
+                  appUrl: 'instagram://app',
+                  webUrl: 'https://www.instagram.com',
+                ),
+                onFacebook: () => _openSocialApp(
+                  context,
+                  name: 'Facebook',
+                  appUrl: 'fb://feed',
+                  webUrl: 'https://www.facebook.com',
+                ),
                 onX: () => (),
                 onLinkedIn: () => (),
                 onPinterest: () => (),
@@ -6829,7 +6924,30 @@ class _EditorViewState extends State<EditorView> {
     final tpl = _projectMeta?['template'];
     return (tpl is Map ? tpl['uid'] : null)?.toString().trim() ?? '';
   }
+  Future<void> _openSocialApp(
+      BuildContext context, {
+        required String name,
+        required String appUrl,
+        required String webUrl,
+      }) async {
+    final overlay = Overlay.of(context, rootOverlay: true);
 
+    Future<bool> open(String url) async {
+      try {
+        return await launchUrl(
+          Uri.parse(url),
+          mode: LaunchMode.externalApplication,
+        );
+      } catch (_) {
+        return false;
+      }
+    }
+
+    if (await open(appUrl)) return; // app opened
+    if (await open(webUrl)) return; // not installed -> website
+
+    AppToast.showOn(overlay, 'Unable to open $name', type: ToastType.error);
+  }
   /// Asks the template API for the CURRENT `is_locked` (it changes after the
   /// user buys a plan). Updates the watermark and the download lock at once.
   Future<void> _refreshLockNow() async {
@@ -10587,13 +10705,15 @@ class _EditorViewState extends State<EditorView> {
 
     void close() => setState(() => _maskPickerItemId = null);
 
-    // Vertical grid like the Shapes panel: 4 columns, 2 full rows and a peek
-    // of the 3rd row so it is clear the list scrolls.
-    const cols = 4;
+    // Vertical grid like the web: 3 columns, name under each mask, 2 full rows
+    // and a peek of the 3rd row so it is clear the list scrolls.
+    const cols = 3;
     const gap = 10.0;
+    const aspect = 0.8;
     final tile =
         (MediaQuery.of(context).size.width - 32 - gap * (cols - 1)) / cols;
-    final gridH = tile * 2.5 + gap * 2 + 18;
+    final tileH = tile / aspect;
+    final gridH = tileH * 2.5 + gap * 2 + 18;
 
     return Container(
       color: Colors.white,
@@ -10638,16 +10758,43 @@ class _EditorViewState extends State<EditorView> {
                             crossAxisCount: cols,
                             crossAxisSpacing: gap,
                             mainAxisSpacing: gap,
+                            childAspectRatio: aspect,
                           ),
                       itemCount: masks.length,
                       itemBuilder: (_, index) {
                         final mask = masks[index];
-                        final url = provider.assetCdnUrl(mask.s3Key);
+                        final realUrl = provider.assetCdnUrl(mask.s3Key);
+                        final maskLocked = _isPremiumItem(mask);
+                        // Premium masks may come without s3Key; use the
+                        // preview image so the tile is not blank.
+                        final url = realUrl.isNotEmpty
+                            ? realUrl
+                            : _maskPreviewUrl(mask);
+                        final maskName = (mask.name ?? '').toString();
                         return InkWell(
                           borderRadius: BorderRadius.circular(14),
-                          onTap: url.isEmpty
+                          onTap: (url.isEmpty && !maskLocked)
                               ? null
-                              : () {
+                              : () async {
+                                  if (maskLocked) {
+                                    final visited = await _showPremiumDialog(
+                                      context,
+                                      kind: 'mask',
+                                      name: maskName,
+                                    );
+                                    if (visited && mounted) {
+                                      provider.resetElementCategoryRequest(
+                                        'masks',
+                                      );
+                                      await provider.fetchElementCategory(
+                                        'masks',
+                                        page: 1,
+                                        limit: 30,
+                                      );
+                                      if (mounted) setState(() {});
+                                    }
+                                    return;
+                                  }
                                   provider.setImageMask(
                                     itemId,
                                     name: mask.name,
@@ -10655,19 +10802,56 @@ class _EditorViewState extends State<EditorView> {
                                   );
                                   close();
                                 },
-                          child: Container(
-                            padding: const EdgeInsets.all(8),
-                            decoration: BoxDecoration(
-                              color: Colors.grey.shade100,
-                              borderRadius: BorderRadius.circular(14),
-                              border: Border.all(color: Colors.black12),
-                            ),
-                            clipBehavior: Clip.antiAlias,
-                            child: url.isEmpty
-                                ? const Icon(
-                                    Icons.image_not_supported_outlined,
-                                  )
-                                : _buildMaskPreview(url),
+                          child: Stack(
+                            clipBehavior: Clip.none,
+                            children: [
+                              Positioned.fill(
+                                child: Container(
+                                  padding: const EdgeInsets.fromLTRB(
+                                    8,
+                                    8,
+                                    8,
+                                    4,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: Colors.grey.shade100,
+                                    borderRadius: BorderRadius.circular(14),
+                                    border: Border.all(color: Colors.black12),
+                                  ),
+                                  clipBehavior: Clip.antiAlias,
+                                  child: Column(
+                                    children: [
+                                      Expanded(
+                                        child: url.isEmpty
+                                            ? const Icon(
+                                                Icons
+                                                    .image_not_supported_outlined,
+                                              )
+                                            : _buildMaskPreview(url),
+                                      ),
+                                      const SizedBox(height: 4),
+                                      AppText(
+                                        maskName,
+                                        maxLines: 2,
+                                        textAlign: TextAlign.center,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          fontSize: 9,
+                                          height: 1.15,
+                                          color: Colors.black87,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                              if (maskLocked)
+                                Positioned(
+                                  top: 4,
+                                  right: 4,
+                                  child: _premiumBadge(),
+                                ),
+                            ],
                           ),
                         );
                       },
@@ -11580,11 +11764,15 @@ class _EditorViewState extends State<EditorView> {
       if (mounted) provider.fetchElementCategory('masks', page: 1, limit: 30);
     });
     final masks = provider.assetCategoryItems('masks').toList();
-    // Vertical grid: 5 columns, 2 full rows and a peek of the 3rd row.
-    const maskGap = 8.0;
+    // Same design as the mask picker: 3 columns, name under each mask,
+    // premium badge. Shows 1 full row and a peek of the 2nd so it scrolls.
+    const maskCols = 3;
+    const maskGap = 10.0;
+    const maskAspect = 0.8;
     final maskTile =
-        (MediaQuery.of(context).size.width - 24 - maskGap * 4) / 5;
-    final maskGridH = maskTile * 2.5 + maskGap * 2;
+        (MediaQuery.of(context).size.width - 24 - maskGap * (maskCols - 1)) /
+        maskCols;
+    final maskGridH = (maskTile / maskAspect) * 1.6 + maskGap;
     final loadingMasks = provider.isElementCategoryLoading('masks');
     final currentMask = provider.imageMaskName(id);
 
@@ -11698,43 +11886,98 @@ class _EditorViewState extends State<EditorView> {
                       padding: EdgeInsets.zero,
                       gridDelegate:
                           const SliverGridDelegateWithFixedCrossAxisCount(
-                            crossAxisCount: 5,
+                            crossAxisCount: maskCols,
                             crossAxisSpacing: maskGap,
                             mainAxisSpacing: maskGap,
+                            childAspectRatio: maskAspect,
                           ),
                       itemCount: masks.length,
                       itemBuilder: (_, index) {
                         final mask = masks[index];
-                        final url = provider.assetCdnUrl(mask.s3Key);
+                        final realUrl = provider.assetCdnUrl(mask.s3Key);
+                        final maskLocked = _isPremiumItem(mask);
+                        final url = realUrl.isNotEmpty
+                            ? realUrl
+                            : _maskPreviewUrl(mask);
                         final selected =
                             currentMask != null && currentMask == mask.name;
-                        return GestureDetector(
-                          onTap: url.isEmpty
-                              ? null
-                              : () => provider.swapMaskInEdit(
-                                  id,
-                                  name: mask.name,
-                                  url: url,
-                                ),
-                          child: Container(
-                            padding: const EdgeInsets.all(6),
-                            clipBehavior: Clip.antiAlias,
-                            decoration: BoxDecoration(
-                              color: Colors.white,
-                              borderRadius: BorderRadius.circular(10),
-                              border: Border.all(
-                                color: selected
-                                    ? AppColors.appRed
-                                    : Colors.transparent,
-                                width: 2,
-                              ),
+                        final tile = Container(
+                          padding: const EdgeInsets.fromLTRB(8, 8, 8, 4),
+                          clipBehavior: Clip.antiAlias,
+                          decoration: BoxDecoration(
+                            color: Colors.grey.shade100,
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(
+                              color: selected
+                                  ? AppColors.appRed
+                                  : Colors.black12,
+                              width: selected ? 2 : 1,
                             ),
-                            child: url.isEmpty
-                                ? const Icon(
-                                    Icons.image_not_supported_outlined,
-                                    size: 18,
-                                  )
-                                : _buildMaskPreview(url),
+                          ),
+                          child: Column(
+                            children: [
+                              Expanded(
+                                child: url.isEmpty
+                                    ? const Icon(
+                                        Icons.image_not_supported_outlined,
+                                      )
+                                    : _buildMaskPreview(url),
+                              ),
+                              const SizedBox(height: 4),
+                              AppText(
+                                (mask.name ?? '').toString(),
+                                maxLines: 2,
+                                textAlign: TextAlign.center,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 9,
+                                  height: 1.15,
+                                  color: Colors.black87,
+                                ),
+                              ),
+                            ],
+                          ),
+                        );
+                        return GestureDetector(
+                          onTap: (url.isEmpty && !maskLocked)
+                              ? null
+                              : () async {
+                                  if (maskLocked) {
+                                    final visited = await _showPremiumDialog(
+                                      context,
+                                      kind: 'mask',
+                                      name: (mask.name ?? '').toString(),
+                                    );
+                                    if (visited && mounted) {
+                                      provider.resetElementCategoryRequest(
+                                        'masks',
+                                      );
+                                      await provider.fetchElementCategory(
+                                        'masks',
+                                        page: 1,
+                                        limit: 30,
+                                      );
+                                      if (mounted) setState(() {});
+                                    }
+                                    return;
+                                  }
+                                  provider.swapMaskInEdit(
+                                    id,
+                                    name: mask.name,
+                                    url: url,
+                                  );
+                                },
+                          child: Stack(
+                            clipBehavior: Clip.none,
+                            children: [
+                              Positioned.fill(child: tile),
+                              if (maskLocked)
+                                Positioned(
+                                  top: 4,
+                                  right: 4,
+                                  child: _premiumBadge(),
+                                ),
+                            ],
                           ),
                         );
                       },
