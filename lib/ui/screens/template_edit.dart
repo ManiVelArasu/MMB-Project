@@ -9984,41 +9984,36 @@ class _EditorViewState extends State<EditorView> {
               );
           Widget weightChip(String label, FontWeight w) {
             final selected = provider.textWeight(id) == w;
-            return Expanded(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 3),
-                child: InkWell(
-                  onTap: () {
-                    provider.setTextWeight(id, w);
-                    setSheetState(() {});
-                  },
-                  borderRadius: BorderRadius.circular(12),
-                  child: Container(
-                    height: 43,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: selected
-                          ? const Color(0xFFFFE5E5)
-                          : (isDark
-                                ? const Color(0xFF292B31)
-                                : const Color(0xFFF2F2F2)),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(
-                        color: selected ? Colors.red : Colors.transparent,
-                        width: 1.2,
-                      ),
+            return Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: InkWell(
+                onTap: () {
+                  provider.setTextWeight(id, w);
+                  setSheetState(() {});
+                },
+                borderRadius: BorderRadius.circular(12),
+                child: Container(
+                  height: 43,
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: selected
+                        ? const Color(0xFFFFE5E5)
+                        : (isDark ? const Color(0xFF292B31) : const Color(0xFFF2F2F2)),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: selected ? Colors.red : Colors.transparent,
+                      width: 1.2,
                     ),
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text(
-                        label,
-                        maxLines: 1,
-                        style: TextStyle(
-                          color: selected ? Colors.red : fg,
-                          fontSize: 12,
-                          fontWeight: w,
-                        ),
-                      ),
+                  ),
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    softWrap: false,
+                    style: TextStyle(
+                      color: selected ? Colors.red : fg,
+                      fontSize: 14,
+                      fontWeight: w,
                     ),
                   ),
                 ),
@@ -10186,18 +10181,22 @@ class _EditorViewState extends State<EditorView> {
                     ),
                     const SizedBox(height: 12),
                     // Weight: Regular 400 / Bold 700 / Extra Bold 800 / Black 900
-                    Row(
-                      children: [
-                        weightChip('Thin', FontWeight.w100),
-                        weightChip('Extra Light', FontWeight.w200),
-                        weightChip('Light', FontWeight.w300),
-                        weightChip('Regular', FontWeight.w400),
-                        weightChip('Medium', FontWeight.w500),
-                        weightChip('Semi Bold', FontWeight.w600),
-                        weightChip('Bold', FontWeight.w700),
-                        weightChip('Extra Bold', FontWeight.w800),
-                        weightChip('Black', FontWeight.w900),
-                      ],
+                    SizedBox(
+                      height: 43,
+                      child: ListView(
+                        scrollDirection: Axis.horizontal,
+                        children: [
+                          weightChip('Thin', FontWeight.w100),
+                          weightChip('Extra Light', FontWeight.w200),
+                          weightChip('Light', FontWeight.w300),
+                          weightChip('Regular', FontWeight.w400),
+                          weightChip('Medium', FontWeight.w500),
+                          weightChip('Semi Bold', FontWeight.w600),
+                          weightChip('Bold', FontWeight.w700),
+                          weightChip('Extra Bold', FontWeight.w800),
+                          weightChip('Black', FontWeight.w900),
+                        ],
+                      ),
                     ),
                     const SizedBox(height: 12),
                     Row(
