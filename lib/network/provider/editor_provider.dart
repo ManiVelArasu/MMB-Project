@@ -4372,6 +4372,18 @@ class EditorProvider extends ChangeNotifier with MyNotifier {
     selectedItemId = imageId;
 
     notifyListeners();
+
+    // The 220x220 box is only a placeholder: once the real picture size is
+    // known the layer is re-fitted INSIDE it with the original proportion
+    // (portrait / landscape photos are no longer squeezed into a square).
+    _fitItemToImageAspect(
+      imageId,
+      value,
+      isLocal,
+      boxW: 220,
+      boxH: 220,
+      center: const Offset(100 + 110, 150 + 110),
+    );
   }
 
   void addVideo(

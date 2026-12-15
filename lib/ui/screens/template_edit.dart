@@ -291,8 +291,6 @@ class _EditorViewState extends State<EditorView> {
   String? _maskEditItemId;
   // Image whose MASK picker panel is open at the bottom.
   String? _maskPickerItemId;
-  // Search text of the mask lists (MASK panel and EDIT MASK).
-  String _maskQuery = '';
   String _shapeTab = 'style';
   // Image whose OUTLINE editor (shape-style inline panel) is open.
   String? _imageOutlineItemId;
@@ -7291,11 +7289,6 @@ class _EditorViewState extends State<EditorView> {
       _maskPickerItemId = null;
     }
 
-    // Both mask panels closed: next time starts with an empty search.
-    if (_maskPickerItemId == null && provider.clipEditItemId == null) {
-      _maskQuery = '';
-    }
-
     // Selection moved away from the image whose outline editor was open.
     if (_imageOutlineItemId != null &&
         provider.selectedItemId != _imageOutlineItemId) {
@@ -10588,144 +10581,99 @@ class _EditorViewState extends State<EditorView> {
     });
   }
 
-  /// Search box shown above the mask lists.
-  Widget _maskSearchField({required bool isDark}) {
-    final color = isDark ? Colors.white : Colors.black;
-
-    return SizedBox(
-      height: 40,
-      child: TextFormField(
-        key: ValueKey('mask-search-$isDark'),
-        initialValue: _maskQuery,
-        textInputAction: TextInputAction.search,
-        textAlignVertical: TextAlignVertical.center,
-        style: TextStyle(color: color, fontSize: AppFontSize.fontSize13),
-        cursorColor: color,
-        onChanged: (value) => setState(() => _maskQuery = value),
-        decoration: InputDecoration(
-          isDense: true,
-          contentPadding: EdgeInsets.zero,
-          hintText: 'Search image masks',
-          hintStyle: TextStyle(
-            color: color.withOpacity(0.5),
-            fontSize: AppFontSize.fontSize13,
-          ),
-          prefixIcon: Icon(
-            Icons.search_rounded,
-            size: 20,
-            color: color.withOpacity(0.6),
-          ),
-          filled: true,
-          fillColor: isDark ? Colors.white12 : Colors.grey.shade100,
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(12),
-            borderSide: BorderSide.none,
-          ),
-        ),
-      ),
-    );
-  }
-
   Widget _buildMaskPickerPanel(EditorProvider provider, String itemId) {
-    final query = _maskQuery.trim().toLowerCase();
-    final masks = provider
-        .assetCategoryItems('masks')
-        .where((m) => m.name.toLowerCase().contains(query))
-        .toList();
+    final masks = provider.assetCategoryItems('masks').toList();
     final loading = provider.isElementCategoryLoading('masks');
 
-    void close() {
-      FocusManager.instance.primaryFocus?.unfocus();
-      setState(() => _maskPickerItemId = null);
-    }
+    void close() => setState(() => _maskPickerItemId = null);
+
+    // Vertical grid like the Shapes panel: 4 columns, 2 full rows and a peek
+    // of the 3rd row so it is clear the list scrolls.
+    const cols = 4;
+    const gap = 10.0;
+    final tile =
+        (MediaQuery.of(context).size.width - 32 - gap * (cols - 1)) / cols;
+    final gridH = tile * 2.5 + gap * 2 + 18;
 
     return Container(
       color: Colors.white,
-      // stays above the keyboard while searching
-      padding: EdgeInsets.only(
-        bottom: MediaQuery.of(context).viewInsets.bottom,
-      ),
       child: SafeArea(
         top: false,
-        child: SizedBox(
-          height: 198,
-          child: Column(
-            children: [
-              Padding(
-                padding: const EdgeInsets.only(left: 16, right: 4),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: AppText(
-                        'Image Masks',
-                        style: TextStyle(
-                          fontSize: AppFontSize.fontSize16,
-                          fontWeight: FontWeight.w600,
-                          color: Colors.black,
-                        ),
-                      ),
-                    ),
-                    IconButton(
-                      onPressed: close,
-                      icon: const Icon(
-                        Icons.close_rounded,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.only(left: 16, right: 4),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: AppText(
+                      'Image Masks',
+                      style: TextStyle(
+                        fontSize: AppFontSize.fontSize16,
+                        fontWeight: FontWeight.w600,
                         color: Colors.black,
                       ),
                     ),
-                  ],
-                ),
+                  ),
+                  IconButton(
+                    onPressed: close,
+                    icon: const Icon(Icons.close_rounded, color: Colors.black),
+                  ),
+                ],
               ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                child: _maskSearchField(isDark: false),
-              ),
-              Expanded(
-                child: masks.isEmpty
-                    ? Center(
-                        child: loading
-                            ? const CircularProgressIndicator(strokeWidth: 2)
-                            : const AppText('No mask found'),
-                      )
-                    : ListView.separated(
-                        scrollDirection: Axis.horizontal,
-                        padding: const EdgeInsets.fromLTRB(16, 4, 16, 14),
-                        itemCount: masks.length,
-                        separatorBuilder: (_, __) => const SizedBox(width: 10),
-                        itemBuilder: (_, index) {
-                          final mask = masks[index];
-                          final url = provider.assetCdnUrl(mask.s3Key);
-                          return InkWell(
-                            borderRadius: BorderRadius.circular(14),
-                            onTap: url.isEmpty
-                                ? null
-                                : () {
-                                    provider.setImageMask(
-                                      itemId,
-                                      name: mask.name,
-                                      url: url,
-                                    );
-                                    close();
-                                  },
-                            child: Container(
-                              width: 80,
-                              decoration: BoxDecoration(
-                                color: Colors.grey.shade100,
-                                borderRadius: BorderRadius.circular(14),
-                                border: Border.all(color: Colors.black12),
-                              ),
-                              clipBehavior: Clip.antiAlias,
-                              child: url.isEmpty
-                                  ? const Icon(
-                                      Icons.image_not_supported_outlined,
-                                    )
-                                  : _buildMaskPreview(url),
+            ),
+            SizedBox(
+              height: gridH,
+              child: masks.isEmpty
+                  ? Center(
+                      child: loading
+                          ? const CircularProgressIndicator(strokeWidth: 2)
+                          : const AppText('No mask found'),
+                    )
+                  : GridView.builder(
+                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 14),
+                      gridDelegate:
+                          const SliverGridDelegateWithFixedCrossAxisCount(
+                            crossAxisCount: cols,
+                            crossAxisSpacing: gap,
+                            mainAxisSpacing: gap,
+                          ),
+                      itemCount: masks.length,
+                      itemBuilder: (_, index) {
+                        final mask = masks[index];
+                        final url = provider.assetCdnUrl(mask.s3Key);
+                        return InkWell(
+                          borderRadius: BorderRadius.circular(14),
+                          onTap: url.isEmpty
+                              ? null
+                              : () {
+                                  provider.setImageMask(
+                                    itemId,
+                                    name: mask.name,
+                                    url: url,
+                                  );
+                                  close();
+                                },
+                          child: Container(
+                            padding: const EdgeInsets.all(8),
+                            decoration: BoxDecoration(
+                              color: Colors.grey.shade100,
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(color: Colors.black12),
                             ),
-                          );
-                        },
-                      ),
-              ),
-            ],
-          ),
+                            clipBehavior: Clip.antiAlias,
+                            child: url.isEmpty
+                                ? const Icon(
+                                    Icons.image_not_supported_outlined,
+                                  )
+                                : _buildMaskPreview(url),
+                          ),
+                        );
+                      },
+                    ),
+            ),
+          ],
         ),
       ),
     );
@@ -11631,12 +11579,12 @@ class _EditorViewState extends State<EditorView> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) provider.fetchElementCategory('masks', page: 1, limit: 30);
     });
-    final query = _maskQuery.trim().toLowerCase();
-    final masks = provider
-        .assetCategoryItems('masks')
-        .where((m) => m.name.toLowerCase().contains(query))
-        .toList();
-    final keyboard = MediaQuery.of(context).viewInsets.bottom;
+    final masks = provider.assetCategoryItems('masks').toList();
+    // Vertical grid: 5 columns, 2 full rows and a peek of the 3rd row.
+    const maskGap = 8.0;
+    final maskTile =
+        (MediaQuery.of(context).size.width - 24 - maskGap * 4) / 5;
+    final maskGridH = maskTile * 2.5 + maskGap * 2;
     final loadingMasks = provider.isElementCategoryLoading('masks');
     final currentMask = provider.imageMaskName(id);
 
@@ -11680,8 +11628,7 @@ class _EditorViewState extends State<EditorView> {
     }
 
     return Container(
-      // stays above the keyboard while searching
-      padding: EdgeInsets.fromLTRB(12, 10, 12, 10 + keyboard),
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
       decoration: const BoxDecoration(
         color: Colors.black,
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
@@ -11712,27 +11659,22 @@ class _EditorViewState extends State<EditorView> {
                 ),
               ],
             ),
-            // hint is hidden while typing, to keep the canvas visible
-            if (keyboard == 0) ...[
-              const SizedBox(height: 8),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 4),
-                child: AppText(
-                  'Drag the picture to reposition it, or use its corner '
-                  'handles to scale it inside the mask. Tap a mask below to '
-                  'change the shape.',
-                  style: TextStyle(
-                    color: Colors.white70,
-                    fontSize: AppFontSize.fontSize12,
-                  ),
+            const SizedBox(height: 8),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: AppText(
+                'Drag the picture to reposition it, or use its corner '
+                'handles to scale it inside the mask. Tap a mask below to '
+                'change the shape.',
+                style: TextStyle(
+                  color: Colors.white70,
+                  fontSize: AppFontSize.fontSize12,
                 ),
               ),
-            ],
-            const SizedBox(height: 8),
-            _maskSearchField(isDark: true),
+            ),
             const SizedBox(height: 8),
             SizedBox(
-              height: 64,
+              height: maskGridH,
               child: masks.isEmpty
                   ? Center(
                       child: loadingMasks
@@ -11752,10 +11694,15 @@ class _EditorViewState extends State<EditorView> {
                               ),
                             ),
                     )
-                  : ListView.separated(
-                      scrollDirection: Axis.horizontal,
+                  : GridView.builder(
+                      padding: EdgeInsets.zero,
+                      gridDelegate:
+                          const SliverGridDelegateWithFixedCrossAxisCount(
+                            crossAxisCount: 5,
+                            crossAxisSpacing: maskGap,
+                            mainAxisSpacing: maskGap,
+                          ),
                       itemCount: masks.length,
-                      separatorBuilder: (_, __) => const SizedBox(width: 8),
                       itemBuilder: (_, index) {
                         final mask = masks[index];
                         final url = provider.assetCdnUrl(mask.s3Key);
@@ -11770,8 +11717,6 @@ class _EditorViewState extends State<EditorView> {
                                   url: url,
                                 ),
                           child: Container(
-                            width: 64,
-                            height: 64,
                             padding: const EdgeInsets.all(6),
                             clipBehavior: Clip.antiAlias,
                             decoration: BoxDecoration(
