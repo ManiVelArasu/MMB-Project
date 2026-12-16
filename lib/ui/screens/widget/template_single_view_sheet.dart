@@ -3,16 +3,19 @@ import 'dart:ui' as ui;
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart' show rootBundle;
+import 'package:flutter/services.dart'
+    show rootBundle, Clipboard, ClipboardData;
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:gal/gal.dart';
 import 'package:http/http.dart' as http;
 import 'package:mmb_app/component/app_toast.dart';
 import 'package:mmb_app/component/custom_widget.dart';
 import 'package:mmb_app/ui/screens/template_edit.dart';
+import 'package:mmb_app/ui/screens/widget/caption_dialog.dart';
 import 'package:mmb_app/ui/screens/widget/dwonload_widget.dart';
 import 'package:mmb_app/ui/screens/widget/favorite_button.dart';
 import 'package:provider/provider.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../Api Model/Template_model.dart';
@@ -697,18 +700,9 @@ class _SheetBodyState extends State<_SheetBody> {
       context: context,
       isDark: isDark,
       onDownload: () => _download(context, t, p),
-      onInstagram: () => _openSocialApp(
-        context,
-        name: 'Instagram',
-        appUrl: 'instagram://app',
-        webUrl: 'https://www.instagram.com',
-      ),
-      onFacebook: () => _openSocialApp(
-        context,
-        name: 'Facebook',
-        appUrl: 'fb://feed',
-        webUrl: 'https://www.facebook.com',
-      ),
+      // Instagram / Facebook: caption dialog -> system share (image + text)
+      onInstagram: () => _shareImage(context, t, p),
+      onFacebook: () => _shareImage(context, t, p),
       onWhatsApp: () => _openSocialApp(
         context,
         name: 'WhatsApp',
@@ -781,6 +775,65 @@ class _SheetBodyState extends State<_SheetBody> {
     } catch (e) {
       debugPrint('Download failed: $e');
       toast('Download failed. Please try again.', ToastType.error);
+    }
+  }
+
+  /// Instagram / Facebook: the user types the content, then the system share
+  /// sheet opens with the image (+ text). The text is also copied, because
+  /// Instagram / Facebook ignore shared text (paste it in the caption box).
+  Future<void> _shareImage(
+      BuildContext context,
+      TemplateModel t,
+      TemplateDetailProvider p,
+      ) async {
+    final overlay = Overlay.of(context, rootOverlay: true);
+    final ver = _version(t, p);
+
+    try {
+      final caption = await showCaptionDialog(context);
+      if (caption == null || !context.mounted) return; // cancelled
+
+      if (caption.isNotEmpty) {
+        await Clipboard.setData(ClipboardData(text: caption));
+      }
+
+      final url = _imageUrl(ver?.thumbnailS3Key ?? t.thumbnailS3Key);
+      if (url.isEmpty) {
+        AppToast.showOn(
+          overlay,
+          'Template image not available',
+          type: ToastType.error,
+        );
+        return;
+      }
+
+      final res = await http.get(Uri.parse(url));
+      if (res.statusCode != 200) throw Exception('Image download failed');
+
+      // locked (premium) template -> watermark oda share pannanum
+      final locked = t.isLocked ?? false;
+      final bytes = locked
+          ? await _applyWatermark(res.bodyBytes)
+          : res.bodyBytes;
+      final isPng = locked || url.toLowerCase().contains('.png');
+
+      await SharePlus.instance.share(
+        ShareParams(
+          text: caption.isEmpty ? null : caption,
+          files: [
+            XFile.fromData(
+              bytes,
+              mimeType: isPng ? 'image/png' : 'image/jpeg',
+              name:
+              'MMB_${ver?.uid ?? t.uid ?? 'template'}'
+                  '${isPng ? '.png' : '.jpg'}',
+            ),
+          ],
+        ),
+      );
+    } catch (e) {
+      debugPrint('Share failed: $e');
+      AppToast.showOn(overlay, 'Unable to share image', type: ToastType.error);
     }
   }
 

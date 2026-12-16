@@ -179,6 +179,79 @@ class HomeScreenProvider extends ChangeNotifier {
 
   List<KeyWordsData> get keyWords => _keyWords;
 
+  // ============================================================
+  // KEYWORD CHIPS -> hide the tags that have NO templates
+  // ============================================================
+
+  /// Key = keyword slug, Value = true if "My Brand" returned templates.
+  /// Missing key = not checked yet (chip stays visible until checked).
+  final Map<String, bool> _keywordHasTemplates = {};
+
+  /// Slug of a keyword (falls back to the name when it has no slug).
+  String _kwSlug(dynamic k) {
+    for (final read in <dynamic Function()>[() => k.slug, () => k.name]) {
+      try {
+        final v = read()?.toString().trim() ?? '';
+        if (v.isNotEmpty) return v;
+      } catch (_) {}
+    }
+    return '';
+  }
+
+  /// Chips to show: hides keywords that have NO templates.
+  /// The selected chip always stays, so the user can deselect it.
+  List<KeyWordsData> get visibleKeyWords {
+    final selected = selectedKeyword?.trim() ?? '';
+    return _keyWords.where((k) {
+      final slug = _kwSlug(k);
+      final name = (k.name?.trim() ?? '');
+      if (selected.isNotEmpty && (selected == slug || selected == name)) {
+        return true;
+      }
+      return _keywordHasTemplates[slug] != false;
+    }).toList();
+  }
+
+  /// Calls the My Brand API once per keyword (a few at a time) and remembers
+  /// which keywords have templates.
+  Future<void> _checkKeywordsHaveTemplates() async {
+    if (_keyWords.isEmpty) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final languages =
+          prefs.getStringList('selected_language_codes') ?? ['en'];
+      final language = languages.isNotEmpty ? languages.first : 'en';
+      final industrySlug = await _resolveIndustrySlug(prefs);
+      if (industrySlug.isEmpty) return;
+
+      final tasks = <Future<void> Function()>[];
+      for (final k in List<KeyWordsData>.of(_keyWords)) {
+        final slug = _kwSlug(k);
+        if (slug.isEmpty) continue;
+
+        tasks.add(() async {
+          try {
+            final r = await HomeRepository.instance.myBrandCategory(
+              industrySlug: industrySlug,
+              language: language,
+              keyword: slug,
+            );
+            // Only a successful answer decides. A failed call keeps the chip.
+            if (r.isSuccess && r.data?.success == true) {
+              _keywordHasTemplates[slug] = (r.data?.data ?? []).isNotEmpty;
+            }
+          } catch (e) {
+            debugPrint('Keyword check failed [$slug]: $e');
+          }
+        });
+      }
+
+      await _runInBatches(tasks);
+    } finally {
+      notifyListeners();
+    }
+  }
+
   bool _isKeyWordsLoading = false;
 
   bool get isKeyWordsLoading => _isKeyWordsLoading;
@@ -317,6 +390,9 @@ class HomeScreenProvider extends ChangeNotifier {
                 "Slug: ${keyword.slug}",
           );
         }
+
+        // Find out which keywords have templates (hides the empty chips).
+        unawaited(_checkKeywordsHaveTemplates());
 
         return true;
       }
@@ -1356,6 +1432,7 @@ class HomeScreenProvider extends ChangeNotifier {
     _isLoadingPopularTemplates = false;
     selectedKeyword = null;
     _keyWords = [];
+    _keywordHasTemplates.clear();
     _keyWordsError = null;
     _isKeyWordsLoading = false;
 
