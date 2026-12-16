@@ -1,7 +1,10 @@
 import 'dart:math';
+import 'dart:ui' as ui;
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:mmb_app/component/app_toast.dart';
@@ -10,11 +13,13 @@ import 'package:mmb_app/ui/industry/widgets/zone_frame.dart';
 import 'package:mmb_app/ui/screens/video_widget/video_widget.dart';
 import 'package:mmb_app/ui/screens/widget/download.dart';
 import 'package:mmb_app/ui/screens/widget/dwonload_widget.dart';
+import 'package:mmb_app/ui/screens/widget/caption_dialog.dart';
 import 'package:mmb_app/ui/screens/widget/landscape_widget.dart';
 import 'package:mmb_app/ui/screens/widget/template_popup.dart';
 import 'package:mmb_app/ui/screens/widget/template_single_view_sheet.dart';
 import 'package:mmb_app/widgets/button_widget.dart';
 import 'package:provider/provider.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../Api Model/Template_model.dart';
@@ -1165,6 +1170,11 @@ class _HomeScreenView extends StatelessWidget {
 
   Widget _buildKeywordChips(HomeScreenProvider provider, bool isDark) {
     final current = provider.selectedKeyword?.trim() ?? '';
+    // Only the tags that have templates (the selected chip always stays).
+    final keywords = provider.visibleKeyWords;
+
+    // Every tag is empty -> no chips row, no empty gap.
+    if (keywords.isEmpty) return const SizedBox.shrink();
 
     return SizedBox(
       height: 38.h,
@@ -1172,9 +1182,9 @@ class _HomeScreenView extends StatelessWidget {
         scrollDirection: Axis.horizontal,
         physics: const BouncingScrollPhysics(),
         padding: EdgeInsets.only(right: 8.w),
-        itemCount: provider.keyWords.length,
+        itemCount: keywords.length,
         itemBuilder: (context, index) {
-          final item = provider.keyWords[index];
+          final item = keywords[index];
           final label = item.name?.trim() ?? '';
           final slug = _keywordSlug(item);
           if (label.isEmpty || slug.isEmpty) return const SizedBox.shrink();
@@ -1734,6 +1744,83 @@ class _HomeScreenView extends StatelessWidget {
       if (locked) _zoneWatermarkPage.value = null;
     }
   }
+
+  /// Instagram / Facebook: the user types the content, then ONLY that app
+  /// opens with the My Zone image. The text is also copied, because
+  /// Instagram / Facebook ignore shared text (paste it in the caption).
+  Future<void> _shareMyZoneImage(BuildContext context) async {
+    final overlay = Overlay.of(context, rootOverlay: true);
+    final provider = context.read<HomeScreenProvider>();
+
+    final count = provider.zoneTemplates.take(4).length;
+    if (count == 0) {
+      AppToast.showOn(overlay, 'No image available', type: ToastType.error);
+      return;
+    }
+
+    // 1. user types the content
+    final caption = await showCaptionDialog(context);
+    if (caption == null || !context.mounted) return; // cancelled
+
+    // Instagram / Facebook ignore shared text -> copy it for pasting.
+    if (caption.isNotEmpty) {
+      await Clipboard.setData(ClipboardData(text: caption));
+    }
+
+    // 2. locked template -> watermark (same as download)
+    final template = _currentZoneTemplate(provider);
+    final locked = template != null && ((template.isLocked as bool?) ?? false);
+    final page = _safePage(provider.zonePageController, count);
+
+    if (locked) {
+      try {
+        await precacheImage(const AssetImage(_kWatermarkAsset), context);
+      } catch (_) {}
+      _zoneWatermarkPage.value = page;
+      await WidgetsBinding.instance.endOfFrame;
+    }
+
+    try {
+      final key = provider.zoneKey(page);
+      await WidgetsBinding.instance.endOfFrame;
+
+      final renderObject = key.currentContext?.findRenderObject();
+      if (renderObject is! RenderRepaintBoundary) {
+        AppToast.showOn(
+          overlay,
+          'Unable to capture image',
+          type: ToastType.error,
+        );
+        return;
+      }
+
+      final image = await renderObject.toImage(pixelRatio: 3.0);
+      final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
+      image.dispose();
+      if (byteData == null) return;
+
+      final bytes = byteData.buffer.asUint8List(
+        byteData.offsetInBytes,
+        byteData.lengthInBytes,
+      );
+
+      // 3. system share: image + typed content
+      await SharePlus.instance.share(
+        ShareParams(
+          text: caption.isEmpty ? null : caption,
+          files: [
+            XFile.fromData(bytes, mimeType: 'image/png', name: 'my_zone.png'),
+          ],
+        ),
+      );
+    } catch (e) {
+      debugPrint('My Zone share error: $e');
+      AppToast.showOn(overlay, 'Unable to share image', type: ToastType.error);
+    } finally {
+      if (locked) _zoneWatermarkPage.value = null;
+    }
+  }
+
   /// One dot per My Zone post; the dot of the post on screen is the red pill.
   /// Hidden while loading or when there is only one post.
   Widget _buildMyZoneDots(HomeScreenProvider provider, bool isDark) {
@@ -1924,18 +2011,8 @@ class _HomeScreenView extends StatelessWidget {
               context: context,
               isDark: isDark,
               onDownload: () => _onDownloadMyZone(context),
-              onInstagram: () => _openSocialApp(
-                context,
-                name: 'Instagram',
-                appUrl: 'instagram://app',
-                webUrl: 'https://www.instagram.com',
-              ),
-              onFacebook: () => _openSocialApp(
-                context,
-                name: 'Facebook',
-                appUrl: 'fb://feed',
-                webUrl: 'https://www.facebook.com',
-              ),
+              onInstagram: () => _shareMyZoneImage(context),
+              onFacebook: () => _shareMyZoneImage(context),
               onX: () {},
               onLinkedIn: () {},
               onPinterest: () {},
