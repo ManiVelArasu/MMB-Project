@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:gal/gal.dart';
 import 'package:mmb_app/Repository/get_me_repository.dart';
+import 'package:mmb_app/ui/industry/widgets/frame_refresh.dart';
 import 'package:mmb_app/ui/industry/widgets/zone_frame.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -31,6 +32,8 @@ class HomeScreenProvider extends ChangeNotifier {
   HomeScreenProvider({bool loadSpecialDaysOnInit = true}) {
     // Plan bought / activated -> reload every API so `is_locked` flips.
     SubscriptionRefresh.instance.addListener(_onSubscriptionChanged);
+    // Frame bought / added -> refresh My Zone + My Brand Posts + zone frame.
+    FramesRefresh.instance.addListener(_onFramesChanged);
     initialize(loadSpecialDaysOnInit: loadSpecialDaysOnInit);
   }
 
@@ -42,6 +45,33 @@ class HomeScreenProvider extends ChangeNotifier {
     // Silent refresh: old cards stay visible, then switch to the fresh
     // `is_locked = false` data without a loading flash.
     unawaited(refreshHomeScreen());
+  }
+
+  void _onFramesChanged() {
+    if (_isDisposed) return;
+    debugPrint('🖼️ HOME: frame purchased -> refreshing My Zone / My Brand');
+    unawaited(refreshAfterFramePurchase());
+  }
+
+  /// After a frame is bought / added: refresh only what depends on frames
+  /// (My Zone, My Brand Posts, zone frame overlay). Silent - no shimmer.
+  Future<void> refreshAfterFramePurchase() async {
+    final wasSilent = _isSilentRefresh;
+    _isSilentRefresh = true;
+    try {
+      // Zone frame re-fetches the user's frames.
+      ZoneFrame.instance.markStale();
+      await Future.wait([
+        fetchZoneTemplates(),
+        fetchTemplatesByPopular(keyword: selectedKeyword),
+      ]);
+    } catch (e, stackTrace) {
+      debugPrint('Frame refresh error: $e');
+      debugPrintStack(stackTrace: stackTrace);
+    } finally {
+      _isSilentRefresh = wasSilent;
+      notifyListeners();
+    }
   }
 
   @override
@@ -1377,6 +1407,7 @@ class HomeScreenProvider extends ChangeNotifier {
   void dispose() {
     _isDisposed = true;
     SubscriptionRefresh.instance.removeListener(_onSubscriptionChanged);
+    FramesRefresh.instance.removeListener(_onFramesChanged);
     zonePageController.dispose();
     leadPageController.dispose();
     super.dispose();

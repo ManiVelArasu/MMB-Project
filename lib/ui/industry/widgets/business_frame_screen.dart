@@ -17,6 +17,7 @@ import 'package:mmb_app/ui/industry/widgets/frame_content.dart';
 import 'package:mmb_app/ui/industry/widgets/frame_helpers.dart';
 import 'package:mmb_app/ui/industry/widgets/frame_images.dart';
 import 'package:mmb_app/ui/industry/widgets/frame_preview.dart';
+import 'package:mmb_app/ui/industry/widgets/frame_refresh.dart';
 import 'package:mmb_app/ui/industry/widgets/frame_selector_widgets.dart';
 import 'package:mmb_app/utils/theme/app.fonts.dart';
 import 'package:provider/provider.dart';
@@ -91,6 +92,9 @@ class _BusinessFramesViewState extends State<BusinessFramesView> {
 
   /// true after updateFrameTab(_myFramesTab) was called for [_pendingFrameUid].
   bool _pendingTabReady = false;
+
+  /// Frame being paid for (needed in the Razorpay success callback).
+  String _purchasingFrameUid = '';
 
   // ------------------------------------------------------------------
   // LIFECYCLE
@@ -431,6 +435,23 @@ class _BusinessFramesViewState extends State<BusinessFramesView> {
     }
     return false;
   }
+  /// Free add or paid purchase succeeded:
+  /// Home (My Zone / My Brand) + My Brand Frames list + this frame's detail.
+  Future<void> _onFrameAcquired(String uid) async {
+    // 1) Home: My Zone + My Brand Posts + zone frame
+    FramesRefresh.instance.notifyChanged();
+
+    if (!mounted) return;
+    final profile = context.read<BusinessProfileProvider>();
+
+    // 2) My Brand Frames list
+    await profile.loadMyFrames(forceRefresh: true);
+    if (!mounted || uid.isEmpty) return;
+
+    // 3) This frame's detail (owned = true, so UPDATE works)
+    await profile.loadFrameDetail(uid);
+  }
+
   Future<void> _onGetFrame(dynamic frame, {required bool isFree}) async {
     final uid = frameUid(frame);
     if (uid.isEmpty) {
@@ -449,11 +470,13 @@ class _BusinessFramesViewState extends State<BusinessFramesView> {
             : profile.purchaseError ?? 'Unable to add the frame',
         type: ok ? ToastType.success : ToastType.error,
       );
+      if (ok) await _onFrameAcquired(uid);
       return;
     }
 
     final business = context.read<BusinessProvider>();
 
+    _purchasingFrameUid = uid;
     final order = await profile.purchaseFrame(uid);
     if (!mounted) return;
 
@@ -491,6 +514,7 @@ class _BusinessFramesViewState extends State<BusinessFramesView> {
       razorpayPaymentId: r.paymentId ?? '',
       razorpaySignature: r.signature ?? '',
     );
+    if (!mounted) return;
 
     _toast(
       ok
@@ -498,6 +522,8 @@ class _BusinessFramesViewState extends State<BusinessFramesView> {
           : profile.purchaseError ?? 'Payment verification failed',
       type: ok ? ToastType.success : ToastType.error,
     );
+
+    if (ok) await _onFrameAcquired(_purchasingFrameUid);
   }
 
   void _onPaymentError(PaymentFailureResponse r) {
