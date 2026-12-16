@@ -52,13 +52,6 @@ android {
         }
     }
 
-    // Native Library Optimization
-    packaging {
-        jniLibs {
-            excludes += setOf("lib/x86/**", "lib/x86_64/**")
-        }
-    }
-
     signingConfigs {
         create("release") {
             if (hasReleaseKey) {
@@ -73,6 +66,11 @@ android {
     buildTypes {
         debug {
             signingConfig = signingConfigs.getByName("debug")
+
+            // Emulator (x86_64) support - debug build only
+            ndk {
+                abiFilters += "x86_64"
+            }
         }
 
         release {
@@ -90,6 +88,13 @@ android {
                 "proguard-rules.pro"
             )
         }
+    }
+}
+
+// Native Library Optimization - release build only
+androidComponents {
+    onVariants(selector().withBuildType("release")) { variant ->
+        variant.packaging.jniLibs.excludes.addAll("lib/x86/**", "lib/x86_64/**")
     }
 }
 

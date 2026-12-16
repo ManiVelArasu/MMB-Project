@@ -466,8 +466,7 @@ class BusinessProfileView extends StatelessWidget {
   /// Back / close -> always the Profile tab (bottom nav index 3).
   void _goToProfileTab(BuildContext context) {
     context.read<BottomNavProvider>().updateIndex(3);
-    // Close every screen above the bottom navigation (root).
-    Navigator.of(context).popUntil((route) => route.isFirst);
+    Navigator.of(context).pop();
   }
 
   /// "+" -> browse Static / Animated frames and add / buy one.

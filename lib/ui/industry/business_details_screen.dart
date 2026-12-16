@@ -11,7 +11,6 @@ import '../../component/custom_widget.dart';
 import '../../network/provider/business_provider.dart';
 import '../../network/provider/custom_theme_provider.dart';
 import '../../network/provider/common_provider.dart';
-import '../../network/provider/plan_provider.dart';
 import '../../utils/height_measure.dart';
 import '../../widgets/button_widget.dart';
 import '../../widgets/title_value_widget.dart';
@@ -207,33 +206,12 @@ class _BusinessDetailsScreenState
 
       await prefs.setBool('continue', true);
 
-      final bool showSkip =
-          prefs.getBool('showSkip') ?? false;
-
       if (!context.mounted) return;
 
-      final planProvider = context.read<PlanProvider>();
-
-      await planProvider.fetchMySubscription();
-
-      if (!context.mounted) return;
-
-      final bool hasActivePlan =
-          planProvider.activePlanUid != null &&
-              planProvider.activePlanUid!.isNotEmpty;
-
-      if (hasActivePlan || showSkip) {
-        Navigator.pushReplacementNamed(
-          context,
-          "/CustomBottomNavScreen",
-        );
-        return;
-      }
-
-      Navigator.pushReplacementNamed(
-        context,
-        "/PlansAndPricingScreen",
-        arguments: {"showSkip": true},
+      // Plans screen illa: direct-a Home.
+      Navigator.of(context).pushNamedAndRemoveUntil(
+        '/CustomBottomNavScreen',
+            (route) => false,
       );
     } catch (e, stackTrace) {
       debugPrint("Continue error: $e");

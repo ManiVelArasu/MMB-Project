@@ -543,6 +543,15 @@ class ReviewOrderDialog extends StatefulWidget {
 class _ReviewOrderDialogState extends State<ReviewOrderDialog> {
   late Razorpay razorpay;
 
+  /// True from the button tap until the payment fails / is cancelled,
+  /// or the success screen opens.
+  bool _isLoading = false;
+
+  void _setLoading(bool value) {
+    if (!mounted) return;
+    setState(() => _isLoading = value);
+  }
+
   @override
   void initState() {
     super.initState();
@@ -568,6 +577,7 @@ class _ReviewOrderDialogState extends State<ReviewOrderDialog> {
         response.paymentId == null ||
         response.signature == null) {
       debugPrint("❌ Razorpay response data missing");
+      _setLoading(false);
       return;
     }
 
@@ -599,6 +609,7 @@ class _ReviewOrderDialogState extends State<ReviewOrderDialog> {
         }
       } else {
         debugPrint("❌ Payment verification failed");
+        _setLoading(false);
 
         AppToast.show(
           context,
@@ -609,6 +620,7 @@ class _ReviewOrderDialogState extends State<ReviewOrderDialog> {
     } catch (e, stackTrace) {
       debugPrint("❌ Payment success handler error: $e");
       debugPrintStack(stackTrace: stackTrace);
+      _setLoading(false);
     }
   }
 
@@ -616,6 +628,8 @@ class _ReviewOrderDialogState extends State<ReviewOrderDialog> {
     debugPrint('❌ Payment failed: ${response.message}');
 
     if (!mounted) return;
+
+    _setLoading(false);
 
     AppToast.show(
       context,
@@ -626,6 +640,7 @@ class _ReviewOrderDialogState extends State<ReviewOrderDialog> {
 
   void handleExternalWallet(ExternalWalletResponse response) {
     debugPrint('Wallet: ${response.walletName}');
+    _setLoading(false);
   }
 
   @override
@@ -636,174 +651,202 @@ class _ReviewOrderDialogState extends State<ReviewOrderDialog> {
 
   @override
   Widget build(BuildContext context) {
-    return Dialog(
-      backgroundColor: Colors.transparent,
-      insetPadding: EdgeInsets.symmetric(horizontal: 24.w, vertical: 24.h),
-      child: Container(
-        width: double.infinity,
-        padding: EdgeInsets.all(18.r),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(16.r),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.12),
-              blurRadius: 20,
-              offset: const Offset(0, 8),
-            ),
-          ],
-        ),
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              AppText(
-                'Review Your Order',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 15.sp,
-                  fontWeight: FontWeight.w600,
-                  color: Colors.black,
-                ),
-              ),
-              SizedBox(height: 4.h),
-              AppText(
-                'Please review your order details before proceeding to secure payment.',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 10.sp,
-                  color: Colors.black,
-                  height: 1.3,
-                ),
-              ),
-              SizedBox(height: 20.h),
-
-              // Selected plan
-              Container(
-                width: double.infinity,
-                padding: EdgeInsets.symmetric(vertical: 14.h, horizontal: 10.w),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFFFE6E8),
-                  borderRadius: BorderRadius.circular(9.r),
-                ),
-                child: Column(
-                  children: [
-                    AppText(
-                      'All-Access Pass',
-                      style: TextStyle(
-                        fontSize: 13.sp,
-                        fontWeight: FontWeight.w600,
-                        color: Colors.black,
-                      ),
-                    ),
-                    SizedBox(height: 3.h),
-                    AppText(
-                      '7 Days Premium Access',
-                      style: TextStyle(fontSize: 10.sp, color: Colors.black),
-                    ),
-                  ],
-                ),
-              ),
-
-              SizedBox(height: 16.h),
-
-              _sectionTitle('PAYMENT SUMMARY'),
-              _summaryRow('Subtotal', '₹10.00'),
-              _summaryRow('GST (18%)', '₹1.80'),
-              _summaryRow('Total Payable', '₹11.80', isBold: true),
-
-              SizedBox(height: 14.h),
-
-              /*_sectionTitle('BILLING DETAILS'),
-              _summaryRow('Business Name', 'testing'),
-              _summaryRow('Mobile', '+919789575284'),
-
-              SizedBox(height: 14.h),*/
-              SizedBox(
-                width: double.infinity,
-                height: 38.h,
-                child: ElevatedButton(
-                  onPressed: () async {
-                    debugPrint("🟡 Subscription access API started");
-
-                    final planProvider = context.read<PlanProvider>();
-
-                    final bool success = await planProvider
-                        .sSubscriptionAccess();
-
-                    debugPrint("🟡 Subscription access result: $success");
-
-                    if (!context.mounted) return;
-
-                    if (!success) {
-                      debugPrint("❌ Subscription access API failed");
-                      return;
-                    }
-
-                    final data = planProvider.subscriptionAccessData;
-
-                    if (data == null || data['order_id'] == null) {
-                      debugPrint("❌ Order ID missing");
-                      return;
-                    }
-
-                    final options = {
-                      'key': 'rzp_test_TWag5Xvk4KWWgY',
-                      'order_id': data['order_id'],
-                      'amount': ((data['amount'] as num) * 100).round(),
-                      'currency': data['currency'] ?? 'INR',
-                      'name': 'Make My Brand',
-                      'description': '${data['pass_days']} Days Premium Access',
-                      'prefill': {'contact': '', 'email': ''},
-                      'notes': {
-                        'payment_uid': data['payment_uid'],
-                        'user_subscription_uid': data['user_subscription_uid'],
-                      },
-                    };
-
-                    try {
-                      debugPrint("🟡 Opening Razorpay...");
-                      razorpay.open(options);
-                    } catch (e, stackTrace) {
-                      debugPrint("❌ Razorpay open error: $e");
-                      debugPrintStack(stackTrace: stackTrace);
-                    }
-                  },
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFFFF2029),
-                    foregroundColor: Colors.white,
-                    elevation: 0,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(8.r),
-                    ),
-                  ),
-                  child: AppText(
-                    'PROCEED TO SECURE PAYMENT',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 10.sp,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-              ),
-
-              SizedBox(height: 12.h),
-
-              AppText(
-                "🔒 You'll be redirected to Razorpay to complete your payment securely.",
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 9.sp,
-                  color: Colors.black,
-                  height: 1.4,
-                ),
+    // Loading-la irukkumpothu back button / outside tap work aagadhu.
+    return PopScope(
+      canPop: !_isLoading,
+      child: Dialog(
+        backgroundColor: Colors.transparent,
+        insetPadding: EdgeInsets.symmetric(horizontal: 24.w, vertical: 24.h),
+        child: Container(
+          width: double.infinity,
+          padding: EdgeInsets.all(18.r),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(16.r),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.12),
+                blurRadius: 20,
+                offset: const Offset(0, 8),
               ),
             ],
           ),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                AppText(
+                  'Review Your Order',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 15.sp,
+                    fontWeight: FontWeight.w600,
+                    color: Colors.black,
+                  ),
+                ),
+                SizedBox(height: 4.h),
+                AppText(
+                  'Please review your order details before proceeding to secure payment.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 10.sp,
+                    color: Colors.black,
+                    height: 1.3,
+                  ),
+                ),
+                SizedBox(height: 20.h),
+
+                // Selected plan
+                Container(
+                  width: double.infinity,
+                  padding: EdgeInsets.symmetric(vertical: 14.h, horizontal: 10.w),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFFE6E8),
+                    borderRadius: BorderRadius.circular(9.r),
+                  ),
+                  child: Column(
+                    children: [
+                      AppText(
+                        'All-Access Pass',
+                        style: TextStyle(
+                          fontSize: 13.sp,
+                          fontWeight: FontWeight.w600,
+                          color: Colors.black,
+                        ),
+                      ),
+                      SizedBox(height: 3.h),
+                      AppText(
+                        '7 Days Premium Access',
+                        style: TextStyle(fontSize: 10.sp, color: Colors.black),
+                      ),
+                    ],
+                  ),
+                ),
+
+                SizedBox(height: 16.h),
+
+                _sectionTitle('PAYMENT SUMMARY'),
+                _summaryRow('Subtotal', '₹10.00'),
+                _summaryRow('GST (18%)', '₹1.80'),
+                _summaryRow('Total Payable', '₹11.80', isBold: true),
+
+                SizedBox(height: 14.h),
+
+                /*_sectionTitle('BILLING DETAILS'),
+                _summaryRow('Business Name', 'testing'),
+                _summaryRow('Mobile', '+919789575284'),
+
+                SizedBox(height: 14.h),*/
+                SizedBox(
+                  width: double.infinity,
+                  height: 38.h,
+                  child: ElevatedButton(
+                    onPressed: _isLoading ? null : _startPayment,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFFFF2029),
+                      foregroundColor: Colors.white,
+                      disabledBackgroundColor: const Color(0xFFFF2029),
+                      elevation: 0,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8.r),
+                      ),
+                    ),
+                    child: _isLoading
+                        ? SizedBox(
+                      height: 18.r,
+                      width: 18.r,
+                      child: const CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                        : AppText(
+                      'PROCEED TO SECURE PAYMENT',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 10.sp,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ),
+
+                SizedBox(height: 12.h),
+
+                AppText(
+                  "🔒 You'll be redirected to Razorpay to complete your payment securely.",
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 9.sp,
+                    color: Colors.black,
+                    height: 1.4,
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
       ),
+    );
+  }
+
+  Future<void> _startPayment() async {
+    if (_isLoading) return;
+    _setLoading(true);
+
+    try {
+      debugPrint("🟡 Subscription access API started");
+
+      final planProvider = context.read<PlanProvider>();
+
+      final bool success = await planProvider.sSubscriptionAccess();
+
+      debugPrint("🟡 Subscription access result: $success");
+
+      if (!mounted) return;
+
+      final data = planProvider.subscriptionAccessData;
+
+      if (!success || data == null || data['order_id'] == null) {
+        debugPrint("❌ Subscription access failed / Order ID missing");
+        _onStartFailed();
+        return;
+      }
+
+      final options = {
+        'key': 'rzp_test_TWag5Xvk4KWWgY',
+        'order_id': data['order_id'],
+        'amount': ((data['amount'] as num) * 100).round(),
+        'currency': data['currency'] ?? 'INR',
+        'name': 'Make My Brand',
+        'description': '${data['pass_days']} Days Premium Access',
+        'prefill': {'contact': '', 'email': ''},
+        'notes': {
+          'payment_uid': data['payment_uid'],
+          'user_subscription_uid': data['user_subscription_uid'],
+        },
+      };
+
+      debugPrint("🟡 Opening Razorpay...");
+      // Loader stays on; the Razorpay callbacks turn it off.
+      razorpay.open(options);
+    } catch (e, stackTrace) {
+      debugPrint("❌ Razorpay open error: $e");
+      debugPrintStack(stackTrace: stackTrace);
+      _onStartFailed();
+    }
+  }
+
+  void _onStartFailed() {
+    if (!mounted) return;
+
+    _setLoading(false);
+
+    AppToast.show(
+      context,
+      'Unable to start payment. Please try again.',
+      type: ToastType.error,
     );
   }
 

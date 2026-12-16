@@ -16773,9 +16773,7 @@ class _InteractiveBackgroundLayerState
               angle: item.rotation,
               child: Opacity(
                 opacity: item.opacity.clamp(0.0, 1.0),
-                child: SizedBox(
-                  width: baseWidth,
-                  height: baseHeight,
+                child: SizedBox.expand(
                   child: ClipRect(
                     child: SizedBox.expand(
                       child: EditableItemWidget.buildStandaloneMediaContent(

@@ -1739,7 +1739,38 @@ class _HomeScreenView extends StatelessWidget {
       if (locked) _zoneWatermarkPage.value = null;
     }
   }
-
+  void _showShareSheet(
+      BuildContext context, {
+        required VoidCallback onDownload,
+      }) {
+    CommonShareBottomSheet.show(
+      context: context,
+      isDark: context.read<CustomThemeProvider>().isDarkMode,
+      onDownload: onDownload,
+      onInstagram: () => _openSocialApp(
+        context,
+        name: 'Instagram',
+        appUrl: 'instagram://app',
+        webUrl: 'https://www.instagram.com',
+      ),
+      onFacebook: () => _openSocialApp(
+        context,
+        name: 'Facebook',
+        appUrl: 'fb://feed',
+        webUrl: 'https://www.facebook.com',
+      ),
+      onX: () {},
+      onLinkedIn: () {},
+      onPinterest: () {},
+      onBoost: () {},
+      onWhatsApp: () {},
+      onMessenger: () {},
+      onDrive: () {},
+      onCopyLink: () {},
+      onCaption: () {},
+      onSchedule: () {},
+    );
+  }
   /// One dot per My Zone post; the dot of the post on screen is the red pill.
   /// Hidden while loading or when there is only one post.
   Widget _buildMyZoneDots(HomeScreenProvider provider, bool isDark) {
@@ -1946,7 +1977,12 @@ class _HomeScreenView extends StatelessWidget {
               onLinkedIn: () {},
               onPinterest: () {},
               onBoost: () {},
-              onWhatsApp: () {},
+              onWhatsApp: () => _openSocialApp(
+                context,
+                name: 'WhatsApp',
+                appUrl: 'whatsapp://send?text=',
+                webUrl: 'https://web.whatsapp.com',
+              ),
               onMessenger: () {},
               onDrive: () {},
               onCopyLink: () {},

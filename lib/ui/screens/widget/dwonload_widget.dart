@@ -5,66 +5,40 @@ import '../../../utils/theme/app.colors.dart';
 
 class ShareItem {
   final String title;
-  final IconData icon;
+  final String asset;
   final VoidCallback? onTap;
 
-  const ShareItem(this.title, this.icon, {this.onTap});
+  const ShareItem(this.title, this.asset, {this.onTap});
 }
 
 class CommonShareBottomSheet {
   static void show({
-  required BuildContext context,
-  required bool isDark,
-  required VoidCallback onDownload,
-  required VoidCallback onInstagram,
-  required VoidCallback onFacebook,
-  required VoidCallback onX,
-  required VoidCallback onLinkedIn,
-  required VoidCallback onPinterest,
-  required VoidCallback onBoost,
-  required VoidCallback onWhatsApp,
-  required VoidCallback onMessenger,
-  required VoidCallback onDrive,
-  required VoidCallback onCopyLink,
-  required VoidCallback onCaption,
-  required VoidCallback onSchedule,
+    required BuildContext context,
+    required bool isDark,
+    required VoidCallback onDownload,
+    required VoidCallback onInstagram,
+    required VoidCallback onFacebook,
+    required VoidCallback onWhatsApp,
+    // கீழே உள்ளவை இப்போ காட்டப்படாது. பழைய calls உடையாம இருக்க வெச்சிருக்கேன்.
+    VoidCallback? onX,
+    VoidCallback? onLinkedIn,
+    VoidCallback? onPinterest,
+    VoidCallback? onBoost,
+    VoidCallback? onMessenger,
+    VoidCallback? onDrive,
+    VoidCallback? onCopyLink,
+    VoidCallback? onCaption,
+    VoidCallback? onSchedule,
   }) {
-  final shareItems = <ShareItem>[
-  ShareItem('Download', Icons.download_rounded,
-  onTap: onDownload),
-  ShareItem('Instagram', Icons.camera_alt_rounded,
-  onTap: onInstagram),
-  ShareItem('Facebook', Icons.facebook_rounded,
-  onTap: onFacebook),
- /* ShareItem('X (Twitter)', Icons.close_rounded,
-  onTap: onX),
-  ShareItem('LinkedIn', Icons.link_rounded,
-  onTap: onLinkedIn),
-  ShareItem('Pinterest', Icons.push_pin_rounded,
-  onTap: onPinterest),
-  ShareItem('Boost', Icons.rocket_launch_rounded,
-  onTap: onBoost),*/
-  ];
+    final shareItems = <ShareItem>[
+      ShareItem('Download', 'assets/images/template_download.png',
+          onTap: onDownload),
+      ShareItem('Instagram', 'assets/images/instagram.png',
+          onTap: onInstagram),
+      ShareItem('Facebook', 'assets/images/facebook.png', onTap: onFacebook),
+      ShareItem('WhatsApp', 'assets/images/whatsapp.png', onTap: onWhatsApp),
+    ];
 
-  final messageItems = <ShareItem>[
-  ShareItem('WhatsApp', Icons.chat_rounded,
-  onTap: onWhatsApp),
-  ShareItem('Messenger', Icons.message_rounded,
-  onTap: onMessenger),
-  ShareItem('Drive', Icons.drive_file_move_rounded,
-  onTap: onDrive),
-  ShareItem('Link', Icons.link_rounded,
-  onTap: onCopyLink),
-  ];
-
-  final manageItems = <ShareItem>[
-  ShareItem('Caption', Icons.description_rounded,
-  onTap: onCaption),
-  ShareItem('Schedule', Icons.calendar_month_rounded,
-  onTap: onSchedule),
-  ShareItem('Link', Icons.link_rounded,
-  onTap: onCopyLink),
-  ];
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -120,19 +94,6 @@ class CommonShareBottomSheet {
                     isDark: isDark,
                   ),
                   SizedBox(height: 16.h),
-                 /* _section(
-                    context: sheetContext,
-                    title: 'Message',
-                    items: messageItems,
-                    isDark: isDark,
-                  ),
-                  SizedBox(height: 16.h),
-                  _section(
-                    context: sheetContext,
-                    title: 'Manage',
-                    items: manageItems ,
-                    isDark: isDark,
-                  ),*/
                 ],
               ),
             ),
@@ -141,82 +102,62 @@ class CommonShareBottomSheet {
       },
     );
   }
+
   static Widget _section({
     required BuildContext context,
     required List<ShareItem> items,
     required bool isDark,
-    String? title,
   }) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        if (title != null) ...[
-          Text(
-            title,
-            style: TextStyle(
-              color: isDark ? Colors.white : AppColors.darkBlack,
-              fontSize: 16.sp,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          SizedBox(height: 12.h),
-        ],
-        GridView.builder(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          itemCount: items.length,
-          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: 4,
-            mainAxisSpacing: 16.h,
-            crossAxisSpacing: 8.w,
-            childAspectRatio: 0.78,
-          ),
-          itemBuilder: (context, index) {
-            final item = items[index];
+    return GridView.builder(
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      padding: EdgeInsets.zero,
+      itemCount: items.length,
+      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 4,
+        mainAxisSpacing: 16.h,
+        crossAxisSpacing: 8.w,
+        childAspectRatio: 0.78,
+      ),
+      itemBuilder: (context, index) {
+        final item = items[index];
 
-            return InkWell(
-              borderRadius: BorderRadius.circular(12.r),
-              onTap: item.onTap == null
-                  ? null
-                  : () {
-                      Navigator.pop(context);
-                      item.onTap!();
-                    },
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Container(
-                    width: 54.w,
-                    height: 54.w,
-                    decoration: BoxDecoration(
-                      color: isDark
-                          ? const Color(0xFFFFE4E5)
-                          : const Color(0xFFFFE4E5),
-                      borderRadius: BorderRadius.circular(16.r),
-                    ),
-                    child: Icon(
-                      item.icon,
-                      size: 25.sp,
-                      color: isDark ? Colors.white : Colors.black87,
-                    ),
-                  ),
-                  SizedBox(height: 8.h),
-                  Text(
-                    item.title,
-                    textAlign: TextAlign.center,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: isDark ? Colors.white : Colors.black87,
-                      fontSize: 11.sp,
-                    ),
-                  ),
-                ],
-              ),
-            );
+        return InkWell(
+          borderRadius: BorderRadius.circular(12.r),
+          onTap: item.onTap == null
+              ? null
+              : () {
+            Navigator.pop(context);
+            item.onTap!();
           },
-        ),
-      ],
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Container(
+                width: 54.w,
+                height: 54.w,
+                padding: EdgeInsets.all(13.w),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFFE4E5),
+                  borderRadius: BorderRadius.circular(16.r),
+                ),
+                child: Image.asset(item.asset, fit: BoxFit.contain),
+              ),
+              SizedBox(height: 8.h),
+              Text(
+                item.title,
+                textAlign: TextAlign.center,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: isDark ? Colors.white : Colors.black87,
+                  fontSize: 11.sp,
+                ),
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 }
