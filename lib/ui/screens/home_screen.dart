@@ -803,13 +803,8 @@ class _HomeScreenView extends StatelessWidget {
     final Set<String> addedKeys = {};
 
     for (final event in provider.specialDays) {
-      // No templates yet: show the event's own image (same as web).
-      if (event.templates.isEmpty) {
-        if (event.thumbnailS3Key?.trim().isNotEmpty ?? false) {
-          cards.add(_buildSpecialDayEventCard(context, event));
-        }
-        continue;
-      }
+      // No templates -> don't show this event at all.
+      if (event.templates.isEmpty) continue;
 
       for (final template in event.templates) {
         final uid = template.uid?.trim() ?? '';
@@ -1738,38 +1733,6 @@ class _HomeScreenView extends StatelessWidget {
     } finally {
       if (locked) _zoneWatermarkPage.value = null;
     }
-  }
-  void _showShareSheet(
-      BuildContext context, {
-        required VoidCallback onDownload,
-      }) {
-    CommonShareBottomSheet.show(
-      context: context,
-      isDark: context.read<CustomThemeProvider>().isDarkMode,
-      onDownload: onDownload,
-      onInstagram: () => _openSocialApp(
-        context,
-        name: 'Instagram',
-        appUrl: 'instagram://app',
-        webUrl: 'https://www.instagram.com',
-      ),
-      onFacebook: () => _openSocialApp(
-        context,
-        name: 'Facebook',
-        appUrl: 'fb://feed',
-        webUrl: 'https://www.facebook.com',
-      ),
-      onX: () {},
-      onLinkedIn: () {},
-      onPinterest: () {},
-      onBoost: () {},
-      onWhatsApp: () {},
-      onMessenger: () {},
-      onDrive: () {},
-      onCopyLink: () {},
-      onCaption: () {},
-      onSchedule: () {},
-    );
   }
   /// One dot per My Zone post; the dot of the post on screen is the red pill.
   /// Hidden while loading or when there is only one post.

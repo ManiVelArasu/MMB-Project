@@ -233,15 +233,13 @@ class HomeScreenProvider extends ChangeNotifier {
     );
   }
 
-  /// Same rule as web: a day is shown if its event has templates or at least
-  /// its own thumbnail.
+  /// A day is shown only if its event has at least one template.
   void _updateAvailableDates() {
     final dates = <DateTime>{};
 
     for (final event in _specialDays) {
       final day = event.occursOn;
-      final hasThumbnail = event.thumbnailS3Key?.trim().isNotEmpty ?? false;
-      if (day == null || (event.templates.isEmpty && !hasThumbnail)) continue;
+      if (day == null || event.templates.isEmpty) continue;
 
       dates.add(DateTime(day.year, day.month, day.day));
     }

@@ -10,8 +10,10 @@ import 'package:http/http.dart' as http;
 import 'package:mmb_app/component/app_toast.dart';
 import 'package:mmb_app/component/custom_widget.dart';
 import 'package:mmb_app/ui/screens/template_edit.dart';
+import 'package:mmb_app/ui/screens/widget/dwonload_widget.dart';
 import 'package:mmb_app/ui/screens/widget/favorite_button.dart';
 import 'package:provider/provider.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../../Api Model/Template_model.dart';
 import '../../../Api Model/template_version.dart' hide TemplateVersion;
@@ -620,7 +622,7 @@ class _SheetBodyState extends State<_SheetBody> {
         ),
         SizedBox(width: 10.w),
         InkWell(
-          onTap: () => _download(context, t, p),
+          onTap: () => _showShareSheet(context, t, p, isDark),
           borderRadius: BorderRadius.circular(12.r),
           child: Container(
             width: 46.w,
@@ -682,6 +684,63 @@ class _SheetBodyState extends State<_SheetBody> {
         ),
       ),
     );
+  }
+
+  // download button -> share sheet (Download / Instagram / Facebook / WhatsApp)
+  void _showShareSheet(
+      BuildContext context,
+      TemplateModel t,
+      TemplateDetailProvider p,
+      bool isDark,
+      ) {
+    CommonShareBottomSheet.show(
+      context: context,
+      isDark: isDark,
+      onDownload: () => _download(context, t, p),
+      onInstagram: () => _openSocialApp(
+        context,
+        name: 'Instagram',
+        appUrl: 'instagram://app',
+        webUrl: 'https://www.instagram.com',
+      ),
+      onFacebook: () => _openSocialApp(
+        context,
+        name: 'Facebook',
+        appUrl: 'fb://feed',
+        webUrl: 'https://www.facebook.com',
+      ),
+      onWhatsApp: () => _openSocialApp(
+        context,
+        name: 'WhatsApp',
+        appUrl: 'whatsapp://send',
+        webUrl: 'https://web.whatsapp.com',
+      ),
+    );
+  }
+
+  Future<void> _openSocialApp(
+      BuildContext context, {
+        required String name,
+        required String appUrl,
+        required String webUrl,
+      }) async {
+    final overlay = Overlay.of(context, rootOverlay: true);
+
+    Future<bool> open(String url) async {
+      try {
+        return await launchUrl(
+          Uri.parse(url),
+          mode: LaunchMode.externalApplication,
+        );
+      } catch (_) {
+        return false;
+      }
+    }
+
+    if (await open(appUrl)) return; // app opened
+    if (await open(webUrl)) return; // not installed -> website
+
+    AppToast.showOn(overlay, 'Unable to open $name', type: ToastType.error);
   }
 
   Future<void> _download(

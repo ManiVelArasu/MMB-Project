@@ -6,6 +6,7 @@ import 'package:mmb_app/component/app_toast.dart';
 import 'package:mmb_app/component/custom_widget.dart';
 import 'package:mmb_app/network/provider/ai_hub_provider.dart';
 import 'package:mmb_app/ui/screens/widget/ai_design_widget.dart';
+import 'package:mmb_app/ui/screens/widget/ai_credit_gate.dart';
 import 'package:mmb_app/utils/theme/app.fonts.dart';
 
 
@@ -79,6 +80,11 @@ class _AiHelpMeWriteViewState extends State<_AiHelpMeWriteView> {
       return;
     }
     FocusScope.of(context).unfocus();
+
+    // Credits finished -> plan screen.
+    if (!await ensureAiCredits(context, provider) || !mounted) return;
+    // Cleared only now, so the typed text stays if there were no credits.
+    if (refine != null) _refineCtrl.clear();
 
     setState(() {
       _usedPrompt = text;
@@ -425,7 +431,6 @@ class _AiHelpMeWriteViewState extends State<_AiHelpMeWriteView> {
                               type: ToastType.error);
                           return;
                         }
-                        _refineCtrl.clear();
                         _generate(refine: r);
                       },
                     ),

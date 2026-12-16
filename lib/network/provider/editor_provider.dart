@@ -4673,24 +4673,108 @@ class EditorProvider extends ChangeNotifier with MyNotifier {
     notifyListeners();
   }
 
-  void bringToFront(String id) {
-    int index = _items.indexWhere((e) => e.id == id);
-    if (index != -1) {
-      _saveState();
-      EditorItem item = _items.removeAt(index);
-      _items.add(item);
-      notifyListeners();
-    }
-  }
+  // ---------------- Layer order ----------------
+  // List order = paint order: first item is at the bottom, last is on top.
 
-  void sendToBack(String id) {
-    int index = _items.indexWhere((e) => e.id == id);
-    if (index != -1) {
-      _saveState();
-      EditorItem item = _items.removeAt(index);
-      _items.insert(0, item);
-      notifyListeners();
+  /// TO FRONT: above every other layer.
+  void bringToFront(String id) => _moveLayer(id, up: true, allTheWay: true);
+
+  /// TO BACK: below every other layer, but still above the page background.
+  void sendToBack(String id) => _moveLayer(id, up: false, allTheWay: true);
+
+  /// FORWARD: one step up.
+  void bringForward(String id) => _moveLayer(id, up: true, allTheWay: false);
+
+  /// BACKWARD: one step down.
+  void sendBackward(String id) => _moveLayer(id, up: false, allTheWay: false);
+
+  void _moveLayer(String id, {required bool up, required bool allTheWay}) {
+    final index = _items.indexWhere((e) => e.id == id);
+    if (index == -1 || _isBackgroundLayer(_items[index])) return;
+
+    // A group moves as one block (unless the user stepped into it).
+    final gid = groupIdOf(id);
+    final ids = (gid != null && gid != _enteredGroupId)
+        ? _groups[gid]!.toSet()
+        : <String>{id};
+    bool moving(EditorItem e) => ids.contains(e.id);
+
+    final block = _items.where(moving).toList();
+    final rest = _items.where((e) => !moving(e)).toList();
+
+    // Background / page gradient at the bottom: nothing may go below these.
+    var floor = 0;
+    while (floor < rest.length &&
+        (_isBackgroundLayer(rest[floor]) || isPageGradientRect(rest[floor]))) {
+      floor++;
     }
+
+    // One step = past the next layer that overlaps this one, so every tap
+    // makes a visible change.
+    final boxes = block.map((e) => _snapBox(e, e.position)).toList();
+    bool overlaps(EditorItem other) {
+      final r = _snapBox(other, other.position);
+      return boxes.any(r.overlaps);
+    }
+
+    // True when [e] belongs to a different group (never split a group).
+    bool inGroup(EditorItem e, String? g) =>
+        g != null && g != gid && groupIdOf(e.id) == g;
+
+    int target;
+    if (allTheWay) {
+      target = up ? rest.length : floor;
+    } else if (up) {
+      final top = _items.lastIndexWhere(moving);
+      final from = _items.take(top).where((e) => !moving(e)).length;
+      if (from >= rest.length) return; // already on top
+      var j = from;
+      while (j < rest.length && !overlaps(rest[j])) {
+        j++;
+      }
+      if (j >= rest.length) j = from; // nothing overlaps: plain one step
+      target = j + 1;
+      final g = groupIdOf(rest[j].id);
+      while (target < rest.length && inGroup(rest[target], g)) {
+        target++;
+      }
+    } else {
+      final bottom = _items.indexWhere(moving);
+      final from = _items.take(bottom).where((e) => !moving(e)).length;
+      if (from <= floor) return; // already at the bottom
+      var j = from - 1;
+      while (j >= floor && !overlaps(rest[j])) {
+        j--;
+      }
+      if (j < floor) j = from - 1;
+      target = j;
+      final g = groupIdOf(rest[j].id);
+      while (target > floor && inGroup(rest[target - 1], g)) {
+        target--;
+      }
+    }
+
+    final next = <EditorItem>[
+      ...rest.take(target),
+      ...block,
+      ...rest.skip(target),
+    ];
+    var changed = false;
+    for (var i = 0; i < next.length; i++) {
+      if (next[i].id != _items[i].id) {
+        changed = true;
+        break;
+      }
+    }
+    if (!changed) return;
+
+    _lastSnapshotAt = null; // every tap is its own undo step
+    _saveState();
+    _items
+      ..clear()
+      ..addAll(next);
+    _syncCurrentPage();
+    notifyListeners();
   }
 
   void duplicateItem(String id) {

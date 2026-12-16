@@ -5,6 +5,7 @@ import 'package:mmb_app/component/ai_app_bar.dart';
 import 'package:mmb_app/component/custom_widget.dart';
 import 'package:mmb_app/network/provider/ai_hub_provider.dart';
 import 'package:mmb_app/ui/screens/widget/ai_design_widget.dart';
+import 'package:mmb_app/ui/screens/widget/ai_credit_gate.dart';
 import 'package:mmb_app/utils/theme/app.colors.dart';
 import 'package:mmb_app/utils/theme/app.fonts.dart';
 import 'package:provider/provider.dart';
@@ -66,6 +67,8 @@ class _CreateLogoViewState extends State<_CreateLogoView> {
 
   Future<void> _onGenerate() async {
     final provider = context.read<AiHubProvider>();
+    // Credits finished -> plan screen.
+    if (!await ensureAiCredits(context, provider) || !mounted) return;
     final ok = await provider.generateLogo();
     if (!mounted) return;
     if (!ok && provider.logoErrorMessage != null) {
@@ -127,7 +130,7 @@ class _CreateLogoViewState extends State<_CreateLogoView> {
     return Scaffold(
       backgroundColor: Colors.white,
       appBar: BackAppBar(
-        title: 'HELP ME TO WRITE',
+        title: 'Create Your Logo',
         onBack: (){
           Navigator.pop(context);
         },

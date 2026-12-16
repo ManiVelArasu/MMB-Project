@@ -586,20 +586,92 @@ class _EditorViewState extends State<EditorView> {
   ) async {
     if (_isRemovingBg) return;
     var slid = false;
+    // Latest balance and cost; the sheet updates when they arrive.
+    _ai.loadCredits();
+    _ai.loadAiOperations();
     await _showEditorSheet<void>(
       context: context,
       fitContent: true,
       backgroundColor: Colors.transparent,
       builder: (_) => _RemoveBackgroundSlideSheet(
+        ai: _ai,
         isDark: isDark,
         onSlideComplete: () => slid = true,
       ),
     );
     // Sheet close aana PINNADI thaan start pannanum (illana sheet-oda
     // pop() namma loader dialog-ah close pannidum).
-    if (slid && mounted) {
-      await _removeItemBackground(provider, itemId);
+    if (!slid || !mounted || _isRemovingBg) return;
+
+    _isRemovingBg = true; // blocks a second tap while checking
+    await _ai.loadCredits();
+    _isRemovingBg = false;
+    if (!mounted) return;
+
+    final cost = _ai.bgCredits ?? _ai.creditsPerImage;
+    if (_ai.creditsLoaded &&
+        !_ai.isUnlimitedCredits &&
+        _ai.availableCredits < cost) {
+      await _showNoCreditsDialog(isDark);
+      return;
     }
+    await _removeItemBackground(provider, itemId);
+  }
+
+  /// AI credits finished -> ask the user to go premium.
+  Future<void> _showNoCreditsDialog(bool isDark) async {
+    final buy = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: isDark ? const Color(0xFF1E1E1E) : Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        title: Row(
+          children: [
+            const Icon(Icons.diamond_rounded, color: Color(0xFFE53935)),
+            const SizedBox(width: 8),
+            Expanded(
+              child: AppText(
+                'Go Premium',
+                style: TextStyle(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 18,
+                  color: isDark ? Colors.white : Colors.black,
+                ),
+              ),
+            ),
+          ],
+        ),
+        content: AppText(
+          'You do not have enough AI credits. '
+          'Upgrade to premium to remove backgrounds.',
+          style: TextStyle(color: isDark ? Colors.white70 : Colors.black87),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const AppText('Later'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFFE53935),
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const AppText('Go Premium'),
+          ),
+        ],
+      ),
+    );
+    if (buy != true || !mounted) return;
+
+    final hasActivePlan = await PlanProvider().fetchMySubscription();
+    if (!mounted) return;
+    await Navigator.pushNamed(
+      context,
+      hasActivePlan ? '/MySubscriptionScreen' : '/FreePlanScreen',
+      arguments: hasActivePlan ? null : {'showSkip': true},
+    );
+    await _ai.loadCredits(); // the user may have bought credits
   }
 
   /// Canvas-la antha item irukkura rectangle (screen coordinates).
@@ -656,13 +728,6 @@ class _EditorViewState extends State<EditorView> {
       _toast('Unlock the image first', ToastType.info);
       return;
     }
-    if (_ai.creditsLoaded &&
-        !_ai.isUnlimitedCredits &&
-        _ai.availableCredits < _ai.creditsPerImage) {
-      _toast('Not enough AI credits.', ToastType.error);
-      return;
-    }
-
     final rect = _itemScreenRect(provider, item);
     final rotation = item.rotation.isFinite ? item.rotation : 0.0;
     final navigator = Navigator.of(context, rootNavigator: true);
@@ -6744,6 +6809,7 @@ class _EditorViewState extends State<EditorView> {
                                         item.id!,
                                       )!;
                                       return Positioned(
+                                        key: ValueKey('layer_${item.id}'),
                                         left: item.position.dx * scaleX,
                                         top: item.position.dy * scaleY,
                                         width: item.width * item.scale * scaleX,
@@ -6773,6 +6839,9 @@ class _EditorViewState extends State<EditorView> {
                                       );
                                     }
                                     return Positioned(
+                                      // Keeps each widget's state (video,
+                                      // image) with its item on reorder.
+                                      key: ValueKey('layer_${item.id}'),
                                       left: item.position.dx * scaleX,
                                       top: item.position.dy * scaleY,
                                       child: IgnorePointer(
@@ -13186,7 +13255,7 @@ class _EditorViewState extends State<EditorView> {
                   Expanded(
                     child: ElevatedButton.icon(
                       onPressed: () {
-                        provider.bringToFront(id);
+                        provider.bringForward(id);
                         Navigator.pop(ctx);
                       },
                       icon: Image.asset(
@@ -13205,7 +13274,7 @@ class _EditorViewState extends State<EditorView> {
                   Expanded(
                     child: ElevatedButton.icon(
                       onPressed: () {
-                        provider.sendToBack(id);
+                        provider.sendBackward(id);
                         Navigator.pop(ctx);
                       },
                       icon: Image.asset(
@@ -16817,10 +16886,12 @@ class _InteractiveBackgroundLayerState
 
 class _RemoveBackgroundSlideSheet extends StatefulWidget {
   const _RemoveBackgroundSlideSheet({
+    required this.ai,
     required this.isDark,
     required this.onSlideComplete,
   });
 
+  final AiHubProvider ai;
   final bool isDark;
   final VoidCallback onSlideComplete;
 
@@ -16984,33 +17055,39 @@ class _RemoveBackgroundSlideSheetState
               },
             ),
             const SizedBox(height: 20),
-            Row(
-              children: [
-                Image.asset(
-                  "assets/images/magicpen.png",
-                  height: 15,
-                  width: 15,
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: AppText(
-                    '20 AI Credits Available',
+            AnimatedBuilder(
+              animation: widget.ai,
+              builder: (context, _) {
+                final cost = widget.ai.bgCredits ?? widget.ai.creditsPerImage;
+                return Row(
+                children: [
+                  Image.asset(
+                    "assets/images/magicpen.png",
+                    height: 15,
+                    width: 15,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: AppText(
+                      '${widget.ai.creditsLabel} AI Credits Available',
+                      style: TextStyle(
+                        color: foreground,
+                        fontSize: AppFontSize.fontSize14,
+                        fontWeight: FontWeight.w400,
+                      ),
+                    ),
+                  ),
+                  AppText(
+                    '$cost ${cost == 1 ? 'credit' : 'credits'} will be used',
                     style: TextStyle(
-                      color: foreground,
+                      color: Colors.red,
                       fontSize: AppFontSize.fontSize14,
                       fontWeight: FontWeight.w400,
                     ),
                   ),
-                ),
-                AppText(
-                  '2 credits will be used',
-                  style: TextStyle(
-                    color: Colors.red,
-                    fontSize: AppFontSize.fontSize14,
-                    fontWeight: FontWeight.w400,
-                  ),
-                ),
-              ],
+                  ],
+                );
+              },
             ),
           ],
         ),

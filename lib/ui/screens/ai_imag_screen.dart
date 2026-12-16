@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import 'package:gal/gal.dart';
 import 'package:http/http.dart' as http;
 
+import 'package:mmb_app/ui/screens/widget/ai_credit_gate.dart';
 import '../../component/app_toast.dart';
 import '../../component/home_appbar.dart';
 import '../../network/provider/ai_hub_provider.dart';
@@ -337,6 +338,9 @@ class AiImageScreen extends StatelessWidget {
   }
 
   Future<void> _generate(BuildContext context, AiHubProvider provider) async {
+    if (provider.isGeneratingImage) return;
+    // Credits finished -> plan screen. (PLAY and REGENERATE both use this.)
+    if (!await ensureAiCredits(context, provider)) return;
     final success = await provider.generateImage();
 
     if (!context.mounted) return;

@@ -5,6 +5,7 @@ import 'package:mmb_app/component/ai_app_bar.dart';
 import 'package:mmb_app/component/app_toast.dart';
 import 'package:mmb_app/component/custom_widget.dart';
 import 'package:mmb_app/global/native_picker.dart';
+import 'package:mmb_app/ui/screens/widget/ai_credit_gate.dart';
 import 'package:mmb_app/utils/theme/app.colors.dart';
 import 'package:mmb_app/widgets/button_widget.dart';
 import 'package:provider/provider.dart';
@@ -167,10 +168,20 @@ class _AiRemoveBgScreenState extends State<AiRemoveBgScreen> {
           icon: image == null ? 'assets/images/star.png' : null,
           loading: provider.isRemovingBackground,
           loadingText: provider.bgStatus,
-          onTap: provider.removeImageBackground,
+          onTap: () => _removeBackground(provider),
         ),
       ],
     );
+  }
+
+  Future<void> _removeBackground(AiHubProvider provider) async {
+    if (provider.isRemovingBackground) return;
+    // Credits finished -> plan screen. With no image picked, the provider
+    // shows its own "select an image" message.
+    if (provider.selectedBgImage != null) {
+      if (!await ensureAiCredits(context, provider) || !mounted) return;
+    }
+    await provider.removeImageBackground();
   }
 
   Widget _uploadBox(
@@ -391,6 +402,9 @@ class _AiRemoveBgScreenState extends State<AiRemoveBgScreen> {
       File image,
       String prompt,
       ) async {
+    if (provider.isChangingBg) return;
+    // CHANGE BACKGROUND and REGENERATE both come through here.
+    if (!await ensureAiCredits(context, provider) || !mounted) return;
     final previous = _changedImage;
     final file = await provider.changeBackground(
       image: image,

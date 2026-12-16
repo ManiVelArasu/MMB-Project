@@ -227,6 +227,12 @@ class AiHubProvider extends ChangeNotifier {
       ? 'Unlimited'
       : '$availableCredits';
 
+  /// Balance is known and not enough for one more AI action.
+  bool get hasNoCredits =>
+      creditsLoaded &&
+          !isUnlimitedCredits &&
+          availableCredits < creditsPerImage;
+
   /// Plan usage API -> features[key == ai_credits].remaining
   Future<void> loadCredits() async {
     debugPrint('AI credits: calling plan usage API');
@@ -470,6 +476,12 @@ class AiHubProvider extends ChangeNotifier {
     }
 
     if (isRemovingBackground) return false;
+
+    if (hasNoCredits) {
+      bgErrorMessage = 'Not enough AI credits.';
+      notifyListeners();
+      return false;
+    }
 
     isRemovingBackground = true;
     removedBgImage = null;
