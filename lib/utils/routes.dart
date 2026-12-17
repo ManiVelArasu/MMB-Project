@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:mmb_app/ui/screens/ai_caption_page.dart';
 import 'package:mmb_app/ui/screens/ai_text_speech.dart';
 import 'package:mmb_app/ui/screens/create_logo_screen.dart';
 import 'package:mmb_app/ui/screens/template_list_screen.dart';
@@ -142,7 +143,7 @@ class RouteGenerator {
         return MaterialPageRoute(
           builder: (context) => const HelpSupportScreen(),
         );
-    /* case "/FeedbackScreen":
+      /* case "/FeedbackScreen":
         return MaterialPageRoute(
           builder: (context) => const FeedbackScreen(),
         );*/
@@ -166,7 +167,9 @@ class RouteGenerator {
         );
       case "/CreateLogoScreen":
         return MaterialPageRoute(
-          builder: (context) => const CreateLogoScreen(),
+          builder: (context) => CreateLogoScreen(
+            fromEditor: args is Map && args['fromEditor'] == true,
+          ),
         );
       case "/TemplateDetailScreen":
         final arguments = settings.arguments;
@@ -185,7 +188,7 @@ class RouteGenerator {
               TemplateDetailScreen(categorySlug: category ?? ""),
         );
 
-    /* case "/EditorScreen":
+      /* case "/EditorScreen":
         return MaterialPageRoute(
           builder: (context) => const EditorScreen(),
         ); */
@@ -357,19 +360,35 @@ class RouteGenerator {
         );
 
       case "/AiHubScreen":
-        return MaterialPageRoute(builder: (context) => const AiHubScreen());
+        return MaterialPageRoute(
+          builder: (context) => AiHubScreen(
+            fromEditor: args is Map && args['fromEditor'] == true,
+          ),
+        );
       case "/AiHubPage":
         return MaterialPageRoute(builder: (context) => const AiHubPage());
 
       case '/AiRemoveBg':
-        return MaterialPageRoute(builder: (_) => const AiRemoveBgPage());
+        return MaterialPageRoute(
+          builder: (_) => AiRemoveBgPage(
+            fromEditor: args is Map && args['fromEditor'] == true,
+          ),
+        );
+     /* case '/AiCaptionPage':
+        return MaterialPageRoute(
+          builder: (_) => AiCaptionPage(
+           *//* fromEditor: args is Map && args['fromEditor'] == true,*//*
+          ),
+        );*/
 
-    // AI Image tool: opens the "Change Background" screen directly.
+      // AI Image tool: opens the "Change Background" screen directly.
       case '/AiImage':
         return MaterialPageRoute(
-          builder: (_) => const AiRemoveBgPage(startWithChangeForm: true),
+          builder: (_) => AiRemoveBgPage(
+            startWithChangeForm: true,
+            fromEditor: args is Map && args['fromEditor'] == true,
+          ),
         );
-
       case '/FreePlanScreen':
         return MaterialPageRoute(builder: (_) => const FreePlanScreen());
 
@@ -411,7 +430,11 @@ class RouteGenerator {
       case '/TextToVoiceScreen':
         return MaterialPageRoute(builder: (_) => const AiTextToSpeechPage());
       case '/AiImageGeneratorPage':
-        return MaterialPageRoute(builder: (_) => const AiImageGeneratorPage());
+        return MaterialPageRoute(
+          builder: (_) => AiImageGeneratorPage(
+            fromEditor: args is Map && args['fromEditor'] == true,
+          ),
+        );
 
       case '/BrowseTemplatesScreen':
         final args = settings.arguments;

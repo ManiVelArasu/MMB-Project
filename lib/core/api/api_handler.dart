@@ -50,6 +50,9 @@ class ApiHandler {
   late bool showToastOnError;
   late ApiToastPosition defaultToastPosition;
 
+  /// GET request fail aana (silent network error) max evlo thadavai try pannum.
+  static const int _maxGetAttempts = 3;
+
   static void init({
     required String baseUrl,
     ApiContentType defaultContentType = ApiContentType.json,
@@ -219,6 +222,36 @@ class ApiHandler {
   }
 
   // ───────────────────────────────────────────────────────────────
+  // SILENT NETWORK ERRORS
+  // ───────────────────────────────────────────────────────────────
+
+  /// Server connection reset / timeout / 429 mathiri thaanaa seriyaagura
+  /// errors-ku user-ku toast kaatta vendaam. Log mattum.
+  ///
+  /// "No internet connection" (connectionError + SocketException) idhula
+  /// varaadhu, adhu user-ku useful so toast kaattum.
+  bool _isSilentNetworkError(DioException e) {
+    final msg = '${e.error} ${e.message}'.toLowerCase();
+
+    if (e.type == DioExceptionType.unknown &&
+        (msg.contains('connection reset') ||
+            msg.contains('connection closed') ||
+            msg.contains('connection terminated') ||
+            msg.contains('broken pipe'))) {
+      return true;
+    }
+
+    if (e.response?.statusCode == 429) return true;
+
+    if (e.type == DioExceptionType.connectionTimeout ||
+        e.type == DioExceptionType.receiveTimeout) {
+      return true;
+    }
+
+    return false;
+  }
+
+  // ───────────────────────────────────────────────────────────────
   // REQUEST
   // ───────────────────────────────────────────────────────────────
 
@@ -229,24 +262,46 @@ class ApiHandler {
     final shouldRethrow = config.rethrowException ?? rethrowExceptions;
     final shouldToast = config.showToastOnError ?? showToastOnError;
 
-    try {
-      await _ensureFreshToken();
-      final response = await _executeRequest(config);
-      return _parseResponse<T>(response, fromJson);
-    } on DioException catch (e) {
-      final apiError = _mapDioError(e);
-      if (shouldToast) _showToast(apiError.message);
-      if (shouldRethrow) rethrow;
-      return ApiResult.failure(apiError);
-    } catch (e) {
-      final apiError = ApiError(
-        type: ApiErrorType.unknown,
-        message: e.toString(),
-      );
-      if (shouldToast) _showToast(apiError.message);
-      if (shouldRethrow) rethrow;
-      return ApiResult.failure(apiError);
+    // GET mattum retry pannum (POST/PUT retry panna duplicate aagidum)
+    final maxAttempts = config.method == ApiMethod.get ? _maxGetAttempts : 1;
+
+    for (var attempt = 1; attempt <= maxAttempts; attempt++) {
+      try {
+        await _ensureFreshToken();
+        final response = await _executeRequest(config);
+        return _parseResponse<T>(response, fromJson);
+      } on DioException catch (e) {
+        final silent = _isSilentNetworkError(e);
+
+        // Silent error + attempt meedhi irundha -> konjam wait panni retry
+        if (silent && attempt < maxAttempts) {
+          // 429 na retry panna innum worse aagum, so udane niruthidu
+          if (e.response?.statusCode != 429) {
+            debugPrint('🔁 Retry $attempt/$maxAttempts: ${e.error}');
+            await Future.delayed(Duration(milliseconds: 700 * attempt));
+            continue;
+          }
+        }
+
+        final apiError = _mapDioError(e);
+        if (shouldToast && !silent) _showToast(apiError.message);
+        if (shouldRethrow) rethrow;
+        return ApiResult.failure(apiError);
+      } catch (e) {
+        final apiError = ApiError(
+          type: ApiErrorType.unknown,
+          message: e.toString(),
+        );
+        if (shouldToast) _showToast(apiError.message);
+        if (shouldRethrow) rethrow;
+        return ApiResult.failure(apiError);
+      }
     }
+
+    // Inge varaadhu, compiler-kaaga mattum
+    return ApiResult.failure(
+      ApiError(type: ApiErrorType.unknown, message: 'Request failed'),
+    );
   }
 
   Future<Response<dynamic>> _executeRequest(ApiRequestConfig config) async {

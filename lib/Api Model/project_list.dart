@@ -25,6 +25,10 @@ class ProjectListModel {
   final String? templateId;
   final String? parentProjectId;
   final String? sizeId;
+
+  /// "image" or "video" (API: `project_type`).
+  final String? projectType;
+
   final String? name;
   final String? content;
   final String? thumbnailS3Key;
@@ -40,6 +44,7 @@ class ProjectListModel {
     required this.templateId,
     required this.parentProjectId,
     required this.sizeId,
+    this.projectType,
     required this.name,
     required this.content,
     required this.thumbnailS3Key,
@@ -47,6 +52,9 @@ class ProjectListModel {
     required this.createdAt,
     required this.updatedAt,
   });
+
+  /// True when this project is a video project.
+  bool get isVideo => projectType?.trim().toLowerCase() == 'video';
 
   factory ProjectListModel.fromJson(Map<String, dynamic> json) =>
       ProjectListModel(
@@ -57,6 +65,7 @@ class ProjectListModel {
         templateId: json["template_id"]?.toString(),
         parentProjectId: json["parent_project_id"]?.toString(),
         sizeId: json["size_id"]?.toString(),
+        projectType: json["project_type"]?.toString(),
         name: json["name"]?.toString(),
         content: json["content"]?.toString(),
         thumbnailS3Key: json["thumbnail_s3_key"]?.toString(),
@@ -77,6 +86,7 @@ class ProjectListModel {
     "template_id": templateId,
     "parent_project_id": parentProjectId,
     "size_id": sizeId,
+    "project_type": projectType,
     "name": name,
     "content": content,
     "thumbnail_s3_key": thumbnailS3Key,

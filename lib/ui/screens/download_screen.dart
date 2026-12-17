@@ -27,15 +27,49 @@ import '../../utils/theme/app.fonts.dart';
 import '../shimmer/app_loading.dart';
 // AppShimmer / ShimmerBox (as in home_screen)
 
-/// "My Designs" full list (params illaama).
-Future<List<ProjectListModel>> _fetchAllProjects() async {
+/// project_type == "video" ah nu paakkum.
+/// NOTE: ProjectListModel-la field name `projectType` illa na, inga maathunga.
+bool _isVideoProject(ProjectListModel p) {
+  final dynamic d = p;
+
+  // 1. Model field
+  try {
+    final t = d.projectType?.toString().toLowerCase();
+    if (t != null && t.isNotEmpty) return t == 'video';
+  } catch (_) {}
+
+  // 2. toJson()['project_type']
+  try {
+    final t = d.toJson()['project_type']?.toString().toLowerCase();
+    if (t != null && t.isNotEmpty) return t == 'video';
+  } catch (_) {}
+
+  // 3. content-la video item irukka
+  try {
+    final c = d.content?.toString() ?? '';
+    if (RegExp(r'"type"\s*:\s*"video"').hasMatch(c) ||
+        RegExp(r'\.mp4', caseSensitive: false).hasMatch(c)) {
+      return true;
+    }
+  } catch (_) {}
+
+  return false;
+}
+
+/// "My Designs" (video: false) / "My Videos" (video: true) full list.
+Future<List<ProjectListModel>> _fetchProjects({required bool video}) async {
   final result = await ProjectRepository.instance.getProject();
 
   if (result.isFailure || result.data == null) {
     throw Exception(result.error?.message ?? 'Unable to load projects');
   }
 
-  return result.data!.data;
+  return result.data!.data.where((p) => _isVideoProject(p) == video).toList();
+}
+
+/// Same type-ku rendu provider kudukka mudiyaadhu, so subclass.
+class VideoProjectsController extends PaginationController<ProjectListModel> {
+  VideoProjectsController({required super.fetcher, required super.idOf});
 }
 
 class MyDownloadScreen extends StatelessWidget {
@@ -49,9 +83,17 @@ class MyDownloadScreen extends StatelessWidget {
         ChangeNotifierProvider<ProjectProvider>(
           create: (_) => ProjectProvider(),
         ),
+        // Image designs
         ChangeNotifierProvider<PaginationController<ProjectListModel>>(
           create: (_) => PaginationController<ProjectListModel>(
-            fetcher: localPageFetcher(_fetchAllProjects),
+            fetcher: localPageFetcher(() => _fetchProjects(video: false)),
+            idOf: (project) => project.uid,
+          )..refresh(),
+        ),
+        // Video designs
+        ChangeNotifierProvider<VideoProjectsController>(
+          create: (_) => VideoProjectsController(
+            fetcher: localPageFetcher(() => _fetchProjects(video: true)),
             idOf: (project) => project.uid,
           )..refresh(),
         ),
@@ -117,26 +159,64 @@ class _MyUploadsView extends StatelessWidget {
 
                         // VIDEOS TAB
                         if (provider.selectedTab == "Videos") {
-                          if (uploadedVideos.isEmpty) {
-                            return _buildEmptyState(p, context, isVideo: true);
-                          }
+                          final videos = context
+                              .read<VideoProjectsController>();
 
-                          return SingleChildScrollView(
-                            physics: const BouncingScrollPhysics(),
+                          return PaginatedView<ProjectListModel>(
+                            controller: videos,
                             padding: EdgeInsets.all(16.r),
-                            child: _buildMasonryGrid(
-                              context,
-                              uploadedVideos,
-                              provider,
-                              p,
-                            ),
+                            loading: AppShimmerGrid(isDark: isDark),
+                            empty: _buildEmptyState(p, context, isVideo: true),
+                            headerSlivers: [
+                              // Uploaded videos
+                              if (uploadedVideos.isNotEmpty)
+                                SliverToBoxAdapter(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                    CrossAxisAlignment.start,
+                                    children: [
+                                      _sectionTitle('My Uploads', p),
+                                      _buildMasonryGrid(
+                                        context,
+                                        uploadedVideos,
+                                        provider,
+                                        p,
+                                      ),
+                                      SizedBox(height: 12.h),
+                                    ],
+                                  ),
+                                ),
+                            ],
+                            // Video projects
+                            itemsTitle: _sectionTitle('My Videos', p),
+                            sliverBuilder: (context, projects) =>
+                                SliverGrid.builder(
+                                  itemCount: projects.length,
+                                  gridDelegate:
+                                  SliverGridDelegateWithFixedCrossAxisCount(
+                                    crossAxisCount: 2,
+                                    crossAxisSpacing: 12.w,
+                                    mainAxisSpacing: 14.h,
+                                    childAspectRatio: 0.78,
+                                  ),
+                                  itemBuilder: (context, index) =>
+                                      _buildDownloadedProjectCard(
+                                        context,
+                                        projects[index],
+                                        p,
+                                        provider,
+                                        videos,
+                                      ),
+                                ),
                           );
                         }
 
                         // IMAGES TAB
+                        final designs = context
+                            .read<PaginationController<ProjectListModel>>();
+
                         return PaginatedView<ProjectListModel>(
-                          controller: context
-                              .read<PaginationController<ProjectListModel>>(),
+                          controller: designs,
                           padding: EdgeInsets.all(16.r),
                           loading: AppShimmerGrid(isDark: isDark),
                           empty: _buildEmptyState(p, context, isVideo: false),
@@ -177,6 +257,7 @@ class _MyUploadsView extends StatelessWidget {
                                       projects[index],
                                       p,
                                       provider,
+                                      designs,
                                     ),
                               ),
                         );
@@ -370,7 +451,7 @@ class _MyUploadsView extends StatelessWidget {
       String imageUrl,
       ) async {
     final overlay = Overlay.of(context, rootOverlay: true);
-    final isVideo = _isVideoUrl(imageUrl);
+    final isVideo = _isVideoUrl(imageUrl) || _isVideoProject(project);
 
     if (imageUrl.isEmpty) {
       AppToast.showOn(
@@ -460,9 +541,9 @@ class _MyUploadsView extends StatelessWidget {
   Future<void> _confirmDeleteProject(
       BuildContext context,
       ProjectListModel project,
+      PaginationController<ProjectListModel> designs,
       ) async {
     final projectProvider = context.read<ProjectProvider>();
-    final designs = context.read<PaginationController<ProjectListModel>>();
     final overlay = Overlay.of(context, rootOverlay: true);
 
     final isDark = context.read<CustomThemeProvider>().isDarkMode;
@@ -592,11 +673,10 @@ class _MyUploadsView extends StatelessWidget {
   Future<void> _openProjectInEditor(
       BuildContext context,
       ProjectListModel project,
+      PaginationController<ProjectListModel> designs,
       ) async {
     if (_isOpeningEditor) return; // double tap guard
 
-    // await-ku munnadi eduthukonga
-    final designs = context.read<PaginationController<ProjectListModel>>();
     final uid = project.uid?.trim() ?? '';
     if (uid.isEmpty) {
       AppToast.show(
@@ -649,6 +729,7 @@ class _MyUploadsView extends StatelessWidget {
       ProjectListModel project,
       AppPalette p,
       UploadProvider provider,
+      PaginationController<ProjectListModel> designs,
       ) {
     final key = project.thumbnailS3Key?.trim() ?? '';
 
@@ -658,7 +739,8 @@ class _MyUploadsView extends StatelessWidget {
         ? key
         : '${ApiEndpoints.cdnImageUrl}/$key';
 
-    final isVideo = _isVideoUrl(imageUrl);
+    // project_type == video (draft-la key illaama irundhaalum) -> play icon
+    final isVideo = _isVideoUrl(imageUrl) || _isVideoProject(project);
 
     final card = Container(
       decoration: BoxDecoration(
@@ -678,16 +760,7 @@ class _MyUploadsView extends StatelessWidget {
               children: [
                 // Project Image / Video preview
                 Positioned.fill(
-                  child: imageUrl.isEmpty
-                      ? Container(
-                    color: p.placeholder,
-                    child: Icon(
-                      Icons.image_outlined,
-                      size: 40,
-                      color: p.mutedIcon,
-                    ),
-                  )
-                      : isVideo
+                  child: isVideo
                   // Video file-ah CachedNetworkImage-la kaattina broken
                   // icon varum, so play icon kaattrom
                       ? Container(
@@ -699,6 +772,15 @@ class _MyUploadsView extends StatelessWidget {
                       Icons.play_circle_outline,
                       color: Colors.white,
                       size: 42,
+                    ),
+                  )
+                      : imageUrl.isEmpty
+                      ? Container(
+                    color: p.placeholder,
+                    child: Icon(
+                      Icons.image_outlined,
+                      size: 40,
+                      color: p.mutedIcon,
                     ),
                   )
                       : CachedNetworkImage(
@@ -734,10 +816,11 @@ class _MyUploadsView extends StatelessWidget {
                   right: 7.w,
                   child: TemplateActionPopup(
                     isFavorite: false,
-                    onEdit: () => _openProjectInEditor(context, project),
+                    onEdit: () => _openProjectInEditor(context, project, designs),
                     onDownload: () =>
                         _downloadProject(context, project, imageUrl),
-                    onDelete: () => _confirmDeleteProject(context, project),
+                    onDelete: () =>
+                        _confirmDeleteProject(context, project, designs),
                   ),
                 ),
               ],
@@ -779,7 +862,7 @@ class _MyUploadsView extends StatelessWidget {
     // The 3-dot menu sits on top, so it still opens its own menu.
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onTap: () => _openProjectInEditor(context, project),
+      onTap: () => _openProjectInEditor(context, project, designs),
       child: card,
     );
   }

@@ -28,7 +28,7 @@ class UploadFile {
     var url = first(['url', 'file_url', 's3_key', 'file_key', 'key', 'path']);
     if (url.isNotEmpty && !url.startsWith('http')) {
       url =
-          '${ApiEndpoints.cdnImageUrl}/${url.replaceFirst(RegExp(r'^/'), '')}';
+      '${ApiEndpoints.cdnImageUrl}/${url.replaceFirst(RegExp(r'^/'), '')}';
     }
     final type = first(['mime_type', 'file_type', 'type']).toLowerCase();
     final path = url.split('?').first.toLowerCase();
@@ -37,7 +37,7 @@ class UploadFile {
       id: first(['uid', 'id']),
       url: url,
       isVideo:
-          type.startsWith('video') ||
+      type.startsWith('video') ||
           RegExp(r'\.(mp4|mov|webm)$').hasMatch(path),
     );
   }
@@ -66,6 +66,11 @@ class ProjectProvider extends ChangeNotifier {
 
   String? _projectName;
   String? get projectName => _projectName;
+
+  /// "image" or "video" (from the project's `project_type`).
+  String? _projectType;
+  String? get projectType => _projectType;
+  bool get isVideoProject => _projectType?.toLowerCase() == 'video';
 
   String? _lastSavedContent;
   String? get lastSavedContent => _lastSavedContent;
@@ -96,10 +101,14 @@ class ProjectProvider extends ChangeNotifier {
     required String uid,
     String? name,
     int? templateId,
+    String? projectType,
   }) {
     _projectUid = uid;
     if (name != null && name.trim().isNotEmpty) _projectName = name.trim();
     if (templateId != null) _templateId = templateId;
+    if (projectType != null && projectType.trim().isNotEmpty) {
+      _projectType = projectType.trim();
+    }
     notifyListeners();
   }
 
@@ -186,7 +195,6 @@ class ProjectProvider extends ChangeNotifier {
     }
     _errorMessage = null;
     try {
-
       debugPrint('========================================');
       debugPrint('📂 GET PROJECT LIST');
       debugPrint('Endpoint: ${ApiEndpoints.project}');
@@ -208,12 +216,10 @@ class ProjectProvider extends ChangeNotifier {
           }
           debugPrint(
             'Project: uid=${project.uid}, '
-            'name=${project.name}, '
-            'thumbnail=${project.thumbnailS3Key}',
-
+                'name=${project.name}, '
+                'thumbnail=${project.thumbnailS3Key}',
           );
         }
-
       } else {
         _errorMessage = result.error?.message ?? 'Unable to load projects';
 
@@ -303,6 +309,43 @@ class ProjectProvider extends ChangeNotifier {
     }
   }
 
+  // ================= EXPORT =================
+
+  static final RegExp _videoExt = RegExp(
+    r'\.(mp4|mov|webm)$',
+    caseSensitive: false,
+  );
+
+  String _cdnUrl(String key) =>
+      '${ApiEndpoints.cdnImageUrl}/${key.replaceFirst(RegExp(r'^/'), '')}';
+
+  /// Video export is async on the backend: wait until the project's
+  /// `thumbnail_s3_key` points to a video file, then return its URL.
+  Future<String?> waitForExportedVideo(
+      String projectUid, {
+        int tries = 20,
+        Duration gap = const Duration(seconds: 3),
+      }) async {
+    for (var i = 0; i < tries; i++) {
+      final data = await fetchProjectById(projectUid);
+      final key = data?['thumbnail_s3_key']?.toString().trim() ?? '';
+
+      if (key.isNotEmpty &&
+          key != 'null' &&
+          _videoExt.hasMatch(key.split('?').first)) {
+        _thumbnailS3Key = key;
+        debugPrint('✅ VIDEO READY: $key (try ${i + 1}/$tries)');
+        return _cdnUrl(key);
+      }
+
+      debugPrint('⏳ Video not ready yet (${i + 1}/$tries)');
+      await Future.delayed(gap);
+    }
+
+    _exportError = 'Video is still processing. Please try again in a moment.';
+    return null;
+  }
+
   Future<String?> exportProject({required String projectUid}) async {
     if (projectUid.trim().isEmpty) {
       _exportError = 'Project UID not available';
@@ -318,6 +361,7 @@ class ProjectProvider extends ChangeNotifier {
       debugPrint('================================');
       debugPrint('📥 PROJECT EXPORT');
       debugPrint('Project UID: $projectUid');
+      debugPrint('Project type: $_projectType');
       debugPrint('Thumbnail S3 Key: $_thumbnailS3Key');
       debugPrint('================================');
 
@@ -355,8 +399,7 @@ class ProjectProvider extends ChangeNotifier {
           returnedS3Key != 'null') {
         _thumbnailS3Key = returnedS3Key;
 
-        final fileUrl =
-            '${ApiEndpoints.cdnImageUrl}/${returnedS3Key.replaceFirst('/', '')}';
+        final fileUrl = _cdnUrl(returnedS3Key);
 
         debugPrint('✅ EXPORT S3 KEY: $returnedS3Key');
         debugPrint('✅ EXPORT URL: $fileUrl');
@@ -365,12 +408,17 @@ class ProjectProvider extends ChangeNotifier {
       }
 
       // Backend says success but doesn't return s3_key.
-      // Don't show "Thumbnail S3 key not available".
       if (data['status']?.toString() == 'success') {
+        // Video: the file is rendered later -> poll until the .mp4 key
+        // is on the project.
+        if (isVideoProject) {
+          debugPrint('⏳ Video export queued -> waiting for the video key');
+          return await waitForExportedVideo(projectUid);
+        }
+
         debugPrint(
           '✅ Export request succeeded, but backend did not return s3_key.',
         );
-
         return null;
       }
 
@@ -525,6 +573,11 @@ class ProjectProvider extends ChangeNotifier {
 
       _projectName = data['name']?.toString() ?? fallbackName ?? _projectName;
 
+      final type = data['project_type']?.toString().trim();
+      if (type != null && type.isNotEmpty && type != 'null') {
+        _projectType = type;
+      }
+
       final thumbnailKey = data['thumbnail_s3_key']?.toString().trim();
 
       if (thumbnailKey != null &&
@@ -551,11 +604,11 @@ class ProjectProvider extends ChangeNotifier {
       }
 
       debugPrint('📌 PROJECT ID: $_projectId');
+      debugPrint('📌 PROJECT TYPE: ${_projectType ?? 'null'}');
       debugPrint('📌 PROJECT TEMPLATE ID: ${_templateId ?? 'null'}');
     } catch (e) {
       debugPrint('❌ _readProjectData error: $e');
       _projectName ??= fallbackName;
     }
   }
-
 }

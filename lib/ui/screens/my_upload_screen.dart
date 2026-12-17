@@ -13,6 +13,7 @@ import 'package:mmb_app/network/provider/bottom_provider.dart';
 import 'package:mmb_app/ui/screens/widget/template_popup.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:provider/provider.dart';
+import 'package:video_player/video_player.dart';
 
 import '../../component/custom_widget.dart';
 import '../../network/provider/custom_theme_provider.dart';
@@ -87,6 +88,16 @@ class _MyUploadsViewState extends State<_MyUploadsView> {
     _wasUploading = _uploader.isUploading;
   }
 
+  /// ADD NEW: Videos tab-la video, Images tab-la image upload pannum.
+  void _onAddNew() {
+    final uploader = context.read<UploadProvider>();
+    /*if (uploader.selectedTab == "Videos") {
+      uploader.pickAndUploadVideo();
+    } else {*/
+      uploader.pickAndUploadImage();
+    /*}*/
+  }
+
   @override
   Widget build(BuildContext context) {
     final isDark = context.watch<CustomThemeProvider>().isDarkMode;
@@ -157,9 +168,7 @@ class _MyUploadsViewState extends State<_MyUploadsView> {
                   borderRadius: BorderRadius.circular(8),
                 ),
               ),
-              onPressed: () {
-                context.read<UploadProvider>().pickAndUploadImage();
-              },
+              onPressed: _onAddNew,
               icon: Container(
                 width: 15,
                 height: 15,
@@ -213,11 +222,7 @@ class _MyUploadsViewState extends State<_MyUploadsView> {
                   child: Consumer<ProjectProvider>(
                     builder: (context, projectProvider, child) {
                       final files = projectProvider.myUploads
-                          .where(
-                            (file) =>
-                        file.isVideo ==
-                            (provider.selectedTab != "Images"),
-                      )
+                          .where((file) => file.isVideo == isVideoTab)
                           .toList();
 
                       return AppLoadingView(
@@ -311,7 +316,9 @@ class _MyUploadsViewState extends State<_MyUploadsView> {
                 ),
                 SizedBox(height: 8.h),
                 AppText(
-                  'Your uploaded images and videos will appear here.',
+                  isVideo
+                      ? 'Tap ADD NEW to upload a video.'
+                      : 'Your uploaded images and videos will appear here.',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontSize: 14.sp,
@@ -386,10 +393,20 @@ class _MyUploadsViewState extends State<_MyUploadsView> {
     final Widget media = file.isVideo
         ? ColoredBox(
       color: p.isDark ? const Color(0xFF1E1E1E) : Colors.black,
-      child: const Icon(
-        Icons.play_circle_outline,
-        color: Colors.white,
-        size: 42,
+      child: Center(
+        child: Container(
+          width: 52,
+          height: 52,
+          decoration: BoxDecoration(
+            color: Colors.white.withValues(alpha: 0.18),
+            shape: BoxShape.circle,
+          ),
+          child: const Icon(
+            Icons.play_arrow_rounded,
+            color: Colors.white,
+            size: 36,
+          ),
+        ),
       ),
     )
         : Stack(
@@ -423,17 +440,13 @@ class _MyUploadsViewState extends State<_MyUploadsView> {
       ],
     );
 
-    return Container(
+    final card = Container(
       key: ValueKey(file.url),
       decoration: BoxDecoration(
         color: p.placeholder,
         borderRadius: BorderRadius.circular(14.r),
         boxShadow: [
-          BoxShadow(
-            color: p.shadow,
-            blurRadius: 7,
-            offset: const Offset(0, 2),
-          ),
+          BoxShadow(color: p.shadow, blurRadius: 7, offset: const Offset(0, 2)),
         ],
       ),
       // border is drawn on top, so it never shrinks the image area
@@ -457,6 +470,22 @@ class _MyUploadsViewState extends State<_MyUploadsView> {
           ),
         ],
       ),
+    );
+
+    // Video card tap -> play. The 3-dot menu sits on top and keeps working.
+    if (!file.isVideo) return card;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => _playVideo(file),
+      child: card,
+    );
+  }
+
+  void _playVideo(UploadFile file) {
+    showDialog<void>(
+      context: context,
+      barrierColor: Colors.black.withValues(alpha: 0.85),
+      builder: (_) => _VideoPreviewDialog(url: file.url),
     );
   }
 
@@ -519,7 +548,7 @@ class _MyUploadsViewState extends State<_MyUploadsView> {
     final confirm = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Delete this upload?'),
+        title: Text(file.isVideo ? 'Delete this video?' : 'Delete this upload?'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
@@ -565,6 +594,130 @@ class _MyUploadsViewState extends State<_MyUploadsView> {
             color: selected ? AppColors.appWhite : p.subText,
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// Full video preview: auto play, tap to pause / resume, close button.
+class _VideoPreviewDialog extends StatefulWidget {
+  const _VideoPreviewDialog({required this.url});
+
+  final String url;
+
+  @override
+  State<_VideoPreviewDialog> createState() => _VideoPreviewDialogState();
+}
+
+class _VideoPreviewDialogState extends State<_VideoPreviewDialog> {
+  late final VideoPlayerController _controller;
+  bool _failed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = VideoPlayerController.networkUrl(Uri.parse(widget.url))
+      ..setLooping(true);
+    _controller
+        .initialize()
+        .then((_) {
+      if (!mounted) return;
+      setState(() {});
+      _controller.play();
+    })
+        .catchError((Object e) {
+      debugPrint('❌ Video preview error: $e');
+      if (mounted) setState(() => _failed = true);
+    });
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _toggle() {
+    setState(() {
+      _controller.value.isPlaying ? _controller.pause() : _controller.play();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ready = _controller.value.isInitialized;
+
+    return Dialog(
+      backgroundColor: Colors.transparent,
+      insetPadding: const EdgeInsets.all(12),
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          if (_failed)
+            const Padding(
+              padding: EdgeInsets.all(40),
+              child: Text(
+                'Unable to play this video',
+                style: TextStyle(color: Colors.white),
+              ),
+            )
+          else if (!ready)
+            const Padding(
+              padding: EdgeInsets.all(40),
+              child: CircularProgressIndicator(color: Color(0xFFED1C24)),
+            )
+          else
+            GestureDetector(
+              onTap: _toggle,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                child: AspectRatio(
+                  aspectRatio: _controller.value.aspectRatio,
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      VideoPlayer(_controller),
+                      if (!_controller.value.isPlaying)
+                        Container(
+                          width: 60,
+                          height: 60,
+                          decoration: BoxDecoration(
+                            color: Colors.black.withValues(alpha: 0.5),
+                            shape: BoxShape.circle,
+                          ),
+                          child: const Icon(
+                            Icons.play_arrow_rounded,
+                            color: Colors.white,
+                            size: 40,
+                          ),
+                        ),
+                      Positioned(
+                        left: 0,
+                        right: 0,
+                        bottom: 0,
+                        child: VideoProgressIndicator(
+                          _controller,
+                          allowScrubbing: true,
+                          colors: const VideoProgressColors(
+                            playedColor: Color(0xFFED1C24),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          Positioned(
+            top: 4,
+            right: 4,
+            child: IconButton(
+              style: IconButton.styleFrom(backgroundColor: Colors.black54),
+              icon: const Icon(Icons.close, color: Colors.white),
+              onPressed: () => Navigator.pop(context),
+            ),
+          ),
+        ],
       ),
     );
   }

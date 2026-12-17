@@ -15,6 +15,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_svg/flutter_svg.dart' as svg;
 import 'package:flutter_svg/svg.dart';
 import 'package:mmb_app/component/app_toast.dart';
+import 'package:mmb_app/network/provider/custom_screen_provider.dart';
 import 'package:mmb_app/ui/industry/widgets/frame_images.dart';
 // NOTE: path-a unga project-la ai_help_write.dart irukkura idathukku maathunga
 import 'package:mmb_app/ui/screens/ai_help_write.dart';
@@ -3203,27 +3204,47 @@ class _EditorViewState extends State<EditorView> {
     if (textItems.isEmpty) return;
 
     final item = textItems.last;
-    final canvasSize = Size(
-      provider.canvasWidth > 0 ? provider.canvasWidth : 1080.0,
-      provider.canvasHeight > 0 ? provider.canvasHeight : 1080.0,
+    final id = item.id ?? '';
+    final canvasW = provider.canvasWidth > 0 ? provider.canvasWidth : 1080.0;
+    final canvasH = provider.canvasHeight > 0 ? provider.canvasHeight : 1080.0;
+
+    // Long text: box width = 80% of the page, text wraps and the height
+    // follows (same thing the side handles do when dragged).
+    final scale = item.scale.isFinite && item.scale > 0 ? item.scale : 1.0;
+    final targetW = canvasW * 0.8;
+    final needsWrap = item.width * scale > targetW;
+
+    if (needsWrap) {
+      provider.updateItemTransform(
+        id,
+        width: targetW / scale,
+        clampToFrame: false,
+        wrapText: true,
+      );
+    }
+
+    // Re-read the item, then measure the real (wrapped) box and centre it.
+    final current = provider.items.firstWhere((e) => e.id == id);
+    final box = EditableItemWidget.measureTextBox(
+      current,
+      provider,
+      widthOverride: needsWrap ? targetW / scale : null,
+      forceWrap: needsWrap,
     );
+    final itemWidth = box.width * scale;
+    final itemHeight = box.height * scale;
 
-    // `EditorItem.position` is the item's TOP-LEFT position on the canvas.
-    // Put the whole text box at the visual center instead of placing its
-    // top-left corner at the center (which pushes half of the text off-screen).
-    final itemWidth = item.width * item.scale;
-    final itemHeight = item.height * item.scale;
-
-    final centeredX = ((canvasSize.width - itemWidth) / 2)
-        .clamp(0.0, math.max(0.0, canvasSize.width - itemWidth))
+    final centeredX = ((canvasW - itemWidth) / 2)
+        .clamp(0.0, math.max(0.0, canvasW - itemWidth))
         .toDouble();
-    final centeredY = ((canvasSize.height - itemHeight) / 2)
-        .clamp(0.0, math.max(0.0, canvasSize.height - itemHeight))
+    final centeredY = ((canvasH - itemHeight) / 2)
+        .clamp(0.0, math.max(0.0, canvasH - itemHeight))
         .toDouble();
 
     provider.updateItemTransform(
-      item.id ?? '',
+      id,
       position: Offset(centeredX, centeredY),
+      clampToFrame: false,
     );
 
     if (mounted) {
@@ -6981,12 +7002,13 @@ class _EditorViewState extends State<EditorView> {
     final tpl = _projectMeta?['template'];
     return (tpl is Map ? tpl['uid'] : null)?.toString().trim() ?? '';
   }
+
   Future<void> _openSocialApp(
-      BuildContext context, {
-        required String name,
-        required String appUrl,
-        required String webUrl,
-      }) async {
+    BuildContext context, {
+    required String name,
+    required String appUrl,
+    required String webUrl,
+  }) async {
     final overlay = Overlay.of(context, rootOverlay: true);
 
     Future<bool> open(String url) async {
@@ -7005,6 +7027,7 @@ class _EditorViewState extends State<EditorView> {
 
     AppToast.showOn(overlay, 'Unable to open $name', type: ToastType.error);
   }
+
   /// Asks the template API for the CURRENT `is_locked` (it changes after the
   /// user buys a plan). Updates the watermark and the download lock at once.
   Future<void> _refreshLockNow() async {
@@ -7563,8 +7586,13 @@ class _EditorViewState extends State<EditorView> {
             _bottomTool(
               Image.asset("assets/images/magic_star.png"),
               'AI TOOLS',
-              () => _toast('Coming soon', ToastType.info),
+              () => _showAiToolsBottomSheet(context, provider, isDark),
             ),
+            /* _bottomTool(
+              Image.asset("assets/images/magic_star.png"),
+              'AI TOOLS',
+              () => _toast('Coming soon', ToastType.info),
+            ),*/
             _bottomTool(
               Image.asset("assets/images/music.png"),
               provider.isEditorMusicPlaying ? 'PLAYING' : 'MUSIC',
@@ -7586,6 +7614,170 @@ class _EditorViewState extends State<EditorView> {
     );
   }
 
+  /// AI tool page open pannum. Page image (url / local path) return pannina,
+  /// adha canvas-la add pannum.
+  /// AI tool page open pannum. Result:
+  ///  * image (http url / local path) -> canvas-la image-ah add aagum
+  ///  * text -> canvas-la text-ah center-la add aagum
+  /// Image / text ah nu theriya: AiHubScreen text return pannum, matha
+  /// tools image path / url return pannum.
+  Future<void> _openAiTool(
+    EditorProvider provider,
+    String route, {
+    bool returnsText = false,
+  }) async {
+    final result = await Navigator.of(
+      context,
+    ).pushNamed(route, arguments: {'fromEditor': true});
+    if (!mounted || result is! String || result.trim().isEmpty) return;
+
+    if (returnsText) {
+      _addTextCentered(provider, result.trim());
+      _toast('Text added to editor', ToastType.success);
+      return;
+    }
+
+    final isUrl = result.startsWith('http://') || result.startsWith('https://');
+    provider.addImage(result, isLocal: !isUrl);
+    setState(() {});
+    _toast('Added to editor', ToastType.success);
+  }
+
+  void _showAiToolsBottomSheet(
+    BuildContext context,
+    EditorProvider provider,
+    bool isDark,
+  ) {
+    final tools = CustomScreenProvider().sortedAiTools
+        .where((t) => t.routeName.trim().isNotEmpty)
+        .toList();
+
+    _showEditorSheet<void>(
+      context: context,
+      heightFactor: _kBigSheetHeightFactor,
+      backgroundColor: Colors.transparent,
+      builder: (modalContext) {
+        final fg = isDark ? Colors.white : const Color(0xFF1B1B1B);
+        return Container(
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+          decoration: BoxDecoration(
+            color: isDark ? const Color(0xFF17191E) : Colors.white,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+          ),
+          child: SafeArea(
+            top: false,
+            child: Column(
+              children: [
+                Container(
+                  width: 42,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: isDark ? Colors.white38 : Colors.black26,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: AppText(
+                        'AI Tools',
+                        style: TextStyle(
+                          fontSize: AppFontSize.fontSize18,
+                          fontWeight: FontWeight.w600,
+                          color: fg,
+                        ),
+                      ),
+                    ),
+                    _sheetCloseButton(modalContext, isDark: isDark),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Expanded(
+                  child: GridView.builder(
+                    padding: const EdgeInsets.only(bottom: 16),
+                    physics: const BouncingScrollPhysics(),
+                    itemCount: tools.length,
+                    gridDelegate:
+                        const SliverGridDelegateWithFixedCrossAxisCount(
+                          crossAxisCount: 3,
+                          crossAxisSpacing: 10,
+                          mainAxisSpacing: 10,
+                          childAspectRatio: 0.9,
+                        ),
+                    itemBuilder: (_, i) {
+                      final tool = tools[i];
+                      return InkWell(
+                        borderRadius: BorderRadius.circular(14),
+                        onTap: () {
+                          Navigator.pop(modalContext);
+                          _openAiTool(
+                            provider,
+                            tool.routeName,
+                            returnsText: tool.routeName == '/AiHubScreen',
+                          );
+                        },
+                        child: Container(
+                          padding: const EdgeInsets.all(8),
+                          decoration: BoxDecoration(
+                            color: isDark
+                                ? const Color(0xFF24262B)
+                                : const Color(0xFFF8F8F8),
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(
+                              color: isDark
+                                  ? Colors.white12
+                                  : const Color(0xFFE8E8E8),
+                            ),
+                          ),
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              SizedBox(
+                                height: 48,
+                                width: 48,
+                                child: tool.imagePath.trim().isNotEmpty
+                                    ? Image.asset(
+                                        tool.imagePath,
+                                        fit: BoxFit.contain,
+                                        errorBuilder: (_, __, ___) =>
+                                            const Icon(
+                                              Icons.auto_awesome,
+                                              color: Color(0xFFE53935),
+                                            ),
+                                      )
+                                    : const Icon(
+                                        Icons.auto_awesome,
+                                        color: Color(0xFFE53935),
+                                      ),
+                              ),
+                              const SizedBox(height: 8),
+                              AppText(
+                                tool.title,
+                                maxLines: 2,
+                                textAlign: TextAlign.center,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: AppFontSize.fontSize12,
+                                  fontWeight: FontWeight.w600,
+                                  color: fg,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   Future<void> _showTextColorPicker(
     BuildContext context,
     EditorProvider provider,
@@ -7599,34 +7791,6 @@ class _EditorViewState extends State<EditorView> {
       title: 'COLOR',
       captureCanvas: _captureCanvasForPicker,
       onChanged: (c) => provider.updateTextColor(id, c), // live
-    );
-  }
-
-  Widget _colorSlider(
-    String label,
-    double value,
-    double min,
-    double max,
-    ValueChanged<double> onChanged,
-  ) {
-    return Row(
-      children: [
-        SizedBox(
-          width: 92,
-          child: AppText(
-            label,
-            style: TextStyle(fontSize: AppFontSize.fontSize12),
-          ),
-        ),
-        Expanded(
-          child: Slider(
-            min: min,
-            max: max,
-            value: value.clamp(min, max),
-            onChanged: onChanged,
-          ),
-        ),
-      ],
     );
   }
 
@@ -10167,7 +10331,9 @@ class _EditorViewState extends State<EditorView> {
                   decoration: BoxDecoration(
                     color: selected
                         ? const Color(0xFFFFE5E5)
-                        : (isDark ? const Color(0xFF292B31) : const Color(0xFFF2F2F2)),
+                        : (isDark
+                              ? const Color(0xFF292B31)
+                              : const Color(0xFFF2F2F2)),
                     borderRadius: BorderRadius.circular(12),
                     border: Border.all(
                       color: selected ? Colors.red : Colors.transparent,
@@ -17048,31 +17214,31 @@ class _RemoveBackgroundSlideSheetState
               builder: (context, _) {
                 final cost = widget.ai.bgCredits ?? widget.ai.creditsPerImage;
                 return Row(
-                children: [
-                  Image.asset(
-                    "assets/images/magicpen.png",
-                    height: 15,
-                    width: 15,
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: AppText(
-                      '${widget.ai.creditsLabel} AI Credits Available',
+                  children: [
+                    Image.asset(
+                      "assets/images/magicpen.png",
+                      height: 15,
+                      width: 15,
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: AppText(
+                        '${widget.ai.creditsLabel} AI Credits Available',
+                        style: TextStyle(
+                          color: foreground,
+                          fontSize: AppFontSize.fontSize14,
+                          fontWeight: FontWeight.w400,
+                        ),
+                      ),
+                    ),
+                    AppText(
+                      '$cost ${cost == 1 ? 'credit' : 'credits'} will be used',
                       style: TextStyle(
-                        color: foreground,
+                        color: Colors.red,
                         fontSize: AppFontSize.fontSize14,
                         fontWeight: FontWeight.w400,
                       ),
                     ),
-                  ),
-                  AppText(
-                    '$cost ${cost == 1 ? 'credit' : 'credits'} will be used',
-                    style: TextStyle(
-                      color: Colors.red,
-                      fontSize: AppFontSize.fontSize14,
-                      fontWeight: FontWeight.w400,
-                    ),
-                  ),
                   ],
                 );
               },

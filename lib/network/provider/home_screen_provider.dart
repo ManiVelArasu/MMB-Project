@@ -474,14 +474,11 @@ class HomeScreenProvider extends ChangeNotifier {
 
       _keyWords = [];
 
-      _keyWordsError = result.error?.message ?? "Keywords not found";
-
-      debugPrint("❌ Keywords API failed: $_keyWordsError");
+      debugPrint("❌ Keywords API failed: ${result.error?.message}");
 
       return false;
     } catch (e, stackTrace) {
       _keyWords = [];
-      _keyWordsError = e.toString();
 
       debugPrint("❌ Keywords API error: $e");
 
@@ -750,23 +747,27 @@ class HomeScreenProvider extends ChangeNotifier {
 
           _categoryErrorMessage = null;
         } else {
-          _categoryErrorMessage = "Failed to load categories";
+          _categoryErrorMessage = _categoryFailedMessage();
         }
       } else {
-        _categoryErrorMessage =
-            result.error?.message ?? "Network Error Occurred";
+        debugPrint("Category API failed: ${result.error?.message}");
+        _categoryErrorMessage = _categoryFailedMessage();
       }
     } catch (e, stackTrace) {
       debugPrint("❌ Category API error: $e");
 
       debugPrintStack(stackTrace: stackTrace);
 
-      _categoryErrorMessage = e.toString();
+      _categoryErrorMessage = _categoryFailedMessage();
     } finally {
       _isLoadingCategories = false;
       notifyListeners();
     }
   }
+
+  /// Nothing to say when old categories are still on screen.
+  String? _categoryFailedMessage() =>
+      _templateCategories.isEmpty ? "Pull down to refresh" : null;
 
   int _specialDaysRequest = 0;
 
@@ -815,7 +816,7 @@ class HomeScreenProvider extends ChangeNotifier {
         }
       } else {
         _specialDays = [];
-        _specialDaysError = result.error?.message ?? "No data found";
+        _specialDaysError = "No data found";
       }
     } catch (e) {
       if (request != _specialDaysRequest) return;
@@ -921,20 +922,20 @@ class HomeScreenProvider extends ChangeNotifier {
         if (response.success == true) {
           _templatesByCategory[categorySlug] = response.data;
         } else {
-          _templatesByCategory[categorySlug] = [];
-          _templateErrorByCategory[categorySlug] = "Failed to load templates";
+          _templatesByCategory.putIfAbsent(categorySlug, () => []);
         }
       } else {
-        _templatesByCategory[categorySlug] = [];
-        _templateErrorByCategory[categorySlug] =
-            result.error?.message ?? "Network Error Occurred";
+        // Not shown to the user. Old templates (if any) stay on screen.
+        debugPrint(
+          "Template API failed [$categorySlug]: ${result.error?.message}",
+        );
+        _templatesByCategory.putIfAbsent(categorySlug, () => []);
       }
     } catch (e, stackTrace) {
       debugPrint("Template API error [$categorySlug]: $e");
       debugPrintStack(stackTrace: stackTrace);
 
-      _templatesByCategory[categorySlug] = [];
-      _templateErrorByCategory[categorySlug] = e.toString();
+      _templatesByCategory.putIfAbsent(categorySlug, () => []);
     } finally {
       _templateLoadingByCategory[categorySlug] = false;
       notifyListeners();
@@ -1164,15 +1165,15 @@ class HomeScreenProvider extends ChangeNotifier {
           _popularTemplatesError = null;
         } else {
           _popularTemplates = [];
-          _popularTemplatesError = 'Failed to load templates';
+          _popularTemplatesError = null;
         }
       } else {
         _popularTemplates = [];
-        _popularTemplatesError =
-            result.error?.message ?? 'Network Error Occurred';
+        _popularTemplatesError = null;
+        debugPrint('Popular API failed: ${result.error?.message}');
       }
     } catch (e, stackTrace) {
-      _popularTemplatesError = e.toString();
+      _popularTemplatesError = null;
       debugPrint('❌ API Error: $e');
       debugPrintStack(stackTrace: stackTrace);
     } finally {

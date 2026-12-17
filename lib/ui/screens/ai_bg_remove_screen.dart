@@ -13,24 +13,39 @@ import '../../network/provider/ai_hub_provider.dart';
 import '../../utils/theme/app.fonts.dart';
 
 class AiRemoveBgPage extends StatelessWidget {
-  const AiRemoveBgPage({super.key, this.startWithChangeForm = false});
+  const AiRemoveBgPage({
+    super.key,
+    this.startWithChangeForm = false,
+    this.fromEditor = false,
+  });
 
   /// true: opens the "Change Background" screen directly (AI Image tool).
   final bool startWithChangeForm;
+
+  /// true: opened from the editor -> "ADD TO EDITOR" button is shown.
+  final bool fromEditor;
 
   @override
   Widget build(BuildContext context) {
     return ChangeNotifierProvider<AiHubProvider>(
       create: (_) => AiHubProvider()..loadAiOperations(),
-      child: AiRemoveBgScreen(startWithChangeForm: startWithChangeForm),
+      child: AiRemoveBgScreen(
+        startWithChangeForm: startWithChangeForm,
+        fromEditor: fromEditor,
+      ),
     );
   }
 }
 
 class AiRemoveBgScreen extends StatefulWidget {
-  const AiRemoveBgScreen({super.key, this.startWithChangeForm = false});
+  const AiRemoveBgScreen({
+    super.key,
+    this.startWithChangeForm = false,
+    this.fromEditor = false,
+  });
 
   final bool startWithChangeForm;
+  final bool fromEditor;
 
   @override
   State<AiRemoveBgScreen> createState() => _AiRemoveBgScreenState();
@@ -60,6 +75,10 @@ class _AiRemoveBgScreenState extends State<AiRemoveBgScreen> {
   String _ratio = '1:1';
   String _usedPrompt = '';
 
+  // true while the screen closes itself with a result (ADD TO EDITOR).
+  // PopScope would otherwise block that pop on the "changed" step.
+  bool _returning = false;
+
   @override
   void dispose() {
     _promptCtrl.dispose();
@@ -82,12 +101,21 @@ class _AiRemoveBgScreenState extends State<AiRemoveBgScreen> {
     }
   }
 
+  /// ADD TO EDITOR: close this screen and hand the image path to the editor.
+  void _addToEditor(String path) {
+    if (path.isEmpty) return;
+    setState(() => _returning = true);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) Navigator.pop(context, path);
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     return Consumer<AiHubProvider>(
       builder: (context, provider, _) {
         return PopScope(
-          canPop: !_hasLocalStep,
+          canPop: !_hasLocalStep || _returning,
           onPopInvokedWithResult: (didPop, _) {
             if (!didPop) _onBack();
           },
@@ -116,6 +144,7 @@ class _AiRemoveBgScreenState extends State<AiRemoveBgScreen> {
     if (provider.removedBgImage != null) return _removedView(context, provider);
     return _uploadView(context, provider);
   }
+
   Widget _creditsBadge(AiHubProvider provider) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
@@ -126,7 +155,7 @@ class _AiRemoveBgScreenState extends State<AiRemoveBgScreen> {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Image.asset("assets/images/crown.png",width: 25,height: 25,),
+          Image.asset("assets/images/crown.png", width: 25, height: 25),
           const SizedBox(width: 4),
           AppText(
             '${provider.availableCredits} Credits',
@@ -185,10 +214,10 @@ class _AiRemoveBgScreenState extends State<AiRemoveBgScreen> {
   }
 
   Widget _uploadBox(
-      BuildContext context,
-      AiHubProvider provider, {
-        String title = 'Drag & drop your image',
-      }) {
+    BuildContext context,
+    AiHubProvider provider, {
+    String title = 'Drag & drop your image',
+  }) {
     return InkWell(
       onTap: () => _showImagePicker(context, provider),
       borderRadius: BorderRadius.circular(14),
@@ -199,7 +228,11 @@ class _AiRemoveBgScreenState extends State<AiRemoveBgScreen> {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Image.asset('assets/images/bg_remove_image.png',height: 35,width: 35,),
+              Image.asset(
+                'assets/images/bg_remove_image.png',
+                height: 35,
+                width: 35,
+              ),
               const SizedBox(height: 10),
               AppText(
                 title,
@@ -301,6 +334,14 @@ class _AiRemoveBgScreenState extends State<AiRemoveBgScreen> {
           label: 'DOWNLOAD',
           onTap: () => _download(context, provider),
         ),
+        // Only when the editor opened this tool.
+        if (widget.fromEditor) ...[
+          const SizedBox(height: 10),
+          _primaryButton(
+            label: 'ADD TO EDITOR',
+            onTap: () => _addToEditor(result.path),
+          ),
+        ],
       ],
     );
   }
@@ -347,7 +388,7 @@ class _AiRemoveBgScreenState extends State<AiRemoveBgScreen> {
                   border: InputBorder.none,
                   contentPadding: EdgeInsets.zero,
                   hintText:
-                  'Describe the new background, e.g. a premium coffee shop interior…',
+                      'Describe the new background, e.g. a premium coffee shop interior…',
                   hintStyle: TextStyle(
                     fontSize: AppFontSize.fontSize12,
                     color: Colors.black38,
@@ -371,8 +412,7 @@ class _AiRemoveBgScreenState extends State<AiRemoveBgScreen> {
             ],
           ),
         ),
-        if (provider.changeBgError != null)
-          _errorText(provider.changeBgError!),
+        if (provider.changeBgError != null) _errorText(provider.changeBgError!),
         const SizedBox(height: 14),
         _primaryButton(
           label: 'CHANGE BACKGROUND',
@@ -398,10 +438,10 @@ class _AiRemoveBgScreenState extends State<AiRemoveBgScreen> {
   }
 
   Future<void> _changeBackground(
-      AiHubProvider provider,
-      File image,
-      String prompt,
-      ) async {
+    AiHubProvider provider,
+    File image,
+    String prompt,
+  ) async {
     if (provider.isChangingBg) return;
     // CHANGE BACKGROUND and REGENERATE both come through here.
     if (!await ensureAiCredits(context, provider) || !mounted) return;
@@ -602,14 +642,22 @@ class _AiRemoveBgScreenState extends State<AiRemoveBgScreen> {
           label: 'DOWNLOAD',
           onTap: () => _downloadChanged(context, provider),
         ),
+        // Only when the editor opened this tool.
+        if (widget.fromEditor) ...[
+          const SizedBox(height: 10),
+          _primaryButton(
+            label: 'ADD TO EDITOR',
+            onTap: () => _addToEditor(_changedImage!.path),
+          ),
+        ],
       ],
     );
   }
 
   Future<void> _downloadChanged(
-      BuildContext context,
-      AiHubProvider provider,
-      ) async {
+    BuildContext context,
+    AiHubProvider provider,
+  ) async {
     final image = _changedImage;
     if (image == null) return;
     final overlay = Overlay.of(context, rootOverlay: true);
@@ -696,7 +744,6 @@ class _AiRemoveBgScreenState extends State<AiRemoveBgScreen> {
       ),
     );
   }
-
 
   void _showImagePicker(BuildContext context, AiHubProvider provider) {
     showModalBottomSheet<void>(

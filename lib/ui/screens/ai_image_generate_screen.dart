@@ -10,19 +10,24 @@ import '../../network/provider/ai_hub_provider.dart';
 import '../../utils/theme/app.fonts.dart';
 
 class AiImageGeneratorPage extends StatelessWidget {
-  const AiImageGeneratorPage({super.key});
+  const AiImageGeneratorPage({super.key, this.fromEditor = false});
+
+  /// true: opened from the editor -> "ADD TO EDITOR" button is shown.
+  final bool fromEditor;
 
   @override
   Widget build(BuildContext context) {
     return ChangeNotifierProvider<AiHubProvider>(
       create: (_) => AiHubProvider(), // constructor loads the credits
-      child: const AiImageGeneratorScreen(),
+      child: AiImageGeneratorScreen(fromEditor: fromEditor),
     );
   }
 }
 
 class AiImageGeneratorScreen extends StatefulWidget {
-  const AiImageGeneratorScreen({super.key});
+  const AiImageGeneratorScreen({super.key, this.fromEditor = false});
+
+  final bool fromEditor;
 
   @override
   State<AiImageGeneratorScreen> createState() => _AiImageGeneratorScreenState();
@@ -109,11 +114,7 @@ class _AiImageGeneratorScreenState extends State<AiImageGeneratorScreen> {
       children: [
         Row(
           children: [
-            Image.asset(
-              'assets/images/ai+image.png',
-              width: 64,
-              height: 64,
-            ),
+            Image.asset('assets/images/ai+image.png', width: 64, height: 64),
             const SizedBox(width: 12),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
@@ -307,8 +308,10 @@ class _AiImageGeneratorScreenState extends State<AiImageGeneratorScreen> {
     return Wrap(
       alignment: WrapAlignment.center,
       children: [
-        AppText('AI can make mistakes. Check before you publish. · ',
-            style: style),
+        AppText(
+          'AI can make mistakes. Check before you publish. · ',
+          style: style,
+        ),
         GestureDetector(
           onTap: () {
             // TODO: open the feedback page
@@ -390,6 +393,19 @@ class _AiImageGeneratorScreenState extends State<AiImageGeneratorScreen> {
             ),
           ],
         ),
+        // Only when the editor opened this tool.
+        if (widget.fromEditor) ...[
+          const SizedBox(height: 10),
+          _primaryButton(
+            label: 'ADD TO EDITOR',
+            enabled: hasImage && !busy,
+            onTap: () {
+              final url = provider.generatedImageUrl;
+              if (url == null || url.isEmpty) return;
+              Navigator.pop(context, url);
+            },
+          ),
+        ],
       ],
     );
   }

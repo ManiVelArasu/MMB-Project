@@ -15,27 +15,33 @@ import '../../network/provider/common_provider.dart';
 import 'package:gal/gal.dart';
 import 'package:http/http.dart' as http;
 
-
 const _kRed = Color(0xFFEE1F25);
 const _kPink = Color(0xFFFFE0E0);
 
 class CreateLogoScreen extends StatelessWidget {
-  const CreateLogoScreen({super.key});
+  const CreateLogoScreen({super.key, this.fromEditor = false});
+
+  /// true: opened from the editor -> "ADD TO EDITOR" button is shown.
+  final bool fromEditor;
 
   @override
   Widget build(BuildContext context) {
     return ChangeNotifierProvider(
       create: (_) => AiHubProvider(),
-      child: const _CreateLogoView(),
+      child: _CreateLogoView(fromEditor: fromEditor),
     );
   }
 }
+
 class _CreateLogoView extends StatefulWidget {
-  const _CreateLogoView();
+  const _CreateLogoView({this.fromEditor = false});
+
+  final bool fromEditor;
 
   @override
   State<_CreateLogoView> createState() => _CreateLogoViewState();
 }
+
 class _CreateLogoViewState extends State<_CreateLogoView> {
   final ScrollController _scrollController = ScrollController();
 
@@ -82,12 +88,11 @@ class _CreateLogoViewState extends State<_CreateLogoView> {
             () => common.business?.name,
             () => common.me?.data.name,
       ]);
-      final category = read([
-            () => common.business?.businessCategory?.name,
-      ]);
-      context
-          .read<AiHubProvider>()
-          .setLogoBusinessInfo(name: name, category: category);
+      final category = read([() => common.business?.businessCategory?.name]);
+      context.read<AiHubProvider>().setLogoBusinessInfo(
+        name: name,
+        category: category,
+      );
     });
   }
 
@@ -162,13 +167,12 @@ class _CreateLogoViewState extends State<_CreateLogoView> {
       backgroundColor: Colors.white,
       appBar: BackAppBar(
         title: 'Create Your Logo',
-        onBack: (){
+        onBack: () {
           Navigator.pop(context);
         },
-        trailing:  _creditsBadge(p),
+        trailing: _creditsBadge(p),
       ),
       body: SafeArea(
-
         child: SingleChildScrollView(
           controller: _scrollController,
           padding: EdgeInsets.symmetric(horizontal: 20.w, vertical: 12.h),
@@ -204,9 +208,7 @@ class _CreateLogoViewState extends State<_CreateLogoView> {
               Wrap(
                 spacing: 8.w,
                 runSpacing: 10.h,
-                children: [
-                  for (final s in p.logoStyles) _styleChip(p, s),
-                ],
+                children: [for (final s in p.logoStyles) _styleChip(p, s)],
               ),
               SizedBox(height: 22.h),
 
@@ -286,8 +288,11 @@ class _CreateLogoViewState extends State<_CreateLogoView> {
                         color: _kRed,
                       ),
                     )
-                        : Icon(Icons.download_rounded,
-                        color: _kRed, size: 20.sp),
+                        : Icon(
+                      Icons.download_rounded,
+                      color: _kRed,
+                      size: 20.sp,
+                    ),
                     label: Text(
                       'DOWNLOAD',
                       style: TextStyle(
@@ -298,6 +303,32 @@ class _CreateLogoViewState extends State<_CreateLogoView> {
                     ),
                   ),
                 ),
+                // Only when the editor opened this tool.
+                if (widget.fromEditor) ...[
+                  SizedBox(height: 10.h),
+                  SizedBox(
+                    width: double.infinity,
+                    height: 50.h,
+                    child: ElevatedButton(
+                      onPressed: () =>
+                          Navigator.pop(context, p.generatedLogoUrl),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: _kRed,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14.r),
+                        ),
+                      ),
+                      child: AppText(
+                        'ADD TO EDITOR',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 15.sp,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
               ],
               SizedBox(height: 16.h),
             ],
@@ -306,6 +337,7 @@ class _CreateLogoViewState extends State<_CreateLogoView> {
       ),
     );
   }
+
   Widget _creditsBadge(AiHubProvider provider) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
@@ -316,7 +348,7 @@ class _CreateLogoViewState extends State<_CreateLogoView> {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Image.asset("assets/images/crown.png",width: 25,height: 25,),
+          Image.asset("assets/images/crown.png", width: 25, height: 25),
           const SizedBox(width: 4),
           AppText(
             '${provider.availableCredits} Credits',
@@ -330,6 +362,7 @@ class _CreateLogoViewState extends State<_CreateLogoView> {
       ),
     );
   }
+
   // ---------- widgets ----------
 
   Widget _businessInfo(AiHubProvider p) {
@@ -343,8 +376,10 @@ class _CreateLogoViewState extends State<_CreateLogoView> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          AppText('Business Info',
-              style: TextStyle(fontSize: 13.sp, color: Colors.black87)),
+          AppText(
+            'Business Info',
+            style: TextStyle(fontSize: 13.sp, color: Colors.black87),
+          ),
           SizedBox(height: 6.h),
           _infoTile('BUSINESS NAME', p.logoBusinessName),
           SizedBox(height: 8.h),
@@ -365,8 +400,7 @@ class _CreateLogoViewState extends State<_CreateLogoView> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          AppText(label,
-              style: TextStyle(fontSize: 9.sp, color: _kRed)),
+          AppText(label, style: TextStyle(fontSize: 9.sp, color: _kRed)),
           SizedBox(height: 2.h),
           AppText(
             value.isEmpty ? '-' : value,
@@ -386,8 +420,7 @@ class _CreateLogoViewState extends State<_CreateLogoView> {
       decoration: InputDecoration(
         hintText: 'Enter your tagline (Optional)',
         hintStyle: TextStyle(fontSize: 13.sp, color: Colors.black87),
-        contentPadding:
-        EdgeInsets.symmetric(horizontal: 14.w, vertical: 16.h),
+        contentPadding: EdgeInsets.symmetric(horizontal: 14.w, vertical: 16.h),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12.r),
           borderSide: BorderSide(color: Colors.grey.shade300),
@@ -520,6 +553,7 @@ class _CreateLogoViewState extends State<_CreateLogoView> {
     );
   }
 }
+
 class LogoColorOption {
   const LogoColorOption(this.name, this.dark, this.light);
 

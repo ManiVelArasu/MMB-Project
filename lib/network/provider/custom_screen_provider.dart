@@ -14,7 +14,7 @@ class CustomScreenProvider extends ChangeNotifier {
     AIToolModel(
       title: "Magic Media",
       subtitle: "Create product backgrounds with AI",
-      imagePath: 'assets/images/ai_image.png',
+      imagePath: 'assets/images/magic_media.png',
       routeName: '/AiImageGeneratorPage',
     ),
     AIToolModel(
@@ -26,14 +26,14 @@ class CustomScreenProvider extends ChangeNotifier {
     AIToolModel(
       title: "AI Image",
       subtitle: "Generate Images\nusing AI",
-      imagePath: 'assets/images/magic_media.png',
+      imagePath: 'assets/images/ai_image.png',
       routeName: "/AiImage",
     ),
     AIToolModel(
       title: "Captions",
       subtitle: "Generate engaging captions",
       imagePath: 'assets/images/caption.png',
-      routeName: "",
+      routeName: "/AiHubScreen",
     ),
     AIToolModel(
       title: "SM Calendar",

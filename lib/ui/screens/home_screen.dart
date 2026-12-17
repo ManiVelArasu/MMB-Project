@@ -2049,21 +2049,66 @@ class _HomeScreenView extends StatelessWidget {
     }
   }
 
-  Future<void> _openPlanScreen(BuildContext context) async {
-    final bool hasActivePlan = await _planProvider(
-      context,
-    ).fetchMySubscription();
-    if (!context.mounted) return;
+  /// Double tap guard: plan screen rendu thadavai open aaga koodadhu.
+  static bool _isOpeningPlan = false;
 
-    if (hasActivePlan) {
-      await Navigator.pushNamed(context, '/MySubscriptionScreen');
-    } else {
-      await Navigator.pushNamed(
-        context,
-        '/FreePlanScreen',
-        arguments: {'showSkip': true},
-      );
+  Future<void> _openPlanScreen(BuildContext context) async {
+    if (_isOpeningPlan) return;
+    _isOpeningPlan = true;
+
+    final plans = _planProvider(context);
+    final navigator = Navigator.of(context, rootNavigator: true);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    // Loader (home screen kaanum, mela small card mattum)
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      barrierColor: Colors.black.withValues(alpha: 0.35),
+      builder: (_) => PopScope(
+        canPop: false,
+        child: Center(
+          child: Container(
+            padding: const EdgeInsets.all(18),
+            decoration: BoxDecoration(
+              color: isDark ? const Color(0xFF1E1E1E) : Colors.white,
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: const CircularProgressIndicator(color: Color(0xFFED1C24)),
+          ),
+        ),
+      ),
+    );
+
+    bool hasActivePlan = false;
+    try {
+      hasActivePlan = await plans.fetchMySubscription();
+    } catch (e) {
+      debugPrint('❌ fetchMySubscription error: $e');
+    } finally {
+      // Loader close (navigate pannura munnaadi)
+      if (navigator.mounted) navigator.pop();
     }
+
+    if (!context.mounted) {
+      _isOpeningPlan = false;
+      return;
+    }
+
+    try {
+      if (hasActivePlan) {
+        await Navigator.pushNamed(context, '/MySubscriptionScreen');
+      } else {
+        await Navigator.pushNamed(
+          context,
+          '/FreePlanScreen',
+          arguments: {'showSkip': true},
+        );
+      }
+    } finally {
+      _isOpeningPlan = false;
+    }
+
     // Back from the plan screen: a plan may have been bought.
     if (!context.mounted) return;
     _reloadHome(context);
