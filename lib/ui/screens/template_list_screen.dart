@@ -22,6 +22,9 @@ import 'festival_template_list_screen.dart';
 import 'package:mmb_app/ui/screens/search_screen.dart';
 
 
+const Color _kRed = Color(0xFFE53935);
+const Color _kRedSoft = Color(0xFFFFECEE);
+
 class TemplateListScreen extends StatelessWidget {
   // Eppavum festival + year thaan pogum (caller edhum kudukkalana default)
   final String type;
@@ -65,6 +68,54 @@ class _TemplateListScreenView extends StatefulWidget {
 class _TemplateListScreenViewState extends State<_TemplateListScreenView> {
   // true aana, same screen-layae Browse Categories grid kaattum
   bool _showCategories = false;
+
+  /// Start date picked by the user. null = default list.
+  DateTime? _from;
+
+  DateTime get _to => DateTime(_from!.year, _from!.month, _from!.day + 6);
+
+  String get _rangeText => '${_prettyDate(_from!)} - ${_prettyDate(_to)}';
+
+  Future<void> _load({bool showLoader = true}) {
+    final provider = context.read<TemplateListProvider>();
+    if (_from == null) {
+      return provider.loadSpecialDays(
+        type: widget.type,
+        range: widget.range,
+        showOverlayLoader: showLoader,
+      );
+    }
+    return provider.loadSpecialDays(
+      type: widget.type,
+      fromDate: _formatApiDate(_from!),
+      toDate: _formatApiDate(_to),
+      showOverlayLoader: showLoader,
+    );
+  }
+
+  Future<void> _pickDate(bool isDark) async {
+    final date = await _pickStartDate(
+      context,
+      isDark: isDark,
+      selected: _from,
+    );
+    if (date == null || !mounted) return;
+    setState(() => _from = date);
+    await _load();
+  }
+
+  void _resetDates() {
+    setState(() => _from = null);
+    _load();
+  }
+
+  void _clearSearch() {
+    context.read<SearchProvider>()
+      ..clearSuggestions()
+      ..controller.clear();
+    FocusManager.instance.primaryFocus?.unfocus();
+    _resetDates();
+  }
 
   void _openCategories() {
     final ip = context.read<IndustryProvider>();
@@ -139,10 +190,10 @@ class _TemplateListScreenViewState extends State<_TemplateListScreenView> {
 
                   // IMPORTANT: Check actual API list.
                   // Do not use an empty local templates list here.
-                  final Widget content = festivals.isEmpty
-                      ? _buildEmptyState(context, _openCategories)
-                      : Padding(
-                    padding: EdgeInsets.fromLTRB(12.w, 12.h, 12.w, 30.h),
+                  // Header (search + calendar) is ALWAYS visible, so the date
+                  // can be changed even when the result is empty.
+                  final Widget content = Padding(
+                    padding: EdgeInsets.fromLTRB(12.w, 12.h, 12.w, 0),
                     child: Column(
                       children: [
                         AppText(
@@ -229,65 +280,7 @@ class _TemplateListScreenViewState extends State<_TemplateListScreenView> {
                             SizedBox(width: 10.w),
 
                             GestureDetector(
-                              onTap: () async {
-                                final DateTime today = DateUtils.dateOnly(
-                                  DateTime.now(),
-                                );
-
-                                final DateTime lastDayOfMonth = DateTime(
-                                  today.year,
-                                  today.month + 1,
-                                  0,
-                                );
-
-                                final DateTimeRange? dateRange =
-                                await showDateRangePicker(
-                                  context: context,
-                                  firstDate: today,
-                                  lastDate: lastDayOfMonth,
-                                  initialDateRange: DateTimeRange(
-                                    start: today,
-                                    end: today,
-                                  ),
-                                  builder: (context, child) {
-                                    return Theme(
-                                      data: Theme.of(context)
-                                          .copyWith(
-                                        colorScheme:
-                                        Theme.of(context)
-                                            .colorScheme
-                                            .copyWith(
-                                          primary:
-                                          const Color(
-                                            0xFFE53935,
-                                          ),
-                                        ),
-                                      ),
-                                      child: child!,
-                                    );
-                                  },
-                                );
-
-                                if (dateRange != null &&
-                                    context.mounted) {
-                                  final String fromDate =
-                                      '${dateRange.start.year}-'
-                                      '${dateRange.start.month.toString().padLeft(2, '0')}-'
-                                      '${dateRange.start.day.toString().padLeft(2, '0')}';
-
-                                  final String toDate =
-                                      '${dateRange.end.year}-'
-                                      '${dateRange.end.month.toString().padLeft(2, '0')}-'
-                                      '${dateRange.end.day.toString().padLeft(2, '0')}';
-
-                                  await context
-                                      .read<TemplateListProvider>()
-                                      .loadSpecialDays(
-                                    fromDate: fromDate,
-                                    toDate: toDate,
-                                  );
-                                }
-                              },
+                              onTap: () => _pickDate(isDark),
                               child: Image.asset(
                                 'assets/images/calender.png',
                                 width: 44.w,
@@ -298,15 +291,44 @@ class _TemplateListScreenViewState extends State<_TemplateListScreenView> {
                           ],
                         ),
 
+                        if (_from != null)
+                          Padding(
+                            padding: EdgeInsets.only(top: 10.h),
+                            child: Align(
+                              alignment: Alignment.centerLeft,
+                              child: InputChip(
+                                avatar: const Icon(
+                                  Icons.event_rounded,
+                                  color: _kRed,
+                                  size: 18,
+                                ),
+                                label: Text(_rangeText),
+                                labelStyle: const TextStyle(
+                                  color: _kRed,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                                backgroundColor: isDark
+                                    ? const Color(0xFF3A2929)
+                                    : _kRedSoft,
+                                side: BorderSide.none,
+                                shape: const StadiumBorder(),
+                                deleteIconColor: _kRed,
+                                onDeleted: _resetDates,
+                              ),
+                            ),
+                          ),
                         SizedBox(height: 15.h),
 
                         Expanded(
-                          child: RefreshIndicator(
-                            onRefresh: () => provider.loadSpecialDays(
-                              type: widget.type,
-                              range: widget.range,
-                              showOverlayLoader: false,
-                            ),
+                          child: festivals.isEmpty
+                              ? _buildEmptyState(
+                            context,
+                            _openCategories,
+                            _clearSearch,
+                          )
+                              : RefreshIndicator(
+                            // Keeps the picked dates.
+                            onRefresh: () => _load(showLoader: false),
                             child: GridView.builder(
                               padding: EdgeInsets.only(bottom: 40.h),
                               physics:
@@ -361,6 +383,146 @@ class _TemplateListScreenViewState extends State<_TemplateListScreenView> {
 }
 
 // ============================================================
+// DATE FILTER (same as Special Days screen)
+// ============================================================
+
+String _prettyDate(DateTime d) {
+  const m = [
+    'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+    'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+  ];
+  return '${d.day} ${m[d.month - 1]}';
+}
+
+String _formatApiDate(DateTime d) =>
+    '${d.year.toString().padLeft(4, '0')}-'
+        '${d.month.toString().padLeft(2, '0')}-'
+        '${d.day.toString().padLeft(2, '0')}';
+
+/// Calendar bottom sheet. One tap on a date returns it (no OK button).
+Future<DateTime?> _pickStartDate(
+    BuildContext context, {
+      required bool isDark,
+      DateTime? selected,
+    }) {
+  final today = DateUtils.dateOnly(DateTime.now());
+  final monthEnd = DateTime(today.year, today.month + 1, 0);
+
+  return showModalBottomSheet<DateTime>(
+    context: context,
+    backgroundColor: Colors.transparent,
+    isScrollControlled: true,
+    builder: (sheetContext) {
+      final bg = isDark ? const Color(0xFF1E1E1E) : Colors.white;
+      final fg = isDark ? Colors.white : Colors.black87;
+      final sub = isDark ? Colors.white54 : Colors.black45;
+
+      return Container(
+        padding: EdgeInsets.fromLTRB(20.w, 16.h, 20.w, 12.h),
+        decoration: BoxDecoration(
+          color: bg,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24.r)),
+        ),
+        child: SafeArea(
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Select date',
+                        style: TextStyle(
+                          fontSize: AppFontSize.fontSize20,
+                          fontWeight: FontWeight.w700,
+                          color: fg,
+                        ),
+                      ),
+                    ),
+                    InkWell(
+                      onTap: () => Navigator.pop(sheetContext),
+                      child: Container(
+                        padding: const EdgeInsets.all(6),
+                        decoration: BoxDecoration(
+                          color: isDark ? const Color(0xFF2A1A1C) : _kRedSoft,
+                          shape: BoxShape.circle,
+                        ),
+                        child: const Icon(Icons.close, color: _kRed, size: 20),
+                      ),
+                    ),
+                  ],
+                ),
+                SizedBox(height: 4.h),
+                Text(
+                  'Shows festivals for 7 days from the date you tap',
+                  style: TextStyle(
+                    fontSize: AppFontSize.fontSize12,
+                    color: sub,
+                  ),
+                ),
+                _themedPicker(
+                  sheetContext,
+                  CalendarDatePicker(
+                    initialDate: selected != null && !selected.isBefore(today)
+                        ? selected
+                        : today,
+                    firstDate: today,
+                    lastDate: monthEnd,
+                    onDateChanged: (date) => Navigator.pop(sheetContext, date),
+                  ),
+                  isDark,
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    },
+  );
+}
+
+Widget _themedPicker(BuildContext context, Widget? child, bool isDark) {
+  final base = Theme.of(context);
+  final surface = isDark ? const Color(0xFF1E1E1E) : Colors.white;
+  final onSurface = isDark ? Colors.white : Colors.black87;
+
+  return Theme(
+    data: base.copyWith(
+      colorScheme: base.colorScheme.copyWith(
+        primary: _kRed,
+        onPrimary: Colors.white,
+        surface: surface,
+        onSurface: onSurface,
+      ),
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(foregroundColor: _kRed),
+      ),
+      datePickerTheme: DatePickerThemeData(
+        backgroundColor: surface,
+        surfaceTintColor: Colors.transparent,
+        headerBackgroundColor: _kRed,
+        headerForegroundColor: Colors.white,
+        rangeSelectionBackgroundColor: _kRed.withValues(alpha: 0.15),
+        rangeSelectionOverlayColor: WidgetStatePropertyAll(
+          _kRed.withValues(alpha: 0.10),
+        ),
+        todayBorder: const BorderSide(color: _kRed, width: 1.2),
+        todayForegroundColor: WidgetStateProperty.resolveWith(
+              (states) =>
+          states.contains(WidgetState.selected) ? Colors.white : _kRed,
+        ),
+        dayShape: WidgetStatePropertyAll(
+          RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        ),
+      ),
+    ),
+    child: child!,
+  );
+}
+
+// ============================================================
 // TEMPLATE CARD
 // ============================================================
 
@@ -379,13 +541,7 @@ class _TemplateCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final key = specialDay.thumbnailS3Key?.trim() ?? '';
-
-    final imageUrl = key.isEmpty
-        ? ''
-        : key.startsWith('http://') || key.startsWith('https://')
-        ? key
-        : '${ApiEndpoints.cdnImageUrl}/$key';
+    final imageUrl = ApiEndpoints.thumbnailUrl(specialDay.thumbnailS3Key);
 
     return GestureDetector(
       onTap: () {
@@ -485,6 +641,7 @@ class _TemplateCard extends StatelessWidget {
 Widget _buildEmptyState(
     BuildContext context,
     VoidCallback onBrowseCategories,
+    VoidCallback onClearSearch,
     ) {
   return LayoutBuilder(
     builder: (context, constraints) => SingleChildScrollView(
@@ -552,7 +709,7 @@ Widget _buildEmptyState(
 
                     Flexible(
                       child: ButtonWidget(
-                        buttonPress: () {},
+                        buttonPress: onClearSearch,
                         title: 'Clear Search',
                         textStyle: TextStyle(
                           fontSize: AppFontSize.fontSize14,

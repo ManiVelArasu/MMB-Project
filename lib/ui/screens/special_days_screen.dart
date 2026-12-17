@@ -5,6 +5,7 @@ import 'package:mmb_app/component/app_toast.dart';
 import 'package:mmb_app/component/appbar_widget.dart';
 import 'package:mmb_app/component/custom_searchbar.dart';
 import 'package:mmb_app/component/custom_widget.dart';
+import 'package:mmb_app/ui/screens/browse_category_grid.dart';
 import 'package:mmb_app/ui/screens/search_screen.dart';
 import 'package:mmb_app/ui/screens/template_detail_screen.dart';
 import 'package:mmb_app/ui/screens/widget/favorite_button.dart';
@@ -18,7 +19,9 @@ import '../../Api Model/special_days.dart';
 import '../../core/api/api_endpoints.dart';
 import '../../network/provider/custom_theme_provider.dart';
 import '../../network/provider/favorite_provider.dart';
+import '../../network/provider/industry_provider.dart';
 import '../../network/provider/special_days_provider.dart';
+import '../../widgets/button_widget.dart';
 import '../shimmer/app_loading.dart';
 
 const Color _kRed = Color(0xFFE53935);
@@ -29,8 +32,14 @@ class SpecialDaysScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ChangeNotifierProvider(
-      create: (_) => SpecialDaysProvider()..loadSpecialDays(showLoader: true),
+    return MultiProvider(
+      providers: [
+        ChangeNotifierProvider(
+          create: (_) =>
+          SpecialDaysProvider()..loadSpecialDays(showLoader: true),
+        ),
+        ChangeNotifierProvider(create: (_) => IndustryProvider()),
+      ],
       child: const _SpecialDaysScreenView(),
     );
   }
@@ -50,6 +59,21 @@ class _SpecialDaysScreenViewState extends State<_SpecialDaysScreenView> {
   DateTime get _to => DateTime(_from!.year, _from!.month, _from!.day + 6);
 
   String get _rangeText => '${_prettyDate(_from!)} - ${_prettyDate(_to)}';
+
+  /// true = Browse Categories grid on this same screen.
+  bool _showCategories = false;
+
+  void _openCategories() {
+    final ip = context.read<IndustryProvider>();
+    ip.clearSearch();
+    setState(() => _showCategories = true);
+    ip.fetchAssetCategories();
+  }
+
+  void _closeCategories() {
+    context.read<IndustryProvider>().clearSearch();
+    setState(() => _showCategories = false);
+  }
 
   Future<void> _load({bool showLoader = true}) {
     final provider = context.read<SpecialDaysProvider>();
@@ -79,197 +103,215 @@ class _SpecialDaysScreenViewState extends State<_SpecialDaysScreenView> {
     _load();
   }
 
+  void _clearSearch() {
+    FocusManager.instance.primaryFocus?.unfocus();
+    _resetDates();
+  }
+
   @override
   Widget build(BuildContext context) {
     final isDark = context.watch<CustomThemeProvider>().isDarkMode;
 
-    return Scaffold(
-      extendBodyBehindAppBar: true,
-      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      appBar: CustomAppBar(
-        showTitle: true,
-        title: 'Special Days',
-        showRightIcon: false,
-      ),
-      body: Stack(
-        children: [
-          Positioned(
-            top: 0,
-            left: 0,
-            right: 0,
-            height: 300.h,
-            child: Image.asset(
-              'assets/images/plan_gradient.png',
-              fit: BoxFit.cover,
-              alignment: Alignment.topCenter,
+    return PopScope(
+      canPop: !_showCategories,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _showCategories) _closeCategories();
+      },
+      child: Scaffold(
+        extendBodyBehindAppBar: true,
+        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+        appBar: CustomAppBar(
+          showTitle: true,
+          title: 'Special Days',
+          showRightIcon: false,
+        ),
+        body: Stack(
+          children: [
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              height: 300.h,
+              child: Image.asset(
+                'assets/images/plan_gradient.png',
+                fit: BoxFit.cover,
+                alignment: Alignment.topCenter,
+              ),
             ),
-          ),
-          SafeArea(
-            child: Consumer<SpecialDaysProvider>(
-              builder: (context, provider, _) {
-                // First open (no data yet) -> shimmer.
-                // Date filter (data already there) -> loader on top.
-                final bool isFirstLoad =
-                    provider.isLoading && provider.specialDays == null;
-                final bool isFilterLoading =
-                    provider.isLoading && provider.specialDays != null;
+            SafeArea(
+              child: Consumer<SpecialDaysProvider>(
+                builder: (context, provider, _) {
+                  // First open (no data yet) -> shimmer.
+                  // Date filter (data already there) -> loader on top.
+                  final bool isFirstLoad =
+                      provider.isLoading && provider.specialDays == null;
+                  final bool isFilterLoading =
+                      provider.isLoading && provider.specialDays != null;
 
-                final specialDays = provider.specialDays?.data ?? [];
+                  final specialDays = provider.specialDays?.data ?? [];
 
-                final List<SpecialDayTemplateItem> templates = [];
-                for (final specialDay in specialDays) {
-                  for (final template in specialDay.templates) {
-                    templates.add(
-                      SpecialDayTemplateItem(
-                        template: template,
-                        specialDayName: template.name ?? '',
-                      ),
+                  final List<SpecialDayTemplateItem> templates = [];
+                  for (final specialDay in specialDays) {
+                    for (final template in specialDay.templates) {
+                      templates.add(
+                        SpecialDayTemplateItem(
+                          template: template,
+                          specialDayName: template.name ?? '',
+                        ),
+                      );
+                    }
+                  }
+
+                  // Browse Categories grid (same widget as search screen)
+                  if (_showCategories) {
+                    return BrowseCategoriesGrid(
+                      fg: isDark ? Colors.white : Colors.black,
                     );
                   }
-                }
 
-                // Header (title + search + calendar) is ALWAYS visible, so the
-                // user can change the date even when the result is empty.
-                final Widget content = Padding(
-                  padding: EdgeInsets.fromLTRB(12.w, 12.h, 12.w, 0),
-                  child: Column(
-                    children: [
-                      AppText(
-                        'Find the Right Festival Templates',
-                        style: TextStyle(
-                          color: AppColors.appBlack,
-                          fontWeight: FontWeight.w600,
-                          fontSize: AppFontSize.fontSize18,
+                  // Header (title + search + calendar) is ALWAYS visible, so the
+                  // user can change the date even when the result is empty.
+                  final Widget content = Padding(
+                    padding: EdgeInsets.fromLTRB(12.w, 12.h, 12.w, 0),
+                    child: Column(
+                      children: [
+                        AppText(
+                          'Find the Right Festival Templates',
+                          style: TextStyle(
+                            color: AppColors.appBlack,
+                            fontWeight: FontWeight.w600,
+                            fontSize: AppFontSize.fontSize18,
+                          ),
                         ),
-                      ),
-                      AppText(
-                        'Choose the festival to discover ready-to-edit designs for promotions, offers, announcements, and everyday marketing.',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          color: AppColors.lightedGrey,
-                          fontWeight: FontWeight.w400,
-                          fontSize: AppFontSize.fontSize14,
+                        AppText(
+                          'Choose the festival to discover ready-to-edit designs for promotions, offers, announcements, and everyday marketing.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: AppColors.lightedGrey,
+                            fontWeight: FontWeight.w400,
+                            fontSize: AppFontSize.fontSize14,
+                          ),
                         ),
-                      ),
-                      SizedBox(height: 10.h),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: CustomSearchBar(
-                              hintText: 'Search your festival',
-                              prefixAsset: 'assets/images/search.png',
-                              suffixAsset: 'assets/images/mic.png',
-                              borderColor: const Color(0xFFFFCDD2),
-                              showSuffixIcon: false,
-                              onChanged: (query) {},
-                              onSubmitted: (query) {
-                                final q = query.trim();
-                                if (q.length < 2) return;
+                        SizedBox(height: 10.h),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: CustomSearchBar(
+                                hintText: 'Search your festival',
+                                prefixAsset: 'assets/images/search.png',
+                                suffixAsset: 'assets/images/mic.png',
+                                borderColor: const Color(0xFFFFCDD2),
+                                showSuffixIcon: false,
+                                onChanged: (query) {},
+                                onSubmitted: (query) {
+                                  final q = query.trim();
+                                  if (q.length < 2) return;
 
-                                FocusManager.instance.primaryFocus?.unfocus();
+                                  FocusManager.instance.primaryFocus?.unfocus();
 
-                                Navigator.push(
-                                  context,
-                                  MaterialPageRoute(
-                                    builder: (_) =>
-                                        SearchScreen(initialQuery: q),
-                                  ),
+                                  Navigator.push(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (_) =>
+                                          SearchScreen(initialQuery: q),
+                                    ),
+                                  );
+                                },
+                              ),
+                            ),
+                            SizedBox(width: 10.w),
+                            _CalendarButton(
+                              isDark: isDark,
+                              onTap: () => _pickDate(isDark),
+                            ),
+                          ],
+                        ),
+                        if (_from != null)
+                          Padding(
+                            padding: EdgeInsets.only(top: 10.h),
+                            child: Align(
+                              alignment: Alignment.centerLeft,
+                              child: InputChip(
+                                avatar: const Icon(
+                                  Icons.event_rounded,
+                                  color: _kRed,
+                                  size: 18,
+                                ),
+                                label: Text(_rangeText),
+                                labelStyle: const TextStyle(
+                                  color: _kRed,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                                backgroundColor: isDark
+                                    ? const Color(0xFF3A2929)
+                                    : _kRedSoft,
+                                side: BorderSide.none,
+                                shape: const StadiumBorder(),
+                                deleteIconColor: _kRed,
+                                onDeleted: _resetDates,
+                              ),
+                            ),
+                          ),
+                        SizedBox(height: 15.h),
+                        Expanded(
+                          child: templates.isEmpty
+                              ? _buildEmptyState(
+                            context,
+                            _openCategories,
+                            _clearSearch,
+                          )
+                              : RefreshIndicator(
+                            color: _kRed,
+                            // No full screen loader on pull-to-refresh
+                            onRefresh: () => _load(showLoader: false),
+                            child: GridView.builder(
+                              padding: EdgeInsets.only(bottom: 40.h),
+                              physics: const AlwaysScrollableScrollPhysics(
+                                parent: BouncingScrollPhysics(),
+                              ),
+                              gridDelegate:
+                              SliverGridDelegateWithFixedCrossAxisCount(
+                                crossAxisCount: 2,
+                                crossAxisSpacing: 10.w,
+                                mainAxisSpacing: 10.h,
+                                childAspectRatio: 0.78,
+                              ),
+                              itemCount: templates.length,
+                              itemBuilder: (context, index) {
+                                final item = templates[index];
+
+                                return _TemplateCard(
+                                  template: item.template,
+                                  specialDayName: item.specialDayName,
+                                  isDark: isDark,
                                 );
                               },
                             ),
                           ),
-                          SizedBox(width: 10.w),
-                          _CalendarButton(
-                            isDark: isDark,
-                            onTap: () => _pickDate(isDark),
-                          ),
-                        ],
-                      ),
-                      if (_from != null)
-                        Padding(
-                          padding: EdgeInsets.only(top: 10.h),
-                          child: Align(
-                            alignment: Alignment.centerLeft,
-                            child: InputChip(
-                              avatar: const Icon(
-                                Icons.event_rounded,
-                                color: _kRed,
-                                size: 18,
-                              ),
-                              label: Text(_rangeText),
-                              labelStyle: const TextStyle(
-                                color: _kRed,
-                                fontWeight: FontWeight.w600,
-                              ),
-                              backgroundColor: isDark
-                                  ? const Color(0xFF3A2929)
-                                  : _kRedSoft,
-                              side: BorderSide.none,
-                              shape: const StadiumBorder(),
-                              deleteIconColor: _kRed,
-                              onDeleted: _resetDates,
-                            ),
-                          ),
                         ),
-                      SizedBox(height: 15.h),
-                      Expanded(
-                        child: templates.isEmpty
-                            ? _EmptyState(
-                          isDark: isDark,
-                          rangeText: _from == null ? null : _rangeText,
-                          onPressed: _resetDates,
-                        )
-                            : RefreshIndicator(
-                          color: _kRed,
-                          // No full screen loader on pull-to-refresh
-                          onRefresh: () => _load(showLoader: false),
-                          child: GridView.builder(
-                            padding: EdgeInsets.only(bottom: 40.h),
-                            physics: const AlwaysScrollableScrollPhysics(
-                              parent: BouncingScrollPhysics(),
-                            ),
-                            gridDelegate:
-                            SliverGridDelegateWithFixedCrossAxisCount(
-                              crossAxisCount: 2,
-                              crossAxisSpacing: 10.w,
-                              mainAxisSpacing: 10.h,
-                              childAspectRatio: 0.78,
-                            ),
-                            itemCount: templates.length,
-                            itemBuilder: (context, index) {
-                              final item = templates[index];
+                      ],
+                    ),
+                  );
 
-                              return _TemplateCard(
-                                template: item.template,
-                                specialDayName: item.specialDayName,
-                                isDark: isDark,
-                              );
-                            },
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                );
-
-                // First open: shimmer. Date filter: screen stays and a normal
-                // loader shows on top. Pull-to-refresh uses its own spinner.
-                return AppLoadingView(
-                  isInitialLoading: isFirstLoad,
-                  isRefreshing: isFilterLoading,
-                  isDark: isDark,
-                  skeleton: AppShimmerGrid(
+                  // First open: shimmer. Date filter: screen stays and a normal
+                  // loader shows on top. Pull-to-refresh uses its own spinner.
+                  return AppLoadingView(
+                    isInitialLoading: isFirstLoad,
+                    isRefreshing: isFilterLoading,
                     isDark: isDark,
-                    padding: EdgeInsets.fromLTRB(12.w, 12.h, 12.w, 30.h),
-                    crossAxisSpacing: 10.w,
-                    mainAxisSpacing: 10.h,
-                  ),
-                  child: content,
-                );
-              },
+                    skeleton: AppShimmerGrid(
+                      isDark: isDark,
+                      padding: EdgeInsets.fromLTRB(12.w, 12.h, 12.w, 30.h),
+                      crossAxisSpacing: 10.w,
+                      mainAxisSpacing: 10.h,
+                    ),
+                    child: content,
+                  );
+                },
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -660,92 +702,99 @@ Future<void> toggleFavorite(BuildContext context, String familyUid) async {
 // EMPTY STATE
 // ============================================================
 
-class _EmptyState extends StatelessWidget {
-  final bool isDark;
-  final String? rangeText;
-  final VoidCallback onPressed;
+Widget _buildEmptyState(
+    BuildContext context,
+    VoidCallback onBrowseCategories,
+    VoidCallback onClearSearch,
+    ) {
+  return LayoutBuilder(
+    builder: (context, constraints) => SingleChildScrollView(
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+      physics: const ClampingScrollPhysics(),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(minHeight: constraints.maxHeight),
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 15),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Image.asset(
+                  'assets/images/no_downloads.png',
+                  width: 140,
+                  height: 140,
+                ),
 
-  const _EmptyState({
-    required this.isDark,
-    required this.rangeText,
-    required this.onPressed,
-  });
+                const SizedBox(height: 8),
 
-  @override
-  Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, constraints) => SingleChildScrollView(
-        child: ConstrainedBox(
-          constraints: BoxConstraints(minHeight: constraints.maxHeight),
-          child: Center(
-            child: Padding(
-              padding: EdgeInsets.symmetric(horizontal: 24.w, vertical: 20.h),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    width: 96.w,
-                    height: 96.w,
-                    decoration: BoxDecoration(
-                      color: isDark ? const Color(0xFF2A1A1C) : _kRedSoft,
-                      shape: BoxShape.circle,
-                    ),
-                    child: Icon(
-                      Icons.event_busy_rounded,
-                      size: 44.sp,
-                      color: _kRed,
-                    ),
+                AppText(
+                  'No Templates Found',
+                  style: TextStyle(
+                    fontSize: AppFontSize.fontSize18,
+                    fontWeight: FontWeight.w700,
                   ),
-                  SizedBox(height: 18.h),
-                  AppText(
-                    'No special days found',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: AppFontSize.fontSize18,
-                      fontWeight: FontWeight.w700,
-                      color: isDark ? Colors.white : Colors.black87,
-                    ),
-                  ),
-                  SizedBox(height: 6.h),
-                  AppText(
-                    rangeText == null
-                        ? 'There are no special days right now.'
-                        : 'Nothing between $rangeText.\nTry another date.',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: AppFontSize.fontSize13,
-                      height: 1.5,
-                      color: isDark ? Colors.white60 : Colors.black45,
-                    ),
-                  ),
-                  SizedBox(height: 22.h),
-                  ElevatedButton.icon(
-                    onPressed: onPressed,
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: _kRed,
-                      foregroundColor: Colors.white,
-                      elevation: 0,
-                      padding: EdgeInsets.symmetric(
-                        horizontal: 26.w,
-                        vertical: 12.h,
+                ),
+
+                const SizedBox(height: 8),
+
+                AppText(
+                  'We couldn’t find any templates matching your search. Try a different keyword or explore our categories.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: AppFontSize.fontSize13),
+                ),
+
+                const SizedBox(height: 20),
+
+                Row(
+                  children: [
+                    Flexible(
+                      child: ButtonWidget(
+                        // Pazhaya Navigator.pushNamed remove pannitom
+                        buttonPress: onBrowseCategories,
+                        title: 'Browse Categories',
+                        textStyle: TextStyle(
+                          fontSize: AppFontSize.fontSize14,
+                          color: AppColors.appRed,
+                          fontWeight: FontWeight.w600,
+                        ),
+                        textColor: AppColors.appRed,
+                        buttonColor: AppColors.appWhite,
+                        decoration: BoxDecoration(
+                          border: Border.all(color: AppColors.appRed),
+                          borderRadius: const BorderRadius.all(
+                            Radius.circular(15),
+                          ),
+                        ),
                       ),
-                      shape: const StadiumBorder(),
                     ),
-                    icon: const Icon(Icons.refresh_rounded, size: 18),
-                    label: Text(
-                      rangeText == null ? 'Refresh' : 'Reset dates',
-                      style: const TextStyle(fontWeight: FontWeight.w700),
+
+                    const SizedBox(width: 8),
+
+                    Flexible(
+                      child: ButtonWidget(
+                        buttonPress: onClearSearch,
+                        title: 'Clear Search',
+                        textStyle: TextStyle(
+                          fontSize: AppFontSize.fontSize14,
+                          color: AppColors.appWhite,
+                          fontWeight: FontWeight.w600,
+                        ),
+                        textColor: AppColors.appWhite,
+                        buttonColor: AppColors.appRed,
+                      ),
                     ),
-                  ),
-                ],
-              ),
+                  ],
+                ),
+              ],
             ),
           ),
         ),
       ),
-    );
-  }
+    ),
+  );
 }
+
 class SpecialDayTemplateItem {
   final Template template;
   final String specialDayName;

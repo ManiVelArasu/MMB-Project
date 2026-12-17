@@ -20,7 +20,69 @@ import '../../model/my_space_model.dart';
 import '../../ui/screens/widget/subscriotion_refresh.dart';
 import 'common_provider.dart';
 
+/// One API request: running now, or finished successfully a short time ago.
+class _SharedRequest {
+  _SharedRequest(this.future);
+
+  final Future<dynamic> future;
+
+  /// null while the request is still running.
+  DateTime? expiresAt;
+}
+
 class HomeScreenProvider extends ChangeNotifier {
+  // ============================================================
+  // REQUEST SHARING (stops duplicate calls -> "429 Too Many Requests")
+  // ============================================================
+
+  static const Duration _cacheTtl = Duration(minutes: 2);
+
+  /// static: a second HomeScreenProvider reuses the same answers.
+  static final Map<String, _SharedRequest> _requests = {};
+
+  Future<T> _shared<T>(
+      String key,
+      Future<T> Function() call,
+      bool Function(T value) isOk,
+      ) {
+    final hit = _requests[key];
+    if (hit != null &&
+        (hit.expiresAt == null || DateTime.now().isBefore(hit.expiresAt!))) {
+      return hit.future as Future<T>;
+    }
+
+    final future = call();
+    final entry = _SharedRequest(future);
+    _requests[key] = entry;
+
+    void drop() {
+      if (identical(_requests[key], entry)) _requests.remove(key);
+    }
+
+    future.then<void>(
+          (value) {
+        if (isOk(value)) {
+          entry.expiresAt = DateTime.now().add(_cacheTtl);
+        } else {
+          drop(); // failed answers are never cached
+        }
+      },
+      onError: (Object _) => drop(),
+    );
+
+    return future;
+  }
+
+  /// Only one business API call at a time.
+  Future<void>? _businessCall;
+
+  Future<void> _loadBusiness() {
+    return _businessCall ??= () async {
+      await getMeRepository.businessApi();
+    }()
+        .whenComplete(() => _businessCall = null);
+  }
+
   bool _initialized = false;
   bool _isSilentRefresh = false;
 
@@ -44,7 +106,12 @@ class HomeScreenProvider extends ChangeNotifier {
     debugPrint('🔄 HOME: subscription changed -> refreshing all APIs');
     // Silent refresh: old cards stay visible, then switch to the fresh
     // `is_locked = false` data without a loading flash.
-    unawaited(refreshHomeScreen());
+    unawaited(() async {
+      // A refresh already running may hold the old locked data: run after it.
+      final running = _refreshing;
+      if (running != null) await running;
+      await refreshHomeScreen();
+    }());
   }
 
   void _onFramesChanged() {
@@ -61,6 +128,7 @@ class HomeScreenProvider extends ChangeNotifier {
     try {
       // Zone frame re-fetches the user's frames.
       ZoneFrame.instance.markStale();
+      _requests.clear(); // need fresh data
       await Future.wait([
         fetchZoneTemplates(),
         fetchTemplatesByPopular(keyword: selectedKeyword),
@@ -118,7 +186,7 @@ class HomeScreenProvider extends ChangeNotifier {
       // Load the business first, so the industry slug is ready for the
       // template / keyword calls below.
       try {
-        await getMeRepository.businessApi();
+        await _loadBusiness();
       } catch (e) {
         debugPrint("⚠️ businessApi error: $e");
       }
@@ -212,11 +280,21 @@ class HomeScreenProvider extends ChangeNotifier {
     }).toList();
   }
 
-  /// Calls the My Brand API once per keyword (a few at a time) and remembers
-  /// which keywords have templates.
+  bool _isCheckingKeywords = false;
+
+  /// industry + language of the results in [_keywordHasTemplates].
+  String _keywordCheckScope = '';
+
+  /// Checks the keywords ONE BY ONE with a gap, each only once. Stops at the
+  /// first failed call so a rate limited server is left alone.
   Future<void> _checkKeywordsHaveTemplates() async {
-    if (_keyWords.isEmpty) return;
+    if (_keyWords.isEmpty || _isCheckingKeywords) return;
+    _isCheckingKeywords = true;
     try {
+      // Let the home screen's own calls finish first.
+      await Future.delayed(const Duration(seconds: 3));
+      if (_isDisposed) return;
+
       final prefs = await SharedPreferences.getInstance();
       final languages =
           prefs.getStringList('selected_language_codes') ?? ['en'];
@@ -224,31 +302,28 @@ class HomeScreenProvider extends ChangeNotifier {
       final industrySlug = await _resolveIndustrySlug(prefs);
       if (industrySlug.isEmpty) return;
 
-      final tasks = <Future<void> Function()>[];
-      for (final k in List<KeyWordsData>.of(_keyWords)) {
-        final slug = _kwSlug(k);
-        if (slug.isEmpty) continue;
-
-        tasks.add(() async {
-          try {
-            final r = await HomeRepository.instance.myBrandCategory(
-              industrySlug: industrySlug,
-              language: language,
-              keyword: slug,
-            );
-            // Only a successful answer decides. A failed call keeps the chip.
-            if (r.isSuccess && r.data?.success == true) {
-              _keywordHasTemplates[slug] = (r.data?.data ?? []).isNotEmpty;
-            }
-          } catch (e) {
-            debugPrint('Keyword check failed [$slug]: $e');
-          }
-        });
+      final scope = '$industrySlug|$language';
+      if (scope != _keywordCheckScope) {
+        _keywordCheckScope = scope;
+        _keywordHasTemplates.clear();
       }
 
-      await _runInBatches(tasks);
+      for (final k in List<KeyWordsData>.of(_keyWords)) {
+        if (_isDisposed) return;
+        final slug = _kwSlug(k);
+        if (slug.isEmpty || _keywordHasTemplates.containsKey(slug)) continue;
+
+        final r = await _myBrand(industrySlug, language, slug);
+        if (!r.isSuccess || r.data?.success != true) break;
+
+        _keywordHasTemplates[slug] = (r.data?.data ?? []).isNotEmpty;
+        notifyListeners();
+        await Future.delayed(const Duration(milliseconds: 700));
+      }
+    } catch (e) {
+      debugPrint('Keyword check failed: $e');
     } finally {
-      notifyListeners();
+      _isCheckingKeywords = false;
     }
   }
 
@@ -526,6 +601,9 @@ class HomeScreenProvider extends ChangeNotifier {
       }
       result = await HomeRepository.instance.templateCategoryTree();
       if (result.isSuccess && result.data?.success == true) return result;
+      // Rate limited: retrying now only makes it worse.
+      final message = result.error?.message?.toString().toLowerCase() ?? '';
+      if (message.contains('429') || message.contains('too many')) break;
       debugPrint(
         '⚠️ Tree API attempt ${attempt + 1}/3 failed: '
             '${result.error?.message}',
@@ -534,13 +612,14 @@ class HomeScreenProvider extends ChangeNotifier {
     return result;
   }
 
-  /// Runs the requests a few at a time, so the server is not flooded with
-  /// ~20 calls at once.
+  /// Runs the requests two at a time with a small gap, so the server is not
+  /// flooded with ~20 calls at once.
   Future<void> _runInBatches(
       List<Future<void> Function()> tasks, {
-        int size = 4,
+        int size = 2,
       }) async {
     for (var i = 0; i < tasks.length; i += size) {
+      if (i > 0) await Future.delayed(const Duration(milliseconds: 300));
       await Future.wait(tasks.skip(i).take(size).map((task) => task()));
     }
   }
@@ -827,9 +906,13 @@ class HomeScreenProvider extends ChangeNotifier {
         industry = await _resolveIndustrySlug(prefs);
       }
 
-      final result = await HomeRepository.instance.templatesByCategory(
-        categorySlug,
-        industry,
+      final result = await _shared(
+        'category:$categorySlug:$industry',
+            () => HomeRepository.instance.templatesByCategory(
+          categorySlug,
+          industry,
+        ),
+            (r) => r.isSuccess && r.data?.success == true,
       );
 
       if (result.isSuccess && result.data != null) {
@@ -891,7 +974,7 @@ class HomeScreenProvider extends ChangeNotifier {
 
     // Still nothing: ask the server for the business again (once).
     try {
-      await getMeRepository.businessApi();
+      await _loadBusiness();
     } catch (e) {
       debugPrint('⚠️ businessApi retry error: $e');
     }
@@ -1017,6 +1100,19 @@ class HomeScreenProvider extends ChangeNotifier {
     return result;
   }
 
+  /// "My Brand Posts", My Zone and the keyword check all use this, so the same
+  /// request is sent only once.
+  late final _myBrand = (String industrySlug, String language, String keyword) =>
+      _shared(
+        'brand:$industrySlug:$language:$keyword',
+            () => HomeRepository.instance.myBrandCategory(
+          industrySlug: industrySlug,
+          language: language,
+          keyword: keyword,
+        ),
+            (r) => r.isSuccess && r.data?.success == true,
+      );
+
   String? selectedKeyword;
   Future<void> fetchTemplatesByPopular({String? keyword}) async {
     debugPrint('🔥 fetchTemplatesByPopular started');
@@ -1055,11 +1151,7 @@ class HomeScreenProvider extends ChangeNotifier {
       debugPrint('🏭 Industry: $industrySlug');
       debugPrint('🌐 Language: $language');
 
-      final result = await HomeRepository.instance.myBrandCategory(
-        industrySlug: industrySlug,
-        language: language,
-        keyword: keyword ?? '',
-      );
+      final result = await _myBrand(industrySlug, language, keyword ?? '');
 
       debugPrint('📡 API success: ${result.isSuccess}');
       debugPrint('📦 API response: ${result.data}');
@@ -1123,10 +1215,10 @@ class HomeScreenProvider extends ChangeNotifier {
         final industrySlug = await _resolveIndustrySlug(prefs);
 
         if (industrySlug.isNotEmpty) {
-          final result = await HomeRepository.instance.myBrandCategory(
-            industrySlug: industrySlug,
-            language: languages.isNotEmpty ? languages.first : 'en',
-            keyword: '',
+          final result = await _myBrand(
+            industrySlug,
+            languages.isNotEmpty ? languages.first : 'en',
+            '',
           );
           // API failed: keep what is on screen (this is not "empty").
           if (!result.isSuccess || result.data?.success != true) {
@@ -1192,6 +1284,7 @@ class HomeScreenProvider extends ChangeNotifier {
     if (categorySlug.isEmpty) return;
 
     _templatesByCategory.remove(categorySlug);
+    _requests.removeWhere((key, _) => key.startsWith('category:$categorySlug:'));
 
     await fetchTemplatesByCategory(categorySlug);
   }
@@ -1329,7 +1422,16 @@ class HomeScreenProvider extends ChangeNotifier {
     },
   ];
 
-  Future<void> refreshHomeScreen() async {
+  Future<void>? _refreshing;
+
+  /// Repeated pull-to-refresh while one is running does not call again.
+  Future<void> refreshHomeScreen() {
+    return _refreshing ??=
+        _refreshAll().whenComplete(() => _refreshing = null);
+  }
+
+  Future<void> _refreshAll() async {
+    _requests.clear(); // need fresh data
     // Keep the current UI visible; suppress section-level loading indicators.
     _isSilentRefresh = true;
     try {
@@ -1419,6 +1521,9 @@ class HomeScreenProvider extends ChangeNotifier {
   }
 
   void clearUserData() {
+    _requests.clear(); // new user -> no old answers
+    _keywordCheckScope = '';
+
     // Allow initialize() to run again for the next login.
     _initialized = false;
     _isInitialLoading = true;

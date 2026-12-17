@@ -43,8 +43,17 @@ class CustomBottomNavScreen extends StatelessWidget {
   }
 }
 
-class CustomBottomNavView extends StatelessWidget {
+class CustomBottomNavView extends StatefulWidget {
   const CustomBottomNavView({super.key});
+
+  @override
+  State<CustomBottomNavView> createState() => _CustomBottomNavViewState();
+}
+
+class _CustomBottomNavViewState extends State<CustomBottomNavView> {
+  /// Tabs the user has opened. A tab is built (and calls its APIs) only after
+  /// the first visit, then it stays alive.
+  final Set<int> _visited = {};
 
   final List<Widget> _screens = const [
     Center(child: CustomCreateScreen()),
@@ -69,6 +78,8 @@ class CustomBottomNavView extends StatelessWidget {
 
     return Consumer<BottomNavProvider>(
       builder: (context, navProvider, child) {
+        _visited.add(navProvider.selectedIndex);
+
         return PopScope(
           canPop: false,
           onPopInvokedWithResult: (didPop, result) async {
@@ -80,13 +91,15 @@ class CustomBottomNavView extends StatelessWidget {
             backgroundColor: Colors.white,
             body: IndexedStack(
               index: navProvider.selectedIndex,
-              // All tabs stay in the tree, so only the visible tab may take
+              // Opened tabs stay in the tree, so only the visible tab may take
               // part in Hero animations (otherwise equal tags clash).
               children: [
                 for (var i = 0; i < _screens.length; i++)
                   HeroMode(
                     enabled: i == navProvider.selectedIndex,
-                    child: _screens[i],
+                    child: _visited.contains(i)
+                        ? _screens[i]
+                        : const SizedBox.shrink(),
                   ),
               ],
             ),
