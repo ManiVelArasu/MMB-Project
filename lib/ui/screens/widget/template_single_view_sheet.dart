@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -35,8 +36,8 @@ String _imageUrl(String? key) => ApiEndpoints.thumbnailUrl(key);
 
 const _kWatermarkAsset = 'assets/images/watermark.png';
 
-/// Draws [_kWatermarkAsset] on top of [bytes] (centered, ~50% of the width)
-/// and returns the result as PNG bytes. Used for locked (premium) templates.
+/// Draws [_kWatermarkAsset] over the WHOLE image (same as BoxFit.cover in the
+/// editor) and returns PNG bytes. Used for locked (premium) templates.
 Future<Uint8List> _applyWatermark(Uint8List bytes) async {
   final baseCodec = await ui.instantiateImageCodec(bytes);
   final base = (await baseCodec.getNextFrame()).image;
@@ -52,23 +53,17 @@ Future<Uint8List> _applyWatermark(Uint8List bytes) async {
   final canvas = Canvas(recorder);
   canvas.drawImage(base, Offset.zero, Paint());
 
-  // watermark size: 50% of image width, but never taller than 50% of height
-  var dstW = w * 0.5;
-  var dstH = dstW * wm.height / wm.width;
-  if (dstH > h * 0.5) {
-    dstH = h * 0.5;
-    dstW = dstH * wm.width / wm.height;
-  }
-  final dst = Rect.fromCenter(
-    center: Offset(w / 2, h / 2),
-    width: dstW,
-    height: dstH,
+  // BoxFit.cover: fill the image, crop the extra part of the watermark.
+  final scale = math.max(w / wm.width, h / wm.height);
+  final src = Rect.fromCenter(
+    center: Offset(wm.width / 2, wm.height / 2),
+    width: w / scale,
+    height: h / scale,
   );
-  final src = Rect.fromLTWH(0, 0, wm.width.toDouble(), wm.height.toDouble());
   canvas.drawImageRect(
     wm,
     src,
-    dst,
+    Rect.fromLTWH(0, 0, w, h),
     Paint()..filterQuality = FilterQuality.high,
   );
 
