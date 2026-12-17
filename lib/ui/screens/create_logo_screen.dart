@@ -37,6 +37,32 @@ class _CreateLogoView extends StatefulWidget {
   State<_CreateLogoView> createState() => _CreateLogoViewState();
 }
 class _CreateLogoViewState extends State<_CreateLogoView> {
+  final ScrollController _scrollController = ScrollController();
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  /// Waits for the generated logo to load, then scrolls down to it.
+  Future<void> _scrollToLogo(String url) async {
+    await precacheImage(
+      CachedNetworkImageProvider(url),
+      context,
+      onError: (_, __) {},
+    );
+    // let the image take its final height
+    await Future.delayed(const Duration(milliseconds: 300));
+    if (!mounted || !_scrollController.hasClients) return;
+
+    await _scrollController.animateTo(
+      _scrollController.position.maxScrollExtent,
+      duration: const Duration(milliseconds: 500),
+      curve: Curves.easeOut,
+    );
+  }
+
   @override
   void initState() {
     super.initState();
@@ -73,6 +99,11 @@ class _CreateLogoViewState extends State<_CreateLogoView> {
     if (!mounted) return;
     if (!ok && provider.logoErrorMessage != null) {
       AppToast.show(context, provider.logoErrorMessage!, type: ToastType.error);
+    }
+
+    final url = provider.generatedLogoUrl;
+    if (ok && url != null && url.isNotEmpty) {
+      await _scrollToLogo(url);
     }
   }
 
@@ -139,6 +170,7 @@ class _CreateLogoViewState extends State<_CreateLogoView> {
       body: SafeArea(
 
         child: SingleChildScrollView(
+          controller: _scrollController,
           padding: EdgeInsets.symmetric(horizontal: 20.w, vertical: 12.h),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
