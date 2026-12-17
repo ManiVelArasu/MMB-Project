@@ -36,8 +36,48 @@ class SpecialDaysScreen extends StatelessWidget {
   }
 }
 
-class _SpecialDaysScreenView extends StatelessWidget {
+class _SpecialDaysScreenView extends StatefulWidget {
   const _SpecialDaysScreenView();
+
+  @override
+  State<_SpecialDaysScreenView> createState() => _SpecialDaysScreenViewState();
+}
+
+class _SpecialDaysScreenViewState extends State<_SpecialDaysScreenView> {
+  /// Start date picked by the user. null = default list.
+  DateTime? _from;
+
+  DateTime get _to => DateTime(_from!.year, _from!.month, _from!.day + 6);
+
+  String get _rangeText => '${_prettyDate(_from!)} - ${_prettyDate(_to)}';
+
+  Future<void> _load({bool showLoader = true}) {
+    final provider = context.read<SpecialDaysProvider>();
+    if (_from == null) {
+      return provider.loadSpecialDays(showLoader: showLoader);
+    }
+    return provider.loadSpecialDays(
+      fromDate: _formatApiDate(_from!),
+      toDate: _formatApiDate(_to),
+      showLoader: showLoader,
+    );
+  }
+
+  Future<void> _pickDate(bool isDark) async {
+    final date = await _pickStartDate(
+      context,
+      isDark: isDark,
+      selected: _from,
+    );
+    if (date == null || !mounted) return;
+    setState(() => _from = date);
+    await _load();
+  }
+
+  void _resetDates() {
+    setState(() => _from = null);
+    _load();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -138,23 +178,51 @@ class _SpecialDaysScreenView extends StatelessWidget {
                               },
                             ),
                           ),
-                         /* SizedBox(width: 10.w),
-                          _CalendarButton(isDark: isDark),*/
+                          SizedBox(width: 10.w),
+                          _CalendarButton(
+                            isDark: isDark,
+                            onTap: () => _pickDate(isDark),
+                          ),
                         ],
                       ),
+                      if (_from != null)
+                        Padding(
+                          padding: EdgeInsets.only(top: 10.h),
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: InputChip(
+                              avatar: const Icon(
+                                Icons.event_rounded,
+                                color: _kRed,
+                                size: 18,
+                              ),
+                              label: Text(_rangeText),
+                              labelStyle: const TextStyle(
+                                color: _kRed,
+                                fontWeight: FontWeight.w600,
+                              ),
+                              backgroundColor: isDark
+                                  ? const Color(0xFF3A2929)
+                                  : _kRedSoft,
+                              side: BorderSide.none,
+                              shape: const StadiumBorder(),
+                              deleteIconColor: _kRed,
+                              onDeleted: _resetDates,
+                            ),
+                          ),
+                        ),
                       SizedBox(height: 15.h),
                       Expanded(
                         child: templates.isEmpty
                             ? _EmptyState(
                           isDark: isDark,
-                          message:
-                          'No special days found for these dates',
+                          rangeText: _from == null ? null : _rangeText,
+                          onPressed: _resetDates,
                         )
                             : RefreshIndicator(
                           color: _kRed,
                           // No full screen loader on pull-to-refresh
-                          onRefresh: () =>
-                              provider.loadSpecialDays(showLoader: false),
+                          onRefresh: () => _load(showLoader: false),
                           child: GridView.builder(
                             padding: EdgeInsets.only(bottom: 40.h),
                             physics: const AlwaysScrollableScrollPhysics(
@@ -213,8 +281,9 @@ class _SpecialDaysScreenView extends StatelessWidget {
 
 class _CalendarButton extends StatelessWidget {
   final bool isDark;
+  final VoidCallback onTap;
 
-  const _CalendarButton({required this.isDark});
+  const _CalendarButton({required this.isDark, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
@@ -223,15 +292,7 @@ class _CalendarButton extends StatelessWidget {
       shape: const CircleBorder(),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
-        onTap: () async {
-          final range = await _pickSpecialDaysRange(context, isDark: isDark);
-          if (range == null || !context.mounted) return;
-
-          await context.read<SpecialDaysProvider>().loadSpecialDays(
-            fromDate: _formatApiDate(range.start),
-            toDate: _formatApiDate(range.end),
-          );
-        },
+        onTap: onTap,
         child: Padding(
           padding: EdgeInsets.all(8.w),
           child: Image.asset(
@@ -246,84 +307,29 @@ class _CalendarButton extends StatelessWidget {
   }
 }
 
+String _prettyDate(DateTime d) {
+  const m = [
+    'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+    'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+  ];
+  return '${d.day} ${m[d.month - 1]}';
+}
+
 String _formatApiDate(DateTime d) =>
     '${d.year.toString().padLeft(4, '0')}-'
         '${d.month.toString().padLeft(2, '0')}-'
         '${d.day.toString().padLeft(2, '0')}';
 
-String _prettyDate(DateTime d) {
-  const m = [
-    'Jan',
-    'Feb',
-    'Mar',
-    'Apr',
-    'May',
-    'Jun',
-    'Jul',
-    'Aug',
-    'Sep',
-    'Oct',
-    'Nov',
-    'Dec',
-  ];
-  return '${d.day} ${m[d.month - 1]}';
-}
-
-class _Preset {
-  final String label;
-  final IconData icon;
-  final DateTimeRange range;
-
-  const _Preset(this.label, this.icon, this.range);
-}
-
-const String _customKey = 'custom';
-
-/// Bottom sheet with quick options (Today, Tomorrow, Next 7 days,
-/// Rest of this month) + "Pick custom range" that opens the calendar.
-/// Returns the chosen range, or null if dismissed.
-Future<DateTimeRange?> _pickSpecialDaysRange(
+/// Calendar bottom sheet. One tap on a date returns it (no OK button).
+Future<DateTime?> _pickStartDate(
     BuildContext context, {
       required bool isDark,
-    }) async {
+      DateTime? selected,
+    }) {
   final today = DateUtils.dateOnly(DateTime.now());
   final monthEnd = DateTime(today.year, today.month + 1, 0);
 
-  DateTime clamp(DateTime d) => d.isAfter(monthEnd) ? monthEnd : d;
-
-  final presets = <_Preset>[
-    _Preset(
-      'Today',
-      Icons.today_rounded,
-      DateTimeRange(start: today, end: today),
-    ),
-    if (today.isBefore(monthEnd))
-      _Preset(
-        'Tomorrow',
-        Icons.wb_sunny_outlined,
-        DateTimeRange(
-          start: today.add(const Duration(days: 1)),
-          end: today.add(const Duration(days: 1)),
-        ),
-      ),
-    if (today.isBefore(monthEnd))
-      _Preset(
-        'Next 7 days',
-        Icons.date_range_rounded,
-        DateTimeRange(
-          start: today,
-          end: clamp(today.add(const Duration(days: 6))),
-        ),
-      ),
-    if (today.isBefore(monthEnd))
-      _Preset(
-        'Rest of this month',
-        Icons.calendar_month_rounded,
-        DateTimeRange(start: today, end: monthEnd),
-      ),
-  ];
-
-  final Object? choice = await showModalBottomSheet<Object>(
+  return showModalBottomSheet<DateTime>(
     context: context,
     backgroundColor: Colors.transparent,
     isScrollControlled: true,
@@ -333,159 +339,68 @@ Future<DateTimeRange?> _pickSpecialDaysRange(
       final sub = isDark ? Colors.white54 : Colors.black45;
 
       return Container(
-        width: double.infinity,
-        padding: EdgeInsets.fromLTRB(20.w, 12.h, 20.w, 12.h),
+        padding: EdgeInsets.fromLTRB(20.w, 16.h, 20.w, 12.h),
         decoration: BoxDecoration(
           color: bg,
           borderRadius: BorderRadius.vertical(top: Radius.circular(24.r)),
         ),
         child: SafeArea(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // handle
-              Center(
-                child: Container(
-                  height: 4,
-                  width: 48,
-                  decoration: BoxDecoration(
-                    color: isDark ? Colors.grey.shade700 : Colors.grey.shade300,
-                    borderRadius: BorderRadius.circular(10),
-                  ),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Select date',
+                        style: TextStyle(
+                          fontSize: AppFontSize.fontSize20,
+                          fontWeight: FontWeight.w700,
+                          color: fg,
+                        ),
+                      ),
+                    ),
+                    InkWell(
+                      onTap: () => Navigator.pop(sheetContext),
+                      child: Container(
+                        padding: const EdgeInsets.all(6),
+                        decoration: BoxDecoration(
+                          color: isDark ? const Color(0xFF2A1A1C) : _kRedSoft,
+                          shape: BoxShape.circle,
+                        ),
+                        child: const Icon(Icons.close, color: _kRed, size: 20),
+                      ),
+                    ),
+                  ],
                 ),
-              ),
-              SizedBox(height: 16.h),
-
-              // title + close
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      'Select dates',
-                      style: TextStyle(
-                        fontSize: AppFontSize.fontSize20,
-                        fontWeight: FontWeight.w700,
-                        color: fg,
-                      ),
-                    ),
-                  ),
-                  InkWell(
-                    onTap: () => Navigator.pop(sheetContext),
-                    child: Container(
-                      padding: const EdgeInsets.all(6),
-                      decoration: BoxDecoration(
-                        color: isDark ? const Color(0xFF2A1A1C) : _kRedSoft,
-                        shape: BoxShape.circle,
-                      ),
-                      child: const Icon(Icons.close, color: _kRed, size: 20),
-                    ),
-                  ),
-                ],
-              ),
-              SizedBox(height: 4.h),
-              Text(
-                'Special days are available till ${_prettyDate(monthEnd)}',
-                style: TextStyle(fontSize: AppFontSize.fontSize12, color: sub),
-              ),
-
-              SizedBox(height: 18.h),
-
-              // quick options
-              Wrap(
-                spacing: 10.w,
-                runSpacing: 12.h,
-                children: presets.map((p) {
-                  return InkWell(
-                    borderRadius: BorderRadius.circular(30.r),
-                    onTap: () => Navigator.pop(sheetContext, p.range),
-                    child: Container(
-                      padding: EdgeInsets.symmetric(
-                        horizontal: 14.w,
-                        vertical: 10.h,
-                      ),
-                      decoration: BoxDecoration(
-                        color: isDark ? const Color(0xFF2C2C2C) : _kRedSoft,
-                        borderRadius: BorderRadius.circular(30.r),
-                        border: Border.all(color: _kRed, width: 1.1),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(p.icon, size: 16.sp, color: _kRed),
-                          SizedBox(width: 6.w),
-                          Text(
-                            p.label,
-                            style: TextStyle(
-                              fontSize: AppFontSize.fontSize13,
-                              fontWeight: FontWeight.w600,
-                              color: fg,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  );
-                }).toList(),
-              ),
-
-              SizedBox(height: 20.h),
-              Divider(
-                height: 1,
-                color: isDark ? Colors.white12 : Colors.black12,
-              ),
-              SizedBox(height: 8.h),
-
-              // custom range
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: Container(
-                  padding: const EdgeInsets.all(8),
-                  decoration: BoxDecoration(
-                    color: isDark ? const Color(0xFF2A1A1C) : _kRedSoft,
-                    shape: BoxShape.circle,
-                  ),
-                  child: const Icon(
-                    Icons.edit_calendar_rounded,
-                    color: _kRed,
-                    size: 20,
-                  ),
-                ),
-                title: AppText(
-                  'Pick custom range',
+                SizedBox(height: 4.h),
+                Text(
+                  'Shows special days for 7 days from the date you tap',
                   style: TextStyle(
-                    fontSize: AppFontSize.fontSize14,
-                    fontWeight: FontWeight.w600,
-                    color: fg,
+                    fontSize: AppFontSize.fontSize12,
+                    color: sub,
                   ),
                 ),
-                subtitle: AppText(
-                  'Choose start and end date',
-                  style: TextStyle(fontSize: 12.sp, color: sub),
+                _themedPicker(
+                  sheetContext,
+                  CalendarDatePicker(
+                    initialDate: selected != null && !selected.isBefore(today)
+                        ? selected
+                        : today,
+                    firstDate: today,
+                    lastDate: monthEnd,
+                    onDateChanged: (date) => Navigator.pop(sheetContext, date),
+                  ),
+                  isDark,
                 ),
-                trailing: Icon(Icons.chevron_right_rounded, color: sub),
-                onTap: () => Navigator.pop(sheetContext, _customKey),
-              ),
-              SizedBox(height: 8.h),
-            ],
+              ],
+            ),
           ),
         ),
       );
     },
-  );
-
-  if (choice is DateTimeRange) return choice;
-  if (choice != _customKey || !context.mounted) return null;
-
-  // ---------------- custom calendar ----------------
-  return showDateRangePicker(
-    context: context,
-    firstDate: today,
-    lastDate: monthEnd,
-    initialDateRange: DateTimeRange(start: today, end: today),
-    helpText: 'SELECT DATE RANGE',
-    saveText: 'APPLY',
-    builder: (ctx, child) => _themedPicker(ctx, child, isDark),
   );
 }
 
@@ -515,7 +430,10 @@ Widget _themedPicker(BuildContext context, Widget? child, bool isDark) {
           _kRed.withValues(alpha: 0.10),
         ),
         todayBorder: const BorderSide(color: _kRed, width: 1.2),
-        todayForegroundColor: const WidgetStatePropertyAll(_kRed),
+        todayForegroundColor: WidgetStateProperty.resolveWith(
+              (states) =>
+          states.contains(WidgetState.selected) ? Colors.white : _kRed,
+        ),
         dayShape: WidgetStatePropertyAll(
           RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         ),
@@ -597,12 +515,7 @@ class _TemplateCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final key = template.thumbnailS3Key?.trim() ?? '';
-    final imageUrl = key.isEmpty
-        ? ''
-        : key.startsWith('http://') || key.startsWith('https://')
-        ? key
-        : '${ApiEndpoints.cdnImageUrl}/$key';
+    final imageUrl = ApiEndpoints.thumbnailUrl(template.thumbnailS3Key);
 
     // Same key as every other screen, so the heart stays in sync.
     final familyUid = template.familyUid?.trim() ?? '';
@@ -749,52 +662,90 @@ Future<void> toggleFavorite(BuildContext context, String familyUid) async {
 
 class _EmptyState extends StatelessWidget {
   final bool isDark;
-  final String message;
+  final String? rangeText;
+  final VoidCallback onPressed;
 
   const _EmptyState({
     required this.isDark,
-    this.message = 'No special days found',
+    required this.rangeText,
+    required this.onPressed,
   });
 
   @override
   Widget build(BuildContext context) {
-    return Center(
-      child: Padding(
-        padding: EdgeInsets.all(28.w),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(Icons.event_busy_rounded, size: 46.sp, color: _kRed),
-            SizedBox(height: 10.h),
-            AppText(
-              message,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: AppFontSize.fontSize14,
-                fontWeight: FontWeight.w700,
-                color: isDark ? Colors.white70 : Colors.black54,
+    return LayoutBuilder(
+      builder: (context, constraints) => SingleChildScrollView(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: constraints.maxHeight),
+          child: Center(
+            child: Padding(
+              padding: EdgeInsets.symmetric(horizontal: 24.w, vertical: 20.h),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 96.w,
+                    height: 96.w,
+                    decoration: BoxDecoration(
+                      color: isDark ? const Color(0xFF2A1A1C) : _kRedSoft,
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(
+                      Icons.event_busy_rounded,
+                      size: 44.sp,
+                      color: _kRed,
+                    ),
+                  ),
+                  SizedBox(height: 18.h),
+                  AppText(
+                    'No special days found',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: AppFontSize.fontSize18,
+                      fontWeight: FontWeight.w700,
+                      color: isDark ? Colors.white : Colors.black87,
+                    ),
+                  ),
+                  SizedBox(height: 6.h),
+                  AppText(
+                    rangeText == null
+                        ? 'There are no special days right now.'
+                        : 'Nothing between $rangeText.\nTry another date.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: AppFontSize.fontSize13,
+                      height: 1.5,
+                      color: isDark ? Colors.white60 : Colors.black45,
+                    ),
+                  ),
+                  SizedBox(height: 22.h),
+                  ElevatedButton.icon(
+                    onPressed: onPressed,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: _kRed,
+                      foregroundColor: Colors.white,
+                      elevation: 0,
+                      padding: EdgeInsets.symmetric(
+                        horizontal: 26.w,
+                        vertical: 12.h,
+                      ),
+                      shape: const StadiumBorder(),
+                    ),
+                    icon: const Icon(Icons.refresh_rounded, size: 18),
+                    label: Text(
+                      rangeText == null ? 'Refresh' : 'Reset dates',
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                ],
               ),
             ),
-            SizedBox(height: 14.h),
-
-            // Quick way back to today's data
-            TextButton.icon(
-              onPressed: () => context
-                  .read<SpecialDaysProvider>()
-                  .loadSpecialDays(showLoader: true),
-              icon: const Icon(Icons.refresh_rounded, color: _kRed),
-              label: const Text(
-                'Reset dates',
-                style: TextStyle(color: _kRed, fontWeight: FontWeight.w700),
-              ),
-            ),
-          ],
+          ),
         ),
       ),
     );
   }
 }
-
 class SpecialDayTemplateItem {
   final Template template;
   final String specialDayName;

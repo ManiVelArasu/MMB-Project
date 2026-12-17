@@ -31,11 +31,7 @@ const _kRed = Color(0xFFE53935);
 Color _tint(bool isDark) =>
     isDark ? const Color(0xFF2A1A1C) : const Color(0xFFFFECEE);
 
-String _imageUrl(String? key) {
-  final k = key?.trim() ?? '';
-  if (k.isEmpty) return '';
-  return k.startsWith('http') ? k : '${ApiEndpoints.cdnImageUrl}/$k';
-}
+String _imageUrl(String? key) => ApiEndpoints.thumbnailUrl(key);
 
 const _kWatermarkAsset = 'assets/images/watermark.png';
 

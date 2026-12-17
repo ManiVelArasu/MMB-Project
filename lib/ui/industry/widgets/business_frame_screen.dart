@@ -5,6 +5,7 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:mmb_app/component/app_toast.dart';
 import 'package:mmb_app/component/appbar_widget.dart';
 import 'package:mmb_app/component/custom_widget.dart';
+import 'package:mmb_app/core/api/api_endpoints.dart';
 import 'package:mmb_app/global/native_picker.dart';
 import 'package:mmb_app/network/provider/business_provider.dart';
 import 'package:mmb_app/network/provider/businessprofile_provider.dart';
@@ -68,8 +69,6 @@ class BusinessFramesView extends StatefulWidget {
 }
 
 class _BusinessFramesViewState extends State<BusinessFramesView> {
-  static const String _razorpayKey = 'rzp_test_TWag5Xvk4KWWgY';
-
   /// "My Brand Frames" tab (already purchased frames).
   static const int _myFramesTab = 2;
 
@@ -490,7 +489,7 @@ class _BusinessFramesViewState extends State<BusinessFramesView> {
 
     try {
       _razorpay.open({
-        'key': _razorpayKey,
+        'key': order['key_id'] ?? ApiEndpoints.razorpayKey,
         'order_id': order['order_id'],
         'name': 'Make My Brand',
         'description': 'Frame purchase',

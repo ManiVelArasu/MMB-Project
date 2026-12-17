@@ -23,6 +23,25 @@ class ApiEndpoints {
   static const String baseUrl = isStaging ? _stagingBaseUrl : _liveBaseUrl;
   static const String cdnImageUrl = isStaging ? _stagingCdnUrl : _liveCdnUrl;
 
+  // ── Razorpay ──────────────────────────────────────────────
+  /// Only the Key ID belongs in the app. NEVER put the Key Secret here.
+  static const String _liveRazorpayKey = 'rzp_live_XXXXXXXX'; // TODO: live Key ID
+  static const String _stagingRazorpayKey = 'rzp_test_TWag5Xvk4KWWgY';
+  static const String razorpayKey =
+  isStaging ? _stagingRazorpayKey : _liveRazorpayKey;
+
+  // ── Thumbnails ────────────────────────────────────────────
+  /// New value on every app launch, so an updated thumbnail (same file name
+  /// on the server) is not served from the old image cache.
+  static final int _session = DateTime.now().millisecondsSinceEpoch;
+
+  static String thumbnailUrl(String? key) {
+    final k = key?.trim() ?? '';
+    if (k.isEmpty) return '';
+    if (k.startsWith('http')) return k;
+    return '$cdnImageUrl/$k?v=$_session';
+  }
+
   // ── Asset Categories ──────────────────────────────────────
   static const String assetCategories = '/asset-categories';
 

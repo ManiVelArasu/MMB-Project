@@ -629,13 +629,9 @@ class _SearchViewState extends State<_SearchView> {
       Map<String, dynamic> template,
       bool isDark,
       ) {
-    final key = template['thumbnail_s3_key']?.toString().trim() ?? '';
-
-    final imageUrl = key.isEmpty
-        ? ''
-        : key.startsWith('http')
-        ? key
-        : '${ApiEndpoints.cdnImageUrl}/$key';
+    final imageUrl = ApiEndpoints.thumbnailUrl(
+      template['thumbnail_s3_key']?.toString(),
+    );
 
     return GestureDetector(
       onTap: () => _openQuickView(context, template),

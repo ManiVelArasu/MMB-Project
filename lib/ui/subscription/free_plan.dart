@@ -9,6 +9,7 @@ import 'package:provider/provider.dart';
 import 'package:razorpay_flutter/razorpay_flutter.dart';
 import '../../Api Model/plans_type.dart';
 import '../../component/custom_widget.dart';
+import '../../core/api/api_endpoints.dart';
 import '../../network/provider/custom_theme_provider.dart';
 import '../../network/provider/plan_provider.dart';
 import '../industry/widgets/scaffold_widget.dart';
@@ -815,7 +816,7 @@ class _ReviewOrderDialogState extends State<ReviewOrderDialog> {
       }
 
       final options = {
-        'key': 'rzp_test_TWag5Xvk4KWWgY',
+        'key': data['key_id'] ?? ApiEndpoints.razorpayKey,
         'order_id': data['order_id'],
         'amount': ((data['amount'] as num) * 100).round(),
         'currency': data['currency'] ?? 'INR',
@@ -905,9 +906,25 @@ class _ReviewOrderDialogState extends State<ReviewOrderDialog> {
 }
 
 Future<void> showReviewOrderDialog(BuildContext context) {
+  // A dialog is outside the screen's provider, so pass the provider into it.
+  PlanProvider? existing;
+  try {
+    existing = context.read<PlanProvider>();
+  } on ProviderNotFoundException {
+    existing = null;
+  }
+
   return showDialog<void>(
     context: context,
     barrierDismissible: true,
-    builder: (_) => const ReviewOrderDialog(),
+    builder: (_) => existing != null
+        ? ChangeNotifierProvider<PlanProvider>.value(
+      value: existing,
+      child: const ReviewOrderDialog(),
+    )
+        : ChangeNotifierProvider<PlanProvider>(
+      create: (_) => PlanProvider(),
+      child: const ReviewOrderDialog(),
+    ),
   );
 }

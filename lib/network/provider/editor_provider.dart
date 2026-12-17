@@ -3513,7 +3513,7 @@ class EditorProvider extends ChangeNotifier with MyNotifier {
           final isVideo =
               data['kind']?.toString().toLowerCase() == 'video' &&
                   rawVideo.isNotEmpty;
-          final imageUrl = _resolveTemplateSrc(
+          final imageUrl = templateAssetUrl(
             isVideo ? rawVideo : json['src']?.toString() ?? '',
             templateUid,
           );
@@ -3658,54 +3658,36 @@ class EditorProvider extends ChangeNotifier with MyNotifier {
     return measured.isFinite ? measured.clamp(0.7, 2.5).toDouble() : 1.0;
   }
 
-  String _resolveTemplateSrc(String rawSrc, String? templateUid) {
+  /// Template asset URL on the ACTIVE CDN (live build = live bucket,
+  /// staging build = staging bucket).
+  static String templateAssetUrl(String rawSrc, String? templateUid) {
     final src = rawSrc.trim();
-    if (src.isEmpty) return '';
-
-    if (src.startsWith('data:') || src.startsWith('blob:')) {
+    if (src.isEmpty || src.startsWith('data:') || src.startsWith('blob:')) {
       return src;
     }
+
+    final uri = Uri.tryParse(src);
+    if (uri == null) return src;
+
+    // Other hosts (stickers, stock photos) stay as they are.
+    final isOurBucket =
+        uri.host.startsWith('temp-m2b-assets.s3.') ||
+            uri.host.startsWith('mmb-app.s3.');
+    if (uri.hasScheme && !isOurBucket) return src;
+
+    final segments = uri.pathSegments.where((e) => e.isNotEmpty).toList();
+    if (segments.isEmpty) return '';
 
     final uid = (templateUid ?? '').trim();
+    // File name only (bare or at the bucket root) = a template asset.
+    // A path that already has folders (uploads/..., templates/...) is kept.
+    final path = segments.length == 1 && uid.isNotEmpty
+        ? 'templates/$uid/${segments.first}'
+        : segments.join('/');
 
-    // Fabric JSON `src` is the source asset identifier. Admin-uploaded
-    // template assets are stored at templates/<uid>/<filename> in S3.
-    // Always use the filename from JSON and inject the current template UID.
-    String fileName = src;
-    try {
-      final uri = Uri.tryParse(src);
-      if (uri != null && uri.pathSegments.isNotEmpty) {
-        fileName = uri.pathSegments.last;
-      } else {
-        fileName = src.split('/').last;
-      }
-    } catch (_) {
-      fileName = src.split('/').last;
-    }
-
-    fileName = fileName.split('?').first.split('#').first.trim();
-    try {
-      fileName = Uri.decodeComponent(fileName);
-    } catch (_) {}
-    fileName = fileName.trim();
-
-    final parsedUri = Uri.tryParse(src);
-    final isAbsoluteHttp =
-        parsedUri != null &&
-            (parsedUri.scheme == 'http' || parsedUri.scheme == 'https');
-    final isLegacyTemplateHost =
-        src.contains('temp-m2b-assets.s3.') || src.contains('amazonaws.com');
-    if (isAbsoluteHttp && !isLegacyTemplateHost) {
-      return src;
-    }
-
-    if (fileName.isEmpty || uid.isEmpty) {
-      if (isAbsoluteHttp) return src;
-      return '';
-    }
-
-    return 'https://temp-m2b-assets.s3.ap-south-1.amazonaws.com/'
-        'templates/$uid/$fileName';
+    return Uri.parse(ApiEndpoints.cdnImageUrl)
+        .replace(pathSegments: path.split('/'))
+        .toString();
   }
 
   // FABRIC GROUP FLATTENING

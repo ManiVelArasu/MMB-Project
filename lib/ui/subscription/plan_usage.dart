@@ -10,6 +10,7 @@ import '../../Api Model/ai_top_up_model.dart' show AiTopUpData;
 import '../../Api Model/plan_usage.dart';
 import '../../component/appbar_widget.dart';
 import '../../component/custom_widget.dart';
+import '../../core/api/api_endpoints.dart';
 import '../../network/provider/plan_provider.dart';
 import '../shimmer/plan_usage_shimmer.dart';
 
@@ -23,9 +24,14 @@ class PlanUsageScreen extends StatefulWidget {
 class _PlanUsageScreenState extends State<PlanUsageScreen> {
   late Razorpay _razorpay;
 
+  /// Owned here so the payment callbacks and the view use the same instance.
+  final PlanProvider _planProvider = PlanProvider();
+
   @override
   void initState() {
     super.initState();
+
+    _planProvider.fetchPlanUsage();
 
     _razorpay = Razorpay();
 
@@ -46,7 +52,7 @@ class _PlanUsageScreenState extends State<PlanUsageScreen> {
       return;
     }
 
-    final provider = context.read<PlanProvider>();
+    final provider = _planProvider;
 
     // Verify API call
     final success = await provider.verifyAiPayment(
@@ -95,13 +101,14 @@ class _PlanUsageScreenState extends State<PlanUsageScreen> {
   @override
   void dispose() {
     _razorpay.clear();
+    _planProvider.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    return ChangeNotifierProvider(
-      create: (_) => PlanProvider()..fetchPlanUsage(),
+    return ChangeNotifierProvider<PlanProvider>.value(
+      value: _planProvider,
       child: _PlanUsageView(razorpay: _razorpay),
     );
   }
@@ -1230,12 +1237,24 @@ class _PlanUsageView extends StatelessWidget {
                       final paymentData = await provider.quotaAiPack(
                         topUp.uid ?? '',
                       );
+                      final orderId = paymentData?.orderId;
+                      if (orderId == null) {
+                        if (!context.mounted) return;
+                        AppToast.show(
+                          context,
+                          'Unable to start payment',
+                          type: ToastType.error,
+                        );
+                        return;
+                      }
+
+                      final total = num.tryParse('${topUp.totalPrice}');
                       final options = {
-                        'key': 'rzp_test_TWag5Xvk4KWWgY',
-                        'amount': 5900, // ₹59
+                        'key': ApiEndpoints.razorpayKey,
+                        // paise
+                        if (total != null) 'amount': (total * 100).round(),
                         'currency': 'INR',
-                        'order_id':
-                        paymentData?.orderId, // order_TlOWS90GVJ99Kf
+                        'order_id': orderId,
                         'name': 'MMB',
                         'description': 'AI Credits',
                       };

@@ -133,7 +133,6 @@ class _MyUploadsViewState extends State<_MyUploadsView> {
         actions: [
           // 1 column (perusa) <-> 2 column (grid)
           IconButton(
-            tooltip: _columns == 1 ? 'Grid view' : 'Large view',
             visualDensity: VisualDensity.compact,
             icon: Icon(
               _columns == 1
