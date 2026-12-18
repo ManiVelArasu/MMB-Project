@@ -884,6 +884,18 @@ class _SheetBodyState extends State<_SheetBody> {
                         color: Colors.grey.shade400,
                       ),
                     ),
+                    // locked (premium) template-ku crown
+                    if (item.isLocked ?? false)
+                      Positioned(
+                        top: 5.h,
+                        left: 5.w,
+                        child: Image.asset(
+                          'assets/images/crown.png',
+                          width: 22.w,
+                          height: 22.h,
+                          fit: BoxFit.contain,
+                        ),
+                      ),
                     // video template-ku play icon
                     if ((item.templateType ?? '').toLowerCase().trim() ==
                         'video')

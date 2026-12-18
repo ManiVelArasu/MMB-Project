@@ -91,11 +91,11 @@ class _MyUploadsViewState extends State<_MyUploadsView> {
   /// ADD NEW: Videos tab-la video, Images tab-la image upload pannum.
   void _onAddNew() {
     final uploader = context.read<UploadProvider>();
-    /*if (uploader.selectedTab == "Videos") {
+    if (uploader.selectedTab == "Videos") {
       uploader.pickAndUploadVideo();
-    } else {*/
+    } else {
       uploader.pickAndUploadImage();
-    /*}*/
+    }
   }
 
   @override

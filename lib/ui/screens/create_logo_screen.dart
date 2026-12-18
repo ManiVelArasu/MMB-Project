@@ -164,10 +164,10 @@ class _CreateLogoViewState extends State<_CreateLogoView> {
     return ValueListenableBuilder<TextEditingValue>(
       valueListenable: p.logoTaglineController,
       builder: (context, value, _) {
-        // Enabled after a tagline is typed, or when "Generate using AI"
-        // is ticked (then the AI writes the tagline).
+        // Tagline optional. Logo style-um brand color-um select pannina
+        // mattume button active aagum (provider-um idhaye check pannum).
         final canGenerate =
-            value.text.trim().isNotEmpty || p.generateTaglineWithAi;
+            p.selectedLogoStyles.isNotEmpty && p.selectedLogoColors.isNotEmpty;
         final hasLogo = p.generatedLogoUrl != null;
 
         if (!hasLogo) {

@@ -54,8 +54,8 @@ class CustomScreenProvider extends ChangeNotifier {
       routeName: "",
     ),
     AIToolModel(
-      title: "Ai Content",
-      subtitle: "Translate to multiple\nlanguages",
+      title: "AI Content Generator",
+      subtitle: "Generate content \ntailored to your business",
       imagePath: 'assets/images/translate.png',
       routeName: "/AiHelpMeWritePage",
     ),

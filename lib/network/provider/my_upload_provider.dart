@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:mmb_app/Repository/image_upload_repository.dart';
 import 'package:mmb_app/global/native_picker.dart';
+import 'package:video_player/video_player.dart';
 
 
 
@@ -23,6 +24,9 @@ class UploadProvider extends ChangeNotifier {
   // TODO: backend expect panra slot value inga podunga
 // my_upload_provider.dart
   static const String _imageSlot = 'media_library'; // 'user_upload' -> 'media_library'
+
+  /// Video-um same slot (media_library).
+  static const String _videoSlot = 'media_library';
 
   final ImagePicker _picker = ImagePicker();
   final List<UploadItem> _uploads = [];
@@ -138,6 +142,61 @@ class UploadProvider extends ChangeNotifier {
       );
     } catch (e) {
       _errorMessage = e.toString();
+    } finally {
+      _isUploading = false;
+      notifyListeners();
+    }
+  }
+
+  // ================= NEW: VIDEO UPLOAD =================
+
+  /// My Uploads "ADD NEW" (Videos tab) ithai call pannum.
+  Future<void> pickAndUploadVideo() async {
+    if (_isUploading) return;
+
+    final picked = await _picker.pickVideo(source: ImageSource.gallery);
+    if (picked == null) return;
+
+    await uploadVideoToServer(File(picked.path));
+  }
+
+  /// presign -> S3 upload -> confirm (slot: media_library)
+  Future<void> uploadVideoToServer(File file) async {
+    _isUploading = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    try {
+      // Confirm API-ku width / height venum -> video-oda size.
+      final probe = VideoPlayerController.file(file);
+      int width;
+      int height;
+      try {
+        await probe.initialize();
+        width = probe.value.size.width.round();
+        height = probe.value.size.height.round();
+      } finally {
+        await probe.dispose();
+      }
+
+      final filename = file.path.split(Platform.pathSeparator).last;
+
+      final result =
+      await MediaUploadRepository.instance.uploadVideoAndConfirm(
+        videoFile: file,
+        filename: filename,
+        width: width,
+        height: height,
+        slot: _videoSlot,
+      );
+
+      result.when(
+        success: (_) {},
+        failure: (error) => _errorMessage = error.message,
+      );
+    } catch (e) {
+      debugPrint('❌ Video upload error: $e');
+      _errorMessage = 'Video upload failed. Please try again.';
     } finally {
       _isUploading = false;
       notifyListeners();
