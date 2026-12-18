@@ -85,21 +85,109 @@ class _EditProfileViewState extends State<_EditProfileView> {
 
     final choice = await showDialog<String>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Save changes?'),
-        content: const Text(
-          'You have unsaved changes. Do you want to save them before leaving?',
+      barrierDismissible: false,
+      builder: (dialogContext) => Dialog(
+        backgroundColor: Colors.white,
+        surfaceTintColor: Colors.transparent,
+        insetPadding: EdgeInsets.symmetric(horizontal: 28.w),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(22.r),
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, 'leave'),
-            child: const Text('Leave', style: TextStyle(color: Colors.red)),
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(22.w, 26.h, 22.w, 20.h),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 60.r,
+                height: 60.r,
+                decoration: const BoxDecoration(
+                  color: Color(0xFFFFECEE),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                  Icons.edit_note_rounded,
+                  size: 32.sp,
+                  color: AppColors.appRed,
+                ),
+              ),
+              SizedBox(height: 16.h),
+              AppText(
+                'Save changes?',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: AppFontSize.fontSize18,
+                  fontWeight: FontWeight.w700,
+                  color: const Color(0xFF171A2B),
+                ),
+              ),
+              SizedBox(height: 8.h),
+              AppText(
+                'You have unsaved changes. Save them before leaving, '
+                    'or leave without saving.',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: AppFontSize.fontSize13,
+                  height: 1.4,
+                  color: Colors.black54,
+                ),
+              ),
+              SizedBox(height: 22.h),
+              Row(
+                children: [
+                  Expanded(
+                    child: SizedBox(
+                      height: 46.h,
+                      child: OutlinedButton(
+                        onPressed: () => Navigator.pop(dialogContext, 'leave'),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: AppColors.appRed,
+                          side: BorderSide(color: AppColors.appRed),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12.r),
+                          ),
+                        ),
+                        child: AppText(
+                          'Leave',
+                          style: TextStyle(
+                            fontSize: AppFontSize.fontSize14,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.appRed,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  SizedBox(width: 12.w),
+                  Expanded(
+                    child: SizedBox(
+                      height: 46.h,
+                      child: ElevatedButton(
+                        onPressed: () => Navigator.pop(dialogContext, 'save'),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppColors.appRed,
+                          foregroundColor: Colors.white,
+                          elevation: 0,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12.r),
+                          ),
+                        ),
+                        child: AppText(
+                          'Save',
+                          style: TextStyle(
+                            fontSize: AppFontSize.fontSize14,
+                            fontWeight: FontWeight.w700,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
           ),
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, 'save'),
-            child: const Text('Save'),
-          ),
-        ],
+        ),
       ),
     );
 
