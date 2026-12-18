@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:mmb_app/component/ai_app_bar.dart';
 import 'package:mmb_app/component/app_toast.dart';
 import 'package:mmb_app/component/custom_widget.dart';
+import 'package:mmb_app/ui/screens/widget/ai_credit_gate.dart';
 import 'package:mmb_app/ui/screens/widget/ai_fab.dart';
 import 'package:mmb_app/utils/theme/app.colors.dart';
 import 'package:provider/provider.dart';
@@ -433,6 +434,9 @@ class _AiImageGeneratorScreenState extends State<AiImageGeneratorScreen> {
   Future<void> _generate(BuildContext context, AiHubProvider provider) async {
     if (provider.isGeneratingImage) return;
     FocusScope.of(context).unfocus();
+
+    // Credits finished -> top up sheet.
+    if (!await ensureAiCredits(context, provider) || !context.mounted) return;
 
     final request = provider.generateImage();
 

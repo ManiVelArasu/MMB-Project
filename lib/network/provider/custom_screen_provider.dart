@@ -33,7 +33,7 @@ class CustomScreenProvider extends ChangeNotifier {
       title: "Captions",
       subtitle: "Generate engaging captions",
       imagePath: 'assets/images/caption.png',
-      routeName: "/AiHubScreen",
+      routeName: "",
     ),
     AIToolModel(
       title: "SM Calendar",
@@ -53,9 +53,16 @@ class CustomScreenProvider extends ChangeNotifier {
       imagePath: 'assets/images/translate.png',
       routeName: "",
     ),
+    AIToolModel(
+      title: "Ai Content",
+      subtitle: "Translate to multiple\nlanguages",
+      imagePath: 'assets/images/translate.png',
+      routeName: "/AiHelpMeWritePage",
+    ),
   ];
 
   int selectedCanvasIndex = 0;
+
   /// routes irukkura tools first, route illaadhavai last (order maaraadhu)
   List<AIToolModel> get sortedAiTools => [
     ...aiToolsList.where((t) => t.routeName.trim().isNotEmpty),

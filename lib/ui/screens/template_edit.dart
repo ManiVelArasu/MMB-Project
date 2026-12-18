@@ -7747,7 +7747,8 @@ class _EditorViewState extends State<EditorView> {
                           _openAiTool(
                             provider,
                             tool.routeName,
-                            returnsText: tool.routeName == '/AiHubScreen',
+                            returnsText: tool.routeName == '/AiHubScreen' ||
+                                tool.routeName == '/AiHelpMeWritePage',
                           );
                         },
                         child: Container(

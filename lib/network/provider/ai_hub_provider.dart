@@ -77,7 +77,11 @@ class AiHubProvider extends ChangeNotifier {
   /// POST ai/operations/text.whatsapp -> poll ai/jobs/{id} -> text.
   /// Shared by the AI Hub content generator and "Help me to write".
   /// Returns null when the request is no longer needed (provider disposed).
-  Future<String?> _requestText(String context, String languageCode) async {
+  Future<String?> _requestText(
+      String context,
+      String languageCode, {
+        bool Function()? isCancelled,
+      }) async {
     final start = await AiRepository.instance.generateText(
       context: context,
       language: languageCode,
@@ -97,7 +101,7 @@ class AiHubProvider extends ChangeNotifier {
     }
     return _waitForJob(
       jobId,
-      isCancelled: () => _disposed,
+      isCancelled: isCancelled ?? () => _disposed,
       failureMessage: 'Content generation failed.',
       extract: _textOf,
     );
@@ -144,6 +148,16 @@ class AiHubProvider extends ChangeNotifier {
   String helpResult = '';
   bool isHelpGenerating = false;
   String? helpErrorMessage;
+  int _helpRun = 0;
+
+  /// CANCEL button: stops waiting for the current help-me-write request.
+  void cancelHelpText() {
+    if (!isHelpGenerating) return;
+    _helpRun++;
+    isHelpGenerating = false;
+    helpErrorMessage = null;
+    notifyListeners();
+  }
 
   /// [refine] = the "This but..." instruction. Returns true on success.
   Future<bool> generateHelpText({
@@ -171,6 +185,7 @@ class AiHubProvider extends ChangeNotifier {
     final isRefine =
         refine != null && refine.trim().isNotEmpty && helpResult.isNotEmpty;
 
+    final run = ++_helpRun;
     isHelpGenerating = true;
     helpErrorMessage = null;
     var ctx = 'Tone: ${toneName ?? 'Promotional'}.\n$idea';
@@ -185,21 +200,26 @@ class AiHubProvider extends ChangeNotifier {
       final output = await _requestText(
         ctx,
         _languageCode(languageName ?? 'English'),
+        isCancelled: () => _disposed || run != _helpRun,
       );
-      if (output == null) return false;
+      if (output == null || run != _helpRun) return false;
       helpResult = output;
       return true;
     } on _BgError catch (e) {
-      helpErrorMessage = e.message;
+      if (run == _helpRun) helpErrorMessage = e.message;
       return false;
     } catch (e, st) {
       debugPrint('Help me write error: $e');
       debugPrintStack(stackTrace: st);
-      helpErrorMessage = 'Content generation failed. Please try again.';
+      if (run == _helpRun) {
+        helpErrorMessage = 'Content generation failed. Please try again.';
+      }
       return false;
     } finally {
-      isHelpGenerating = false;
-      notifyListeners();
+      if (run == _helpRun) {
+        isHelpGenerating = false;
+        notifyListeners();
+      }
       loadCredits();
     }
   }

@@ -20,6 +20,7 @@ class AiFab extends StatelessWidget {
     this.loadingText,
     this.creditText,
     this.outlined = false,
+    this.neutral = false,
   });
 
   final String label;
@@ -30,18 +31,23 @@ class AiFab extends StatelessWidget {
   final String? creditText;
   final bool outlined;
 
+  /// Outlined button in black text / grey border (e.g. NEW PROMPT, CANCEL).
+  final bool neutral;
+
   @override
   Widget build(BuildContext context) {
     final active = enabled && !loading;
     final color = (enabled || loading) ? _red : _redFaded;
-    final fg = outlined ? color : Colors.white;
+    final useNeutral = outlined && neutral;
+    final borderColor = useNeutral ? const Color(0xFF8A8A8A) : color;
+    final fg = outlined ? (useNeutral ? Colors.black87 : color) : Colors.white;
 
     return Material(
       elevation: outlined ? 0 : 2,
       color: outlined ? Colors.white : color,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(6),
-        side: outlined ? BorderSide(color: color) : BorderSide.none,
+        side: outlined ? BorderSide(color: borderColor) : BorderSide.none,
       ),
       child: InkWell(
         borderRadius: BorderRadius.circular(6),
@@ -58,7 +64,7 @@ class AiFab extends StatelessWidget {
                   height: 18,
                   child: CircularProgressIndicator(
                     strokeWidth: 2,
-                    color: outlined ? _red : Colors.white,
+                    color: outlined ? (useNeutral ? Colors.black87 : _red) : Colors.white,
                   ),
                 ),
                 if ((loadingText ?? '').isNotEmpty) ...[

@@ -99,7 +99,7 @@ class _CreateLogoViewState extends State<_CreateLogoView> {
   Future<void> _onGenerate() async {
     FocusScope.of(context).unfocus();
     final provider = context.read<AiHubProvider>();
-    // Credits finished -> plan screen.
+    // Credits finished -> top up sheet.
     if (!await ensureAiCredits(context, provider) || !mounted) return;
     final ok = await provider.generateLogo();
     if (!mounted) return;
@@ -310,7 +310,7 @@ class _CreateLogoViewState extends State<_CreateLogoView> {
           Image.asset("assets/images/crown.png", width: 25, height: 25),
           const SizedBox(width: 4),
           AppText(
-            '${provider.availableCredits} Credits',
+            '${provider.creditsLabel} Credits',
             style: TextStyle(
               fontSize: AppFontSize.fontSize16,
               fontWeight: FontWeight.w500,

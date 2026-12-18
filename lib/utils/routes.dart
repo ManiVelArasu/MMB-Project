@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:mmb_app/ui/screens/ai_caption_page.dart';
+import 'package:mmb_app/ui/screens/ai_help_write.dart';
 import 'package:mmb_app/ui/screens/ai_text_speech.dart';
 import 'package:mmb_app/ui/screens/create_logo_screen.dart';
 import 'package:mmb_app/ui/screens/template_list_screen.dart';
@@ -374,10 +375,10 @@ class RouteGenerator {
             fromEditor: args is Map && args['fromEditor'] == true,
           ),
         );
-     /* case '/AiCaptionPage':
+      /* case '/AiCaptionPage':
         return MaterialPageRoute(
           builder: (_) => AiCaptionPage(
-           *//* fromEditor: args is Map && args['fromEditor'] == true,*//*
+           */ /* fromEditor: args is Map && args['fromEditor'] == true,*/ /*
           ),
         );*/
 
@@ -386,6 +387,12 @@ class RouteGenerator {
         return MaterialPageRoute(
           builder: (_) => AiRemoveBgPage(
             startWithChangeForm: true,
+            fromEditor: args is Map && args['fromEditor'] == true,
+          ),
+        );
+      case '/AiHelpMeWritePage':
+        return MaterialPageRoute(
+          builder: (_) => AiHelpMeWritePage(
             fromEditor: args is Map && args['fromEditor'] == true,
           ),
         );

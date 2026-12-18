@@ -728,7 +728,14 @@ class _AiRemoveBgScreenState extends State<AiRemoveBgScreen> {
       ) async {
     if (provider.isChangingBg) return;
     // CHANGE BACKGROUND and REGENERATE both come through here.
-    if (!await ensureAiCredits(context, provider) || !mounted) return;
+    if (!await ensureAiCredits(
+      context,
+      provider,
+      required: AiHubProvider.changeBgCredits,
+    ) ||
+        !mounted) {
+      return;
+    }
     final previous = _changedImage;
     final file = await provider.changeBackground(
       image: image,

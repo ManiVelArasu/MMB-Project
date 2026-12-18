@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:mmb_app/utils/theme/app.colors.dart';
 import 'package:provider/provider.dart';
 import 'package:mmb_app/component/ai_app_bar.dart';
 import 'package:mmb_app/component/app_toast.dart';
@@ -7,27 +8,32 @@ import 'package:mmb_app/component/custom_widget.dart';
 import 'package:mmb_app/network/provider/ai_hub_provider.dart';
 import 'package:mmb_app/ui/screens/widget/ai_design_widget.dart';
 import 'package:mmb_app/ui/screens/widget/ai_credit_gate.dart';
+import 'package:mmb_app/ui/screens/widget/ai_fab.dart';
+import 'package:mmb_app/ui/screens/widget/ai_top_up_sheet.dart';
 import 'package:mmb_app/utils/theme/app.fonts.dart';
 
-
-
-/// AI text generator. INSERT pops the page with the generated text:
+/// AI text generator. ADD TEXT pops the page with the generated text:
 ///   final text = await Navigator.push<String>(context, MaterialPageRoute(
 ///       builder: (_) => const AiHelpMeWritePage()));
 class AiHelpMeWritePage extends StatelessWidget {
-  const AiHelpMeWritePage({super.key});
+  const AiHelpMeWritePage({super.key, this.fromEditor = true});
+
+  /// true: opened from the template editor -> "ADD TEXT" button is shown.
+  final bool fromEditor;
 
   @override
   Widget build(BuildContext context) {
     return ChangeNotifierProvider(
       create: (_) => AiHubProvider(),
-      child: const _AiHelpMeWriteView(),
+      child: _AiHelpMeWriteView(fromEditor: fromEditor),
     );
   }
 }
 
 class _AiHelpMeWriteView extends StatefulWidget {
-  const _AiHelpMeWriteView();
+  const _AiHelpMeWriteView({this.fromEditor = true});
+
+  final bool fromEditor;
 
   @override
   State<_AiHelpMeWriteView> createState() => _AiHelpMeWriteViewState();
@@ -81,7 +87,7 @@ class _AiHelpMeWriteViewState extends State<_AiHelpMeWriteView> {
     }
     FocusScope.of(context).unfocus();
 
-    // Credits finished -> plan screen.
+    // Credits finished -> top up sheet.
     if (!await ensureAiCredits(context, provider) || !mounted) return;
     // Cleared only now, so the typed text stays if there were no credits.
     if (refine != null) _refineCtrl.clear();
@@ -97,7 +103,8 @@ class _AiHelpMeWriteViewState extends State<_AiHelpMeWriteView> {
       languageName: _language,
       refine: refine,
     );
-    if (!mounted || ok) return;
+    // Cancelled, or a newer request already started -> nothing to do here.
+    if (!mounted || ok || provider.isHelpGenerating) return;
 
     final err = provider.helpErrorMessage;
     if (err != null) {
@@ -107,14 +114,23 @@ class _AiHelpMeWriteViewState extends State<_AiHelpMeWriteView> {
     if (provider.helpResult.isEmpty) setState(() => _showResult = false);
   }
 
-  void _insert() {
-    final result = context.read<AiHubProvider>().helpResult;
-    if (result.isEmpty) return;
-    Navigator.pop(context, result); // template editor gets this text
+  /// CANCEL button while the text is being written.
+  void _cancel() {
+    final provider = context.read<AiHubProvider>();
+    provider.cancelHelpText();
+    if (provider.helpResult.isEmpty) setState(() => _showResult = false);
+  }
+
+  /// ADD TEXT: closes the page and gives the text to the template editor.
+  void _addText() {
+    final text = context.read<AiHubProvider>().helpResult.trim();
+    if (text.isEmpty) return;
+    Navigator.pop(context, text);
   }
 
   void _onBack() {
     if (_showResult) {
+      context.read<AiHubProvider>().cancelHelpText();
       setState(() => _showResult = false);
     } else {
       Navigator.maybePop(context);
@@ -123,6 +139,8 @@ class _AiHelpMeWriteViewState extends State<_AiHelpMeWriteView> {
 
   @override
   Widget build(BuildContext context) {
+    final provider = context.watch<AiHubProvider>();
+
     return PopScope(
       canPop: !_showResult,
       onPopInvokedWithResult: (didPop, _) {
@@ -133,15 +151,145 @@ class _AiHelpMeWriteViewState extends State<_AiHelpMeWriteView> {
         appBar: BackAppBar(
           title: 'HELP ME TO WRITE',
           onBack: _onBack,
-          trailing: const CreditsBadge(),
+          trailing:  _creditsBadge(provider),
         ),
+        floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
+        floatingActionButton: _fab(provider),
         body: SafeArea(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-            child: _showResult ? _resultView() : _inputView(),
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, kAiFabSpace),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _header(),
+                const SizedBox(height: 16),
+                _showResult ? _resultView(provider) : _inputView(),
+              ],
+            ),
           ),
         ),
       ),
+    );
+  }
+
+  // ───────────────────────── floating buttons ─────────────────────────
+  Widget _creditsBadge(AiHubProvider provider) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: Colors.black,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Image.asset('assets/images/crown.png', width: 25, height: 25),
+          const SizedBox(width: 4),
+          AppText(
+            '${provider.creditsLabel} Credits',
+            style: TextStyle(
+              fontSize: AppFontSize.fontSize16,
+              fontWeight: FontWeight.w500,
+              color: AppColors.appRed,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+  Widget _fab(AiHubProvider provider) {
+    // 1. input: GENERATE (faded until something is typed)
+    if (!_showResult) {
+      return ValueListenableBuilder<TextEditingValue>(
+        valueListenable: _promptCtrl,
+        builder: (_, value, __) => AiFabBar(
+          children: [
+            AiFab(
+              label: 'GENERATE',
+              creditText: '1 Credit',
+              enabled: value.text.trim().isNotEmpty,
+              onTap: () => _generate(),
+            ),
+          ],
+        ),
+      );
+    }
+
+    // 2. writing: CANCEL
+    if (provider.isHelpGenerating) {
+      return AiFabBar(
+        perRow: 1,
+        children: [
+          AiFab(label: 'CANCEL', outlined: true, neutral: true, onTap: _cancel),
+        ],
+      );
+    }
+
+    // 3. result: NEW PROMPT + RE GENERATE (+ ADD TEXT from the editor)
+    return AiFabBar(
+      children: [
+        AiFab(
+          label: 'NEW PROMPT',
+          outlined: true,
+          neutral: true,
+          onTap: () {
+            _promptCtrl.clear();
+            setState(() => _showResult = false);
+          },
+        ),
+        AiFab(
+          label: 'RE GENERATE',
+          creditText: '1 Credit',
+          outlined: true,
+          onTap: () => _generate(),
+        ),
+        if (widget.fromEditor)
+          AiFab(
+            label: 'ADD TEXT',
+            enabled: provider.helpResult.trim().isNotEmpty,
+            onTap: _addText,
+          ),
+      ],
+    );
+  }
+
+  // ───────────────────────── common header ─────────────────────────
+
+  Widget _header() {
+    return Row(
+      children: [
+        Image.asset('assets/images/translate.png', width: 52, height: 52),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF5F5F5),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: AppText(
+                  'AI Content Generator',
+                  style: TextStyle(
+                    fontSize: AppFontSize.fontSize10,
+                    color: Colors.black54,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 4),
+              AppText(
+                'CREATE SOCIAL MEDIA CONTENT IN SECONDS',
+                style: TextStyle(
+                  fontSize: AppFontSize.fontSize13,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 
@@ -281,13 +429,6 @@ class _AiHelpMeWriteViewState extends State<_AiHelpMeWriteView> {
           ],
         ),
         const SizedBox(height: 24),
-        AiPrimaryButton(
-          label: 'GENERATE',
-          subTitle: '1 Credit',
-          icon: 'assets/images/star.png',
-          onTap: () => _generate(),
-        ),
-        const SizedBox(height: 12),
         const AiDisclaimer(),
       ],
     );
@@ -344,43 +485,23 @@ class _AiHelpMeWriteViewState extends State<_AiHelpMeWriteView> {
     );
   }
 
-  // ───────────────────────── screen 2 : result ─────────────────────────
+  // ───────────────────────── screen 2 : writing / result ─────────────────────────
 
-  Widget _resultView() {
-    final provider = context.watch<AiHubProvider>();
+  Widget _resultView(AiHubProvider provider) {
     final loading = provider.isHelpGenerating;
     final result = provider.helpResult;
+
+    // first request still running -> skeleton
+    if (loading && result.isEmpty) return _loadingView();
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
-          children: [
-            const Icon(Icons.edit_outlined, size: 16, color: AiColors.accent),
-            const SizedBox(width: 6),
-            Expanded(
-              child: AppText(
-                _usedPrompt,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: AppFontSize.fontSize16,
-                  fontWeight: FontWeight.w400,
-                ),
-              ),
-            ),
-            GestureDetector(
-              onTap: () => setState(() => _showResult = false),
-              child: AppText(
-                'EDIT',
-                style: TextStyle(
-                  fontSize: AppFontSize.fontSize16,
-                  fontWeight: FontWeight.w700,
-                  color: AiColors.accent,
-                ),
-              ),
-            ),
-          ],
-        ),
+        if (provider.hasNoCredits) ...[
+          _outOfCreditsBanner(provider),
+          const SizedBox(height: 12),
+        ],
+        _promptRow(showEdit: true),
         const SizedBox(height: 14),
         Container(
           padding: const EdgeInsets.all(14),
@@ -392,26 +513,14 @@ class _AiHelpMeWriteViewState extends State<_AiHelpMeWriteView> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (loading && result.isEmpty)
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 20),
-                  child: Center(
-                    child: SizedBox(
-                      width: 26,
-                      height: 26,
-                      child: CircularProgressIndicator(strokeWidth: 2.5),
-                    ),
-                  ),
-                )
-              else
-                AppText(
-                  result,
-                  style: TextStyle(
-                    fontSize: AppFontSize.fontSize16,
-                    color: Colors.black54,
-                    height: 1.4,
-                  ),
+              AppText(
+                result,
+                style: TextStyle(
+                  fontSize: AppFontSize.fontSize16,
+                  color: Colors.black54,
+                  height: 1.4,
                 ),
+              ),
               const SizedBox(height: 28),
               Row(
                 children: [
@@ -427,8 +536,11 @@ class _AiHelpMeWriteViewState extends State<_AiHelpMeWriteView> {
                       onTap: () {
                         final r = _refineCtrl.text.trim();
                         if (r.isEmpty) {
-                          AppToast.show(context, 'Type what to change.',
-                              type: ToastType.error);
+                          AppToast.show(
+                            context,
+                            'Type what to change.',
+                            type: ToastType.error,
+                          );
                           return;
                         }
                         _generate(refine: r);
@@ -441,8 +553,11 @@ class _AiHelpMeWriteViewState extends State<_AiHelpMeWriteView> {
                       if (result.isEmpty) return;
                       await Clipboard.setData(ClipboardData(text: result));
                       if (mounted) {
-                        AppToast.show(context, 'Content copied',
-                            type: ToastType.success);
+                        AppToast.show(
+                          context,
+                          'Content copied',
+                          type: ToastType.success,
+                        );
                       }
                     },
                     child: Container(
@@ -457,15 +572,6 @@ class _AiHelpMeWriteViewState extends State<_AiHelpMeWriteView> {
                         size: 18,
                         color: Colors.black54,
                       ),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  SizedBox(
-                    width: 84,
-                    child: AiPrimaryButton(
-                      label: 'INSERT',
-                      height: 36,
-                      onTap: _insert,
                     ),
                   ),
                 ],
@@ -495,6 +601,10 @@ class _AiHelpMeWriteViewState extends State<_AiHelpMeWriteView> {
             ],
           ),
         ),
+        if (loading) ...[
+          const SizedBox(height: 10),
+          _writingText(),
+        ],
         const SizedBox(height: 10),
         Wrap(
           spacing: 8,
@@ -512,34 +622,161 @@ class _AiHelpMeWriteViewState extends State<_AiHelpMeWriteView> {
           ],
         ),
         const SizedBox(height: 20),
-        Row(
-          children: [
-            Expanded(
-              child: AiOutlinedButton(
-                label: 'NEW PROMPT',
-                height: 42,
-                color: Colors.black87,
-                borderColor: const Color(0xFF8A8A8A),
-                onTap: () {
-                  _promptCtrl.clear();
-                  setState(() => _showResult = false);
-                },
+        const AiDisclaimer(),
+      ],
+    );
+  }
+
+  Widget _promptRow({required bool showEdit}) {
+    return Row(
+      children: [
+        const Icon(Icons.edit_outlined, size: 16, color: AiColors.accent),
+        const SizedBox(width: 6),
+        Expanded(
+          child: AppText(
+            _usedPrompt,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: AppFontSize.fontSize16,
+              fontWeight: FontWeight.w400,
+            ),
+          ),
+        ),
+        if (showEdit)
+          GestureDetector(
+            onTap: () => setState(() => _showResult = false),
+            child: AppText(
+              'EDIT',
+              style: TextStyle(
+                fontSize: AppFontSize.fontSize16,
+                fontWeight: FontWeight.w700,
+                color: AiColors.accent,
               ),
             ),
-            const SizedBox(width: 12),
+          ),
+      ],
+    );
+  }
+
+  /// Skeleton shown while the first result is being written.
+  Widget _loadingView() {
+    Widget bar(double factor) => FractionallySizedBox(
+      alignment: Alignment.centerLeft,
+      widthFactor: factor,
+      child: Container(
+        height: 8,
+        decoration: BoxDecoration(
+          color: const Color(0xFFEDEDED),
+          borderRadius: BorderRadius.circular(4),
+        ),
+      ),
+    );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _promptRow(showEdit: false),
+        const SizedBox(height: 14),
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: AiColors.pinkBorder),
+          ),
+          child: Column(
+            children: [
+              bar(1),
+              const SizedBox(height: 12),
+              bar(1),
+              const SizedBox(height: 12),
+              bar(.6),
+            ],
+          ),
+        ),
+        const SizedBox(height: 10),
+        _writingText(),
+        const SizedBox(height: 24),
+        const AiDisclaimer(),
+      ],
+    );
+  }
+
+  Widget _writingText() {
+    return Text.rich(
+      TextSpan(
+        children: [
+          TextSpan(
+            text: 'Writing your content... ',
+            style: TextStyle(
+              fontSize: AppFontSize.fontSize12,
+              fontWeight: FontWeight.w500,
+              color: Colors.black87,
+            ),
+          ),
+          TextSpan(
+            text: 'This takes a few seconds.',
+            style: TextStyle(
+              fontSize: AppFontSize.fontSize12,
+              color: Colors.black54,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Shown on the result screen when the balance is finished.
+  Widget _outOfCreditsBanner(AiHubProvider provider) {
+    return GestureDetector(
+      onTap: () async {
+        final bought = await AiTopUp.show(context);
+        if (bought && mounted) provider.loadCredits();
+      },
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        decoration: BoxDecoration(
+          color: const Color(0xFFFFF3CD),
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Padding(
+              padding: EdgeInsets.only(top: 1),
+              child: Icon(
+                Icons.error_outline,
+                size: 14,
+                color: Color(0xFFEE1F25),
+              ),
+            ),
+            const SizedBox(width: 6),
             Expanded(
-              child: AiOutlinedButton(
-                label: 'RE GENERATE',
-                subTitle: '1 Credit',
-                height: 42,
-                onTap: () => _generate(),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  AppText(
+                    'You are out of credits',
+                    style: TextStyle(
+                      fontSize: AppFontSize.fontSize12,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  AppText(
+                    'Generating uses 1 credit. Tap to get more credits and continue.',
+                    style: TextStyle(
+                      fontSize: AppFontSize.fontSize11,
+                      color: Colors.black54,
+                    ),
+                  ),
+                ],
               ),
             ),
           ],
         ),
-        const SizedBox(height: 14),
-        const AiDisclaimer(),
-      ],
+      ),
     );
   }
 }

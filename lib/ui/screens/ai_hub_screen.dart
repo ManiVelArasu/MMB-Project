@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:mmb_app/component/ai_app_bar.dart';
 import 'package:mmb_app/component/app_toast.dart';
 import 'package:mmb_app/component/custom_widget.dart';
+import 'package:mmb_app/ui/screens/widget/ai_credit_gate.dart';
 import 'package:mmb_app/ui/screens/widget/ai_fab.dart';
 import 'package:mmb_app/utils/theme/app.colors.dart';
 import 'package:mmb_app/utils/theme/app.fonts.dart';
@@ -130,6 +131,8 @@ class _AiHubView extends StatelessWidget {
         required bool regenerate,
       }) async {
     FocusScope.of(context).unfocus();
+    // Credits finished -> top up sheet.
+    if (!await ensureAiCredits(context, provider) || !context.mounted) return;
     if (regenerate) {
       await provider.regenerateContent();
     } else {

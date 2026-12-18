@@ -1,31 +1,32 @@
 import 'package:flutter/material.dart';
 import 'package:mmb_app/network/provider/ai_hub_provider.dart';
-import 'package:mmb_app/network/provider/plan_provider.dart';
+import 'package:mmb_app/ui/screens/widget/ai_top_up_sheet.dart';
 
-bool _planScreenOpening = false;
+/// Call this right before any AI request.
+///
+/// * Enough credits (or unlimited / balance not loaded) -> returns true.
+/// * Credits finished -> opens the same "Top Up AI Credits" sheet as the
+///   Plan Usage screen. After a successful purchase the balance is reloaded
+///   and true is returned only if it now covers [required].
+///
+/// ```dart
+/// if (!await ensureAiCredits(context, provider) || !mounted) return;
+/// ```
+Future<bool> ensureAiCredits(
+    BuildContext context,
+    AiHubProvider provider, {
+      int required = 1,
+    }) async {
+  bool enough() =>
+      !provider.creditsLoaded ||
+          provider.isUnlimitedCredits ||
+          provider.availableCredits >= required;
 
-/// Call before every AI action.
-/// true  = credits available, continue.
-/// false = credits finished; the plan screen has been opened.
-Future<bool> ensureAiCredits(BuildContext context, AiHubProvider ai) async {
-  if (_planScreenOpening) return false;
-  _planScreenOpening = true;
-  try {
-    await ai.loadCredits(); // latest balance from the server
-    // If the balance could not be loaded, the server decides.
-    if (!ai.hasNoCredits) return true;
+  if (enough()) return true;
 
-    // Active plan -> MySubscriptionScreen, otherwise -> FreePlanScreen.
-    final hasActivePlan = await PlanProvider().fetchMySubscription();
-    if (!context.mounted) return false;
-    await Navigator.pushNamed(
-      context,
-      hasActivePlan ? '/MySubscriptionScreen' : '/FreePlanScreen',
-      arguments: hasActivePlan ? null : {'showSkip': true},
-    );
-    await ai.loadCredits(); // the user may have bought credits
-    return false;
-  } finally {
-    _planScreenOpening = false;
-  }
+  final bought = await AiTopUp.show(context);
+  if (!bought) return false;
+
+  await provider.loadCredits();
+  return enough();
 }
