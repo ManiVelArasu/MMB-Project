@@ -355,7 +355,7 @@ class _AiHelpMeWriteViewState extends State<_AiHelpMeWriteView> {
                   ),
                 ),
               ),
-              Row(
+          /*    Row(
                 children: [
                   _plusMenu(),
                   const Spacer(),
@@ -376,7 +376,7 @@ class _AiHelpMeWriteViewState extends State<_AiHelpMeWriteView> {
                     ),
                   ),
                 ],
-              ),
+              ),*/
             ],
           ),
         ),
