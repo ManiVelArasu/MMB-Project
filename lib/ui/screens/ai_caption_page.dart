@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:mmb_app/component/ai_app_bar.dart';
 import 'package:mmb_app/component/custom_widget.dart';
 import 'package:mmb_app/ui/screens/widget/ai_design_widget.dart';
+import 'package:mmb_app/ui/screens/widget/ai_fab.dart';
 import 'package:mmb_app/utils/theme/app.fonts.dart';
 
 /// DESIGN ONLY - no API. "Generate captions" just switches to the result design.
@@ -66,9 +67,35 @@ class _AiCaptionPageState extends State<AiCaptionPage> {
           onBack: _onBack,
           trailing: const CreditsBadge(),
         ),
+        floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
+        floatingActionButton: AiFabBar(
+          children: _showResult
+              ? [
+            AiFab(
+              label: 'More Variations',
+              outlined: true,
+              onTap: () {
+                // TODO: more variations
+              },
+            ),
+            AiFab(
+              label: 'Publish',
+              onTap: () {
+                // TODO: publish
+              },
+            ),
+          ]
+              : [
+            AiFab(
+              label: 'Generate captions',
+              creditText: '1 Credit',
+              onTap: () => setState(() => _showResult = true),
+            ),
+          ],
+        ),
         body: SafeArea(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, kAiFabSpace),
             child: _showResult ? _resultView() : _inputView(),
           ),
         ),
@@ -187,15 +214,6 @@ class _AiCaptionPageState extends State<AiCaptionPage> {
           _checkRow(i),
           const SizedBox(height: 12),
         ],
-        const SizedBox(height: 48),
-        AiPrimaryButton(
-          label: 'Generate captions • 1 credit',
-          upperCase: false,
-          iconData: Icons.edit_note,
-          radius: 12,
-          height: 48,
-          onTap: () => setState(() => _showResult = true),
-        ),
       ],
     );
   }
@@ -382,37 +400,6 @@ class _AiCaptionPageState extends State<AiCaptionPage> {
                 ),
               ],
             ),
-          ),
-          const SizedBox(height: 14),
-          Row(
-            children: [
-              Expanded(
-                child: AiPrimaryButton(
-                  label: 'Publish',
-                  upperCase: false,
-                  iconData: Icons.file_upload_outlined,
-                  radius: 10,
-                  height: 46,
-                  onTap: () {
-                    // TODO: publish
-                  },
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: AiPrimaryButton(
-                  label: 'More Variations',
-                  upperCase: false,
-                  radius: 10,
-                  height: 46,
-                  backgroundColor: AiColors.greyBg,
-                  textColor: Colors.black87,
-                  onTap: () {
-                    // TODO: more variations
-                  },
-                ),
-              ),
-            ],
           ),
         ],
       ),

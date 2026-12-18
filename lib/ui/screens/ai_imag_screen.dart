@@ -1,30 +1,36 @@
 import 'package:flutter/material.dart';
-import 'package:mmb_app/component/custom_widget.dart';
-import 'package:provider/provider.dart';
 import 'package:gal/gal.dart';
 import 'package:http/http.dart' as http;
-
+import 'package:mmb_app/component/ai_app_bar.dart';
+import 'package:mmb_app/component/custom_widget.dart';
 import 'package:mmb_app/ui/screens/widget/ai_credit_gate.dart';
+import 'package:mmb_app/ui/screens/widget/ai_fab.dart';
+import 'package:provider/provider.dart';
+
 import '../../component/app_toast.dart';
-import '../../component/home_appbar.dart';
 import '../../network/provider/ai_hub_provider.dart';
 import '../../utils/theme/app.colors.dart';
 import '../../utils/theme/app.fonts.dart';
 
 class AiHubPage extends StatelessWidget {
-  const AiHubPage({super.key});
+  const AiHubPage({super.key, this.fromEditor = false});
+
+  /// true: opened from the editor -> "ADD TO EDITOR" button is shown.
+  final bool fromEditor;
 
   @override
   Widget build(BuildContext context) {
     return ChangeNotifierProvider<AiHubProvider>(
       create: (_) => AiHubProvider(),
-      child: const AiImageScreen(),
+      child: AiImageScreen(fromEditor: fromEditor),
     );
   }
 }
 
 class AiImageScreen extends StatelessWidget {
-  const AiImageScreen({super.key});
+  const AiImageScreen({super.key, this.fromEditor = false});
+
+  final bool fromEditor;
 
   static const Color accent = Color(0xFFF51F48);
   static const Color borderColor = Color(0xFFFFDFE6);
@@ -34,276 +40,276 @@ class AiImageScreen extends StatelessWidget {
     return Consumer<AiHubProvider>(
       builder: (context, provider, _) {
         return Scaffold(
-          extendBodyBehindAppBar: true,
-          backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-          appBar: HomeCustomAppBar(showApiName: false, customName: 'AI HUB'),
-          body: Stack(
-            children: [
-              Positioned(
-                top: 0,
-                left: 0,
-                right: 0,
-                height: 280,
-                child: Container(
-                  decoration: const BoxDecoration(
-                    gradient: LinearGradient(
-                      colors: [
-                        Color(0xFFE5E4FF),
-                        Color(0xFFFFE8F0),
-                        Color(0xFFFFF9FA),
-                      ],
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                    ),
-                  ),
-                ),
-              ),
-              Column(
+          backgroundColor: Colors.white,
+          appBar: BackAppBar(
+            title: 'AI IMAGE',
+            onBack: () => Navigator.pop(context),
+            trailing: _creditsBadge(provider),
+          ),
+          floatingActionButtonLocation:
+          FloatingActionButtonLocation.centerFloat,
+          floatingActionButton: _fab(context, provider),
+          body: SafeArea(
+            child: SingleChildScrollView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.fromLTRB(16, 20, 16, kAiFabSpace),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Expanded(
-                    child: SafeArea(
-                      child: SingleChildScrollView(
-                        physics: const AlwaysScrollableScrollPhysics(),
-                        padding: const EdgeInsets.fromLTRB(10, 10, 10, 20),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            _searchBar(),
-                            const SizedBox(height: 10),
-                            _generatorCard(context, provider),
-                            const SizedBox(height: 12),
-                            _credits(provider),
-                            const SizedBox(height: 10),
-                            _imageResult(provider),
-                            if (provider.hasGeneratedImage) ...[
-                              const SizedBox(height: 12),
-                              _resultActions(context, provider),
-                            ],
-                          ],
-                        ),
-                      ),
+                  _generatorCard(context, provider),
+                  const SizedBox(height: 12),
+                  _credits(provider),
+                  const SizedBox(height: 10),
+                  _imageResult(provider),
+                  if (provider.hasGeneratedImage) ...[
+                    const SizedBox(height: 12),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        _tag(provider.selectedCategory),
+                        _tag(provider.selectedImageLanguage),
+                      ],
                     ),
-                  ),
+                  ],
                 ],
               ),
-            ],
+            ),
           ),
         );
       },
     );
   }
 
-  Widget _searchBar() {
+  // ───────────────────────── floating buttons ─────────────────────────
+
+  Widget _fab(BuildContext context, AiHubProvider provider) {
+    return ValueListenableBuilder<TextEditingValue>(
+      valueListenable: provider.promptImageController,
+      builder: (context, value, _) {
+        final hasText = value.text.trim().isNotEmpty;
+        final busy = provider.isGeneratingImage;
+
+        // No image yet: only GENERATE (disabled until text is typed).
+        if (!provider.hasGeneratedImage && !busy) {
+          return AiFabBar(
+            children: [
+              AiFab(
+                label: 'GENERATE',
+                creditText: '${provider.creditsPerImage} Credit',
+                enabled: hasText,
+                onTap: () => _generate(context, provider),
+              ),
+            ],
+          );
+        }
+
+        return AiFabBar(
+          children: [
+            AiFab(
+              label: 'REGENERATE',
+              outlined: true,
+              enabled: hasText,
+              loading: busy,
+              loadingText: 'GENERATING...',
+              onTap: () => _generate(context, provider),
+            ),
+            AiFab(
+              label: 'DOWNLOAD',
+              enabled: !busy,
+              onTap: () => _downloadImage(context, provider),
+            ),
+            if (fromEditor)
+              AiFab(
+                label: 'ADD TO EDITOR',
+                enabled: !busy,
+                onTap: () {
+                  final url = provider.generatedImageUrl;
+                  if (url == null || url.isEmpty) return;
+                  Navigator.pop(context, url);
+                },
+              ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _creditsBadge(AiHubProvider provider) {
     return Container(
-      height: 42,
-      padding: const EdgeInsets.symmetric(horizontal: 12),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(13),
-        border: Border.all(color: borderColor),
+        color: Colors.black,
+        borderRadius: BorderRadius.circular(20),
       ),
       child: Row(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(Icons.search, color: Color(0xFFFFA69D)),
-          const SizedBox(width: 8),
-          Expanded(
-            child: AppText(
-              'Search templates, Brand Series...',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(  fontSize: AppFontSize.fontSize11, color: Colors.black38),
+          Image.asset('assets/images/crown.png', width: 25, height: 25),
+          const SizedBox(width: 4),
+          AppText(
+            '${provider.creditsLabel} Credits',
+            style: TextStyle(
+              fontSize: AppFontSize.fontSize16,
+              fontWeight: FontWeight.w500,
+              color: AppColors.appRed,
             ),
           ),
-          const Icon(Icons.mic_none, size: 19),
         ],
       ),
     );
   }
 
   Widget _generatorCard(BuildContext context, AiHubProvider provider) {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(12, 15, 12, 13),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(22),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Center(
-            child: Container(
-              width: 80,
-              height: 80,
-              decoration: BoxDecoration(
-                color: const Color(0xFFEAE8FF),
-                borderRadius: BorderRadius.circular(14),
-              ),
-              child: Image.asset("assets/images/magic_media.png"),
-            ),
-          ),
-          const SizedBox(height: 8),
-          Center(
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-              decoration: BoxDecoration(
-                color: const Color(0xFFF5F5F5),
-                borderRadius: BorderRadius.circular(20),
-              ),
-              child: AppText(
-                'AI Content Generator',
-                style: TextStyle(
-                  fontSize: AppFontSize.fontSize16,
-                  fontWeight: FontWeight.w400,
-                  color: Colors.black54,
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: 10),
-          AppText(
-            'Create Images for Your\nBusiness with AI',
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: AppFontSize.fontSize22,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          const SizedBox(height: 8),
-          AppText(
-            'Generate captions, promotional copy, taglines, '
-                'product descriptions and social content tailored '
-                'to your business.',
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: AppFontSize.fontSize13,
-              fontWeight: FontWeight.w400,
-              color: Colors.black87,
-            ),
-          ),
-          const SizedBox(height: 12),
-          const Divider(color: borderColor),
-          const SizedBox(height: 4),
-          AppText(
-            'What would you like to create?',
-            style: TextStyle(
-              fontSize: AppFontSize.fontSize18,
-              fontWeight: FontWeight.w400,
-            ),
-          ),
-          const SizedBox(height: 6),
-          AppText(
-            'Let AI generate logos, product images, captions, '
-                'videos, and marketing content for your business.',
-            style: TextStyle(
-              fontSize: AppFontSize.fontSize14,
-              fontWeight: FontWeight.w400,
-              color: Colors.black54,
-            ),
-          ),
-          const SizedBox(height: 9),
-          ...provider.suggestions
-              .take(2)
-              .map(
-                (suggestion) => Padding(
-              padding: const EdgeInsets.only(bottom: 6),
-              child: InkWell(
-                onTap: () {
-                  provider.useImageSuggestion(suggestion);
-                },
-                borderRadius: BorderRadius.circular(18),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 7,
-                  ),
-                  decoration: BoxDecoration(
-                    border: Border.all(color: borderColor),
-                    borderRadius: BorderRadius.circular(18),
-                  ),
-                  child: AppText(
-                    suggestion,
-                    style:  TextStyle( fontSize: AppFontSize.fontSize10,),
-                  ),
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: 5),
-          Container(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Center(
+          child: Container(
+            width: 80,
+            height: 80,
             decoration: BoxDecoration(
-              border: Border.all(color: borderColor),
-              borderRadius: BorderRadius.circular(13),
+              color: const Color(0xFFEAE8FF),
+              borderRadius: BorderRadius.circular(14),
             ),
-            child: Column(
-              children: [
-                TextField(
-                  controller: provider.promptImageController,
-                  minLines: 4,
-                  maxLines: 6,
-                  decoration:  InputDecoration(
-                    hintText: 'Describe the image you want to create...',
-                    hintStyle: TextStyle( fontSize: AppFontSize.fontSize12, color: Colors.black26),
-                    border: InputBorder.none,
-                    contentPadding: EdgeInsets.all(12),
-                  ),
-                  style:  TextStyle( fontSize: AppFontSize.fontSize12,),
-                ),
-                const Divider(height: 1, color: borderColor),
-                Padding(
-                  padding: const EdgeInsets.all(8),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: _dropdown(
-                          value: provider.selectedStyle,
-                          items: provider.styles,
-                          onChanged: provider.updateStyle,
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: _dropdown(
-                          value: provider.selectedRatio,
-                          items: provider.ratios,
-                          onChanged: provider.updateRatio,
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      SizedBox(
-                        height: 34,
-                        width: 36,
-                        child: ElevatedButton(
-                          onPressed: provider.isGeneratingImage
-                              ? null
-                              : () => _generate(context, provider),
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: accent,
-                            foregroundColor: Colors.white,
-                            padding: EdgeInsets.zero,
-                            elevation: 0,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(9),
-                            ),
-                          ),
-                          child: provider.isGeneratingImage
-                              ? const Padding(
-                            padding: EdgeInsets.all(9),
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: Colors.white,
-                            ),
-                          )
-                              : const Icon(Icons.play_arrow_rounded, size: 24),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
+            child: Image.asset("assets/images/magic_media.png"),
+          ),
+        ),
+        const SizedBox(height: 8),
+        Center(
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+            decoration: BoxDecoration(
+              color: const Color(0xFFF5F5F5),
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: AppText(
+              'AI Content Generator',
+              style: TextStyle(
+                fontSize: AppFontSize.fontSize16,
+                fontWeight: FontWeight.w400,
+                color: Colors.black54,
+              ),
             ),
           ),
-        ],
-      ),
+        ),
+        const SizedBox(height: 10),
+        AppText(
+          'Create Images for Your\nBusiness with AI',
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            fontSize: AppFontSize.fontSize22,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        const SizedBox(height: 8),
+        AppText(
+          'Generate captions, promotional copy, taglines, '
+              'product descriptions and social content tailored '
+              'to your business.',
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            fontSize: AppFontSize.fontSize13,
+            fontWeight: FontWeight.w400,
+            color: Colors.black87,
+          ),
+        ),
+        const SizedBox(height: 12),
+        const Divider(color: borderColor),
+        const SizedBox(height: 4),
+        AppText(
+          'What would you like to create?',
+          style: TextStyle(
+            fontSize: AppFontSize.fontSize18,
+            fontWeight: FontWeight.w400,
+          ),
+        ),
+        const SizedBox(height: 6),
+        AppText(
+          'Let AI generate logos, product images, captions, '
+              'videos, and marketing content for your business.',
+          style: TextStyle(
+            fontSize: AppFontSize.fontSize14,
+            fontWeight: FontWeight.w400,
+            color: Colors.black54,
+          ),
+        ),
+        const SizedBox(height: 9),
+        ...provider.suggestions
+            .take(2)
+            .map(
+              (suggestion) => Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: InkWell(
+              onTap: () => provider.useImageSuggestion(suggestion),
+              borderRadius: BorderRadius.circular(18),
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 7,
+                ),
+                decoration: BoxDecoration(
+                  border: Border.all(color: borderColor),
+                  borderRadius: BorderRadius.circular(18),
+                ),
+                child: AppText(
+                  suggestion,
+                  style: TextStyle(fontSize: AppFontSize.fontSize10),
+                ),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 5),
+        Container(
+          decoration: BoxDecoration(
+            border: Border.all(color: borderColor),
+            borderRadius: BorderRadius.circular(13),
+          ),
+          child: Column(
+            children: [
+              TextField(
+                controller: provider.promptImageController,
+                minLines: 4,
+                maxLines: 6,
+                decoration: InputDecoration(
+                  hintText: 'Describe the image you want to create...',
+                  hintStyle: TextStyle(
+                    fontSize: AppFontSize.fontSize12,
+                    color: Colors.black26,
+                  ),
+                  border: InputBorder.none,
+                  contentPadding: const EdgeInsets.all(12),
+                ),
+                style: TextStyle(fontSize: AppFontSize.fontSize12),
+              ),
+              const Divider(height: 1, color: borderColor),
+              Padding(
+                padding: const EdgeInsets.all(8),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: _dropdown(
+                        value: provider.selectedStyle,
+                        items: provider.styles,
+                        onChanged: provider.updateStyle,
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: _dropdown(
+                        value: provider.selectedRatio,
+                        items: provider.ratios,
+                        onChanged: provider.updateRatio,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 
@@ -324,7 +330,10 @@ class AiImageScreen extends StatelessWidget {
           value: items.contains(value) ? value : items.first,
           isExpanded: true,
           icon: const Icon(Icons.keyboard_arrow_down, size: 15),
-          style:  TextStyle( fontSize: AppFontSize.fontSize10, color: Colors.black87),
+          style: TextStyle(
+            fontSize: AppFontSize.fontSize10,
+            color: Colors.black87,
+          ),
           items: items.map((item) {
             return DropdownMenuItem<String>(
               value: item,
@@ -339,7 +348,8 @@ class AiImageScreen extends StatelessWidget {
 
   Future<void> _generate(BuildContext context, AiHubProvider provider) async {
     if (provider.isGeneratingImage) return;
-    // Credits finished -> plan screen. (PLAY and REGENERATE both use this.)
+    FocusScope.of(context).unfocus();
+    // Credits finished -> plan screen. (GENERATE and REGENERATE both use this.)
     if (!await ensureAiCredits(context, provider)) return;
     final success = await provider.generateImage();
 
@@ -356,26 +366,21 @@ class AiImageScreen extends StatelessWidget {
       children: [
         Image.asset("assets/images/magicpen.png", width: 18, height: 18),
         const SizedBox(width: 6),
-        Row(
-          children: [
-            AppText(
-              '${provider.availableCredits} AI Credits Available  ',
-
-              style: TextStyle(
-                fontSize: AppFontSize.fontSize13,
-                fontWeight: FontWeight.w400,
-                color: AppColors.appBlack,
-              ),
-            ),
-            AppText(
-              '${provider.creditsPerImage} credits per image',
-              style: TextStyle(
-                fontSize: AppFontSize.fontSize13,
-                fontWeight: FontWeight.w400,
-                color: AppColors.appRed,
-              ),
-            ),
-          ],
+        AppText(
+          '${provider.availableCredits} AI Credits Available  ',
+          style: TextStyle(
+            fontSize: AppFontSize.fontSize13,
+            fontWeight: FontWeight.w400,
+            color: AppColors.appBlack,
+          ),
+        ),
+        AppText(
+          '${provider.creditsPerImage} credits per image',
+          style: TextStyle(
+            fontSize: AppFontSize.fontSize13,
+            fontWeight: FontWeight.w400,
+            color: AppColors.appRed,
+          ),
         ),
       ],
     );
@@ -418,76 +423,18 @@ class AiImageScreen extends StatelessWidget {
           ),
         ),
       )
-          :  SizedBox(
+          : SizedBox(
         height: 200,
         child: Center(
           child: AppText(
             'Your generated image will appear here.',
-            style: TextStyle( fontSize: AppFontSize.fontSize10, color: Colors.black38),
+            style: TextStyle(
+              fontSize: AppFontSize.fontSize10,
+              color: Colors.black38,
+            ),
           ),
         ),
       ),
-    );
-  }
-
-  Widget _resultActions(BuildContext context, AiHubProvider provider) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            _tag(provider.selectedCategory),
-            _tag(provider.selectedImageLanguage),
-          ],
-        ),
-        const SizedBox(height: 12),
-        Row(
-          children: [
-            Expanded(
-              child: OutlinedButton(
-                onPressed: provider.isGeneratingImage
-                    ? null
-                    : () => _generate(context, provider),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: accent,
-                  side: const BorderSide(color: accent),
-                  minimumSize: const Size(0, 45),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(11),
-                  ),
-                ),
-                child:  AppText(
-                  'REGENERATE',
-                  style: TextStyle( fontSize: AppFontSize.fontSize11, fontWeight: FontWeight.w700),
-                ),
-              ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: ElevatedButton(
-                onPressed: provider.hasGeneratedImage
-                    ? () => _downloadImage(context, provider)
-                    : null,
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: accent,
-                  foregroundColor: Colors.white,
-                  minimumSize: const Size(0, 45),
-                  elevation: 0,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(11),
-                  ),
-                ),
-                child:  AppText(
-                  'DOWNLOAD',
-                  style: TextStyle( fontSize: AppFontSize.fontSize11, fontWeight: FontWeight.w700),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ],
     );
   }
 
@@ -498,7 +445,7 @@ class AiImageScreen extends StatelessWidget {
         color: const Color(0xFFFFEDF1),
         borderRadius: BorderRadius.circular(20),
       ),
-      child: Text(text, style:  TextStyle( fontSize: AppFontSize.fontSize10,)),
+      child: Text(text, style: TextStyle(fontSize: AppFontSize.fontSize10)),
     );
   }
 
@@ -547,5 +494,4 @@ class AiImageScreen extends StatelessWidget {
       AppToast.showOn(overlay, 'Download failed', type: ToastType.error);
     }
   }
-
 }

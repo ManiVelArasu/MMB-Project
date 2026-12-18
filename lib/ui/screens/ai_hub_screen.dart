@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:mmb_app/component/ai_app_bar.dart';
 import 'package:mmb_app/component/app_toast.dart';
 import 'package:mmb_app/component/custom_widget.dart';
+import 'package:mmb_app/ui/screens/widget/ai_fab.dart';
 import 'package:mmb_app/utils/theme/app.colors.dart';
 import 'package:mmb_app/utils/theme/app.fonts.dart';
 import 'package:provider/provider.dart';
@@ -44,16 +44,101 @@ class _AiHubView extends StatelessWidget {
             onBack: () => Navigator.pop(context),
             trailing: _creditsBadge(provider),
           ),
+          floatingActionButtonLocation:
+          FloatingActionButtonLocation.centerFloat,
+          floatingActionButton: _fab(context, provider),
           body: SafeArea(
             child: SingleChildScrollView(
               physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.fromLTRB(16, 20, 16, 24),
+              padding: const EdgeInsets.fromLTRB(16, 20, 16, kAiFabSpace),
               child: _generatorCard(context, provider),
             ),
           ),
         );
       },
     );
+  }
+
+  // ───────────────────────── floating buttons ─────────────────────────
+
+  Widget _fab(BuildContext context, AiHubProvider provider) {
+    return ValueListenableBuilder<TextEditingValue>(
+      valueListenable: provider.promptController,
+      builder: (context, value, _) {
+        final hasText = value.text.trim().isNotEmpty;
+        final busy = provider.isGenerating;
+
+        // Nothing generated yet: only GENERATE (disabled until text typed).
+        if (!provider.hasGeneratedContent && !busy) {
+          return AiFabBar(
+            children: [
+              AiFab(
+                label: 'GENERATE',
+                creditText: '${provider.creditsUsed} Credit',
+                enabled: hasText,
+                onTap: () => _generate(context, provider, regenerate: false),
+              ),
+            ],
+          );
+        }
+
+        return AiFabBar(
+          children: [
+            AiFab(
+              label: 'REGENERATE',
+              outlined: true,
+              enabled: hasText,
+              loading: busy,
+              loadingText: 'GENERATING...',
+              onTap: () => _generate(context, provider, regenerate: true),
+            ),
+            AiFab(
+              label: 'COPY',
+              enabled: !busy,
+              onTap: () async {
+                await Clipboard.setData(
+                  ClipboardData(text: provider.generatedContent),
+                );
+                if (context.mounted) {
+                  AppToast.show(
+                    context,
+                    'Content copied',
+                    type: ToastType.success,
+                  );
+                }
+              },
+            ),
+            if (fromEditor)
+              AiFab(
+                label: 'ADD TEXT',
+                enabled: !busy,
+                onTap: () {
+                  final text = provider.generatedContent.trim();
+                  if (text.isEmpty) return;
+                  Navigator.pop(context, text);
+                },
+              ),
+          ],
+        );
+      },
+    );
+  }
+
+  Future<void> _generate(
+      BuildContext context,
+      AiHubProvider provider, {
+        required bool regenerate,
+      }) async {
+    FocusScope.of(context).unfocus();
+    if (regenerate) {
+      await provider.regenerateContent();
+    } else {
+      await provider.generateContent();
+    }
+    final err = provider.contentErrorMessage;
+    if (err != null && context.mounted) {
+      AppToast.show(context, err, type: ToastType.error);
+    }
   }
 
   /// Same credits badge as every other AI screen.
@@ -91,7 +176,7 @@ class _AiHubView extends StatelessWidget {
             width: 80,
             height: 80,
             alignment: Alignment.center,
-            child: Image.asset("assets/images/caption.png"),
+            child: Image.asset("assets/images/translate.png"),
           ),
         ),
         Center(
@@ -180,7 +265,6 @@ class _AiHubView extends StatelessWidget {
                 controller: provider.promptController,
                 minLines: 4,
                 maxLines: 6,
-                onChanged: (_) {},
                 decoration: InputDecoration(
                   hintText: 'Describe your idea, product, or campaign...',
                   hintStyle: TextStyle(
@@ -218,44 +302,6 @@ class _AiHubView extends StatelessWidget {
                       value: provider.language,
                       items: const ['Language', 'English', 'Tamil', 'Hindi'],
                       onChanged: provider.setLanguage,
-                    ),
-                    const Spacer(),
-                    InkWell(
-                      onTap: provider.isGenerating
-                          ? null
-                          : () async {
-                        FocusScope.of(context).unfocus();
-                        await provider.generateContent();
-                        final err = provider.contentErrorMessage;
-                        if (err != null && context.mounted) {
-                          AppToast.show(
-                            context,
-                            err,
-                            type: ToastType.error,
-                          );
-                        }
-                      },
-                      child: Container(
-                        width: 27,
-                        height: 25,
-                        decoration: BoxDecoration(
-                          color: _red.withValues(alpha: .42),
-                          borderRadius: BorderRadius.circular(7),
-                        ),
-                        child: provider.isGenerating
-                            ? const Padding(
-                          padding: EdgeInsets.all(6),
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: _red,
-                          ),
-                        )
-                            : const Icon(
-                          Icons.play_arrow,
-                          color: _red,
-                          size: 20,
-                        ),
-                      ),
                     ),
                   ],
                 ),
@@ -310,7 +356,7 @@ class _AiHubView extends StatelessWidget {
             ),
           )
         else
-          _resultCard(context, provider),
+          _resultCard(provider),
       ],
     );
   }
@@ -349,7 +395,7 @@ class _AiHubView extends StatelessWidget {
     );
   }
 
-  Widget _resultCard(BuildContext context, AiHubProvider provider) {
+  Widget _resultCard(AiHubProvider provider) {
     return Container(
       padding: const EdgeInsets.all(8),
       decoration: BoxDecoration(
@@ -384,104 +430,6 @@ class _AiHubView extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton(
-                  onPressed: provider.isGenerating
-                      ? null
-                      : () async {
-                    await provider.regenerateContent();
-                    final err = provider.contentErrorMessage;
-                    if (err != null && context.mounted) {
-                      AppToast.show(context, err, type: ToastType.error);
-                    }
-                  },
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: _red,
-                    side: const BorderSide(color: _red),
-                    minimumSize: const Size(0, 37),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    padding: EdgeInsets.zero,
-                  ),
-                  child: AppText(
-                    'REGENERATE',
-                    style: TextStyle(
-                      fontSize: AppFontSize.fontSize10,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 7),
-              Expanded(
-                child: ElevatedButton(
-                  onPressed: () async {
-                    await Clipboard.setData(
-                      ClipboardData(text: provider.generatedContent),
-                    );
-                    if (context.mounted) {
-                      AppToast.show(
-                        context,
-                        'Content copied',
-                        type: ToastType.success,
-                      );
-                    }
-                  },
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: _red,
-                    foregroundColor: Colors.white,
-                    minimumSize: const Size(0, 37),
-                    elevation: 0,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    padding: EdgeInsets.zero,
-                  ),
-                  child: AppText(
-                    'COPY',
-                    style: TextStyle(
-                      fontSize: AppFontSize.fontSize10,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          // Only when the editor opened this tool: add the text to the canvas.
-          if (fromEditor) ...[
-            const SizedBox(height: 7),
-            SizedBox(
-              height: 37,
-              child: ElevatedButton(
-                onPressed: () {
-                  final text = provider.generatedContent.trim();
-                  if (text.isEmpty) return;
-                  Navigator.pop(context, text);
-                },
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: _red,
-                  foregroundColor: Colors.white,
-                  elevation: 0,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  padding: EdgeInsets.zero,
-                ),
-                child: AppText(
-                  'ADD TEXT',
-                  style: TextStyle(
-                    fontSize: AppFontSize.fontSize10,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-            ),
-          ],
         ],
       ),
     );

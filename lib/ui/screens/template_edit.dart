@@ -3195,7 +3195,14 @@ class _EditorViewState extends State<EditorView> {
     );
   }
 
-  void _addTextCentered(EditorProvider provider, String text) {
+  /// [fitToCanvas]: long text (AI content) wraps inside 80% of the page width
+  /// and its font shrinks until the whole box fits in 80% of the page height,
+  /// so nothing goes outside the canvas.
+  void _addTextCentered(
+    EditorProvider provider,
+    String text, {
+    bool fitToCanvas = false,
+  }) {
     provider.addText(initialText: text);
     final textItems = provider.items
         .where((item) => item.type == 'text' || item.type == 'textbox')
@@ -3212,7 +3219,33 @@ class _EditorViewState extends State<EditorView> {
     // follows (same thing the side handles do when dragged).
     final scale = item.scale.isFinite && item.scale > 0 ? item.scale : 1.0;
     final targetW = canvasW * 0.8;
-    final needsWrap = item.width * scale > targetW;
+    final needsWrap = fitToCanvas || item.width * scale > targetW;
+
+    if (fitToCanvas) {
+      final maxH = canvasH * 0.8;
+      provider.updateItemTransform(
+        id,
+        width: targetW / scale,
+        clampToFrame: false,
+        wrapText: true,
+      );
+      for (var i = 0; i < 8; i++) {
+        final cur = provider.items.firstWhere((e) => e.id == id);
+        final b = EditableItemWidget.measureTextBox(
+          cur,
+          provider,
+          widthOverride: targetW / scale,
+          forceWrap: true,
+        );
+        final h = b.height * scale;
+        if (h <= maxH || cur.fontSize <= 12) break;
+        final next = (cur.fontSize * math.sqrt(maxH / h) * 0.97)
+            .clamp(12.0, 300.0)
+            .toDouble();
+        if ((cur.fontSize - next).abs() < 0.5) break;
+        provider.updateFontSize(id, next);
+      }
+    }
 
     if (needsWrap) {
       provider.updateItemTransform(
@@ -7632,7 +7665,7 @@ class _EditorViewState extends State<EditorView> {
     if (!mounted || result is! String || result.trim().isEmpty) return;
 
     if (returnsText) {
-      _addTextCentered(provider, result.trim());
+      _addTextCentered(provider, result.trim(), fitToCanvas: true);
       _toast('Text added to editor', ToastType.success);
       return;
     }

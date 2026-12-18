@@ -4,8 +4,8 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:mmb_app/component/ai_app_bar.dart';
 import 'package:mmb_app/component/custom_widget.dart';
 import 'package:mmb_app/network/provider/ai_hub_provider.dart';
-import 'package:mmb_app/ui/screens/widget/ai_design_widget.dart';
 import 'package:mmb_app/ui/screens/widget/ai_credit_gate.dart';
+import 'package:mmb_app/ui/screens/widget/ai_fab.dart';
 import 'package:mmb_app/utils/theme/app.colors.dart';
 import 'package:mmb_app/utils/theme/app.fonts.dart';
 import 'package:provider/provider.dart';
@@ -97,6 +97,7 @@ class _CreateLogoViewState extends State<_CreateLogoView> {
   }
 
   Future<void> _onGenerate() async {
+    FocusScope.of(context).unfocus();
     final provider = context.read<AiHubProvider>();
     // Credits finished -> plan screen.
     if (!await ensureAiCredits(context, provider) || !mounted) return;
@@ -159,6 +160,58 @@ class _CreateLogoViewState extends State<_CreateLogoView> {
     }
   }
 
+  Widget _fab(AiHubProvider p) {
+    return ValueListenableBuilder<TextEditingValue>(
+      valueListenable: p.logoTaglineController,
+      builder: (context, value, _) {
+        // Enabled after a tagline is typed, or when "Generate using AI"
+        // is ticked (then the AI writes the tagline).
+        final canGenerate =
+            value.text.trim().isNotEmpty || p.generateTaglineWithAi;
+        final hasLogo = p.generatedLogoUrl != null;
+
+        if (!hasLogo) {
+          return AiFabBar(
+            children: [
+              AiFab(
+                label: 'GENERATE',
+                enabled: canGenerate,
+                loading: p.isGeneratingLogo,
+                loadingText: 'GENERATING...',
+                onTap: _onGenerate,
+              ),
+            ],
+          );
+        }
+
+        return AiFabBar(
+          children: [
+            AiFab(
+              label: 'REGENERATE',
+              outlined: true,
+              enabled: canGenerate,
+              loading: p.isGeneratingLogo,
+              loadingText: 'GENERATING...',
+              onTap: _onGenerate,
+            ),
+            AiFab(
+              label: 'DOWNLOAD',
+              enabled: !p.isGeneratingLogo,
+              loading: _downloading,
+              onTap: _onDownload,
+            ),
+            if (widget.fromEditor)
+              AiFab(
+                label: 'ADD TO EDITOR',
+                enabled: !p.isGeneratingLogo,
+                onTap: () => Navigator.pop(context, p.generatedLogoUrl),
+              ),
+          ],
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = context.watch<AiHubProvider>();
@@ -172,10 +225,12 @@ class _CreateLogoViewState extends State<_CreateLogoView> {
         },
         trailing: _creditsBadge(p),
       ),
+      floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
+      floatingActionButton: _fab(p),
       body: SafeArea(
         child: SingleChildScrollView(
           controller: _scrollController,
-          padding: EdgeInsets.symmetric(horizontal: 20.w, vertical: 12.h),
+          padding: EdgeInsets.fromLTRB(20.w, 12.h, 20.w, kAiFabSpace),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -215,39 +270,6 @@ class _CreateLogoViewState extends State<_CreateLogoView> {
               _sectionTitle('Preferred Brand Colors', '(Choose up to 2)'),
               SizedBox(height: 12.h),
               _colorGrid(p),
-              SizedBox(height: 22.h),
-
-              SizedBox(
-                width: double.infinity,
-                height: 52.h,
-                child: ElevatedButton(
-                  onPressed: p.isGeneratingLogo ? null : _onGenerate,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: _kRed,
-                    disabledBackgroundColor: _kRed.withValues(alpha: 0.6),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14.r),
-                    ),
-                  ),
-                  child: p.isGeneratingLogo
-                      ? SizedBox(
-                    width: 22.w,
-                    height: 22.w,
-                    child: const CircularProgressIndicator(
-                      strokeWidth: 2.5,
-                      color: Colors.white,
-                    ),
-                  )
-                      : AppText(
-                    'GENERATE',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 16.sp,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-              ),
 
               if (p.generatedLogoUrl != null) ...[
                 SizedBox(height: 20.h),
@@ -267,70 +289,7 @@ class _CreateLogoViewState extends State<_CreateLogoView> {
                     ),
                   ),
                 ),
-                SizedBox(height: 14.h),
-                SizedBox(
-                  width: double.infinity,
-                  height: 50.h,
-                  child: OutlinedButton.icon(
-                    onPressed: _downloading ? null : _onDownload,
-                    style: OutlinedButton.styleFrom(
-                      side: const BorderSide(color: _kRed),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14.r),
-                      ),
-                    ),
-                    icon: _downloading
-                        ? SizedBox(
-                      width: 18.w,
-                      height: 18.w,
-                      child: const CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: _kRed,
-                      ),
-                    )
-                        : Icon(
-                      Icons.download_rounded,
-                      color: _kRed,
-                      size: 20.sp,
-                    ),
-                    label: Text(
-                      'DOWNLOAD',
-                      style: TextStyle(
-                        color: _kRed,
-                        fontSize: 15.sp,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                ),
-                // Only when the editor opened this tool.
-                if (widget.fromEditor) ...[
-                  SizedBox(height: 10.h),
-                  SizedBox(
-                    width: double.infinity,
-                    height: 50.h,
-                    child: ElevatedButton(
-                      onPressed: () =>
-                          Navigator.pop(context, p.generatedLogoUrl),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: _kRed,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14.r),
-                        ),
-                      ),
-                      child: AppText(
-                        'ADD TO EDITOR',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 15.sp,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
               ],
-              SizedBox(height: 16.h),
             ],
           ),
         ),

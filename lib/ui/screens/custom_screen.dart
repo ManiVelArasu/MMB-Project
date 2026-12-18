@@ -38,9 +38,29 @@ class _CustomCreateBody extends StatelessWidget {
     return Consumer<CustomScreenProvider>(
       builder: (context, provider, child) {
         if (provider.isLoadingPlans) {
-          return Scaffold(
-            backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-            body: const Center(child: CircularProgressIndicator()),
+          // Same scaffold / app bar / background, shimmer in place of content.
+          return CommonScaffold(
+            isDarkMode: isDark,
+            extendBodyBehindAppBar: true,
+            appBar: PreferredSize(
+              preferredSize: Size.fromHeight(70.h),
+              child: const HomeCustomAppBar(),
+            ),
+            body: Stack(
+              children: [
+                Positioned(
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  height: 300.h,
+                  child: _createBackground(
+                    isDark,
+                    Theme.of(context).scaffoldBackgroundColor,
+                  ),
+                ),
+                SafeArea(child: _buildSkeleton(isDark, size)),
+              ],
+            ),
           );
         }
         if (provider.plansErrorMessage != null && provider.plansData == null) {
@@ -235,6 +255,97 @@ class _CustomCreateBody extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+
+  // ───────────────────────── shimmer skeleton ─────────────────────────
+
+  Widget _skeletonBox(double w, double h, double r) => Container(
+    width: w,
+    height: h,
+    decoration: BoxDecoration(
+      color: Colors.white, // replaced by the shimmer gradient
+      borderRadius: BorderRadius.circular(r),
+    ),
+  );
+
+  Widget _skeletonHeader() {
+    return Row(
+      children: [
+        _skeletonBox(30.w, 30.w, 15.w),
+        SizedBox(width: 8.w),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _skeletonBox(130.w, 14.h, 6.r),
+              SizedBox(height: 6.h),
+              _skeletonBox(190.w, 10.h, 5.r),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// Same layout as the loaded screen: search bar, size row, AI HUB grid.
+  Widget _buildSkeleton(bool isDark, Size size) {
+    return _Shimmer(
+      base: isDark ? const Color(0xFF2A2A2A) : const Color(0xFFE6E6E6),
+      highlight: isDark ? const Color(0xFF3F3F3F) : const Color(0xFFF7F7F7),
+      child: SingleChildScrollView(
+        physics: const NeverScrollableScrollPhysics(),
+        child: Padding(
+          padding: EdgeInsets.symmetric(
+            horizontal: size.width * 0.04,
+            vertical: 6.h,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _skeletonBox(double.infinity, 44.h, 12.r),
+              SizedBox(height: 12.h),
+              _skeletonHeader(),
+              SizedBox(height: 10.h),
+              SizedBox(
+                height: 150.h,
+                child: ListView.builder(
+                  scrollDirection: Axis.horizontal,
+                  physics: const NeverScrollableScrollPhysics(),
+                  itemCount: 5,
+                  itemBuilder: (_, i) => Align(
+                    alignment: Alignment.bottomCenter,
+                    child: Padding(
+                      padding: EdgeInsets.only(right: 12.w),
+                      child: _skeletonBox(
+                        88.w,
+                        (i.isEven ? 140 : 120).h,
+                        12.r,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              SizedBox(height: 12.h),
+              _skeletonHeader(),
+              SizedBox(height: 16.h),
+              GridView.builder(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                itemCount: 6,
+                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: 2,
+                  crossAxisSpacing: 12.w,
+                  mainAxisSpacing: 12.h,
+                  childAspectRatio: 0.82,
+                ),
+                itemBuilder: (_, __) => _skeletonBox(double.infinity, 0, 16.r),
+              ),
+              SizedBox(height: 20.h),
+            ],
+          ),
+        ),
+      ),
     );
   }
 
@@ -990,4 +1101,66 @@ Widget _createBackground(bool isDark, Color scaffoldColor) {
     fit: BoxFit.cover,
     alignment: Alignment.topCenter,
   );
+}
+// ───────────────────────── shimmer (no package) ─────────────────────────
+
+/// Sweeps a light band over every shape inside [child].
+class _Shimmer extends StatefulWidget {
+  const _Shimmer({
+    required this.child,
+    required this.base,
+    required this.highlight,
+  });
+
+  final Widget child;
+  final Color base;
+  final Color highlight;
+
+  @override
+  State<_Shimmer> createState() => _ShimmerState();
+}
+
+class _ShimmerState extends State<_Shimmer>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1400),
+  )..repeat();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _controller,
+      child: widget.child,
+      builder: (context, child) {
+        return ShaderMask(
+          blendMode: BlendMode.srcATop,
+          shaderCallback: (rect) => LinearGradient(
+            begin: Alignment.centerLeft,
+            end: Alignment.centerRight,
+            colors: [widget.base, widget.highlight, widget.base],
+            stops: const [0.35, 0.5, 0.65],
+            transform: _SlideGradient(_controller.value * 2 - 1),
+          ).createShader(rect),
+          child: child,
+        );
+      },
+    );
+  }
+}
+
+class _SlideGradient extends GradientTransform {
+  const _SlideGradient(this.percent);
+
+  final double percent;
+
+  @override
+  Matrix4? transform(Rect bounds, {TextDirection? textDirection}) =>
+      Matrix4.translationValues(bounds.width * percent, 0.0, 0.0);
 }

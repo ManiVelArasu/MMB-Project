@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:mmb_app/component/ai_app_bar.dart';
 import 'package:mmb_app/component/app_toast.dart';
 import 'package:mmb_app/component/custom_widget.dart';
+import 'package:mmb_app/ui/screens/widget/ai_fab.dart';
 import 'package:mmb_app/utils/theme/app.colors.dart';
-import 'package:mmb_app/widgets/button_widget.dart';
 import 'package:provider/provider.dart';
 
 import '../../network/provider/ai_hub_provider.dart';
@@ -35,7 +35,6 @@ class AiImageGeneratorScreen extends StatefulWidget {
 
 class _AiImageGeneratorScreenState extends State<AiImageGeneratorScreen> {
   static const Color accent = Color(0xFFF51F25);
-  static const Color accentFaded = Color(0xFFF9A6A9);
   static const Color borderColor = Color(0xFFFFE4E6);
   static const Color chipBg = Color(0xFFF5F5F5);
 
@@ -61,9 +60,12 @@ class _AiImageGeneratorScreenState extends State<AiImageGeneratorScreen> {
             onBack: () => Navigator.pop(context),
             trailing: _creditsBadge(provider),
           ),
+          floatingActionButtonLocation:
+          FloatingActionButtonLocation.centerFloat,
+          floatingActionButton: _fab(provider),
           body: SafeArea(
             child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(16, 20, 16, 24),
+              padding: const EdgeInsets.fromLTRB(16, 20, 16, kAiFabSpace),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -76,6 +78,63 @@ class _AiImageGeneratorScreenState extends State<AiImageGeneratorScreen> {
               ),
             ),
           ),
+        );
+      },
+    );
+  }
+
+  // ───────────────────────── floating buttons ─────────────────────────
+
+  Widget _fab(AiHubProvider provider) {
+    return ValueListenableBuilder<TextEditingValue>(
+      valueListenable: provider.promptImageController,
+      builder: (context, value, _) {
+        final hasText = value.text.trim().isNotEmpty;
+        final hasImage = provider.hasGeneratedImage;
+        final busy = provider.isGeneratingImage;
+
+        // No image yet: only GENERATE (disabled until the user types).
+        if (!hasImage && !busy) {
+          return AiFabBar(
+            children: [
+              AiFab(
+                label: 'GENERATE',
+                creditText: '1 Credit',
+                enabled: hasText,
+                onTap: () => _generate(context, provider),
+              ),
+            ],
+          );
+        }
+
+        return AiFabBar(
+          children: [
+            AiFab(
+              label: 'REGENERATE',
+              creditText: '1 Credit',
+              outlined: true,
+              enabled: hasText && !busy,
+              loading: busy,
+              loadingText: 'GENERATING...',
+              onTap: () => _generate(context, provider),
+            ),
+            AiFab(
+              label: 'DOWNLOAD',
+              enabled: !busy,
+              loading: provider.isDownloading,
+              onTap: () => _download(context, provider),
+            ),
+            if (widget.fromEditor)
+              AiFab(
+                label: 'ADD TO EDITOR',
+                enabled: !busy,
+                onTap: () {
+                  final url = provider.generatedImageUrl;
+                  if (url == null || url.isEmpty) return;
+                  Navigator.pop(context, url);
+                },
+              ),
+          ],
         );
       },
     );
@@ -114,7 +173,7 @@ class _AiImageGeneratorScreenState extends State<AiImageGeneratorScreen> {
       children: [
         Row(
           children: [
-            Image.asset('assets/images/ai+image.png', width: 64, height: 64),
+            Image.asset('assets/images/magic_media.png', width: 64, height: 64),
             const SizedBox(width: 12),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
@@ -182,23 +241,6 @@ class _AiImageGeneratorScreenState extends State<AiImageGeneratorScreen> {
             style: TextStyle(color: accent, fontSize: AppFontSize.fontSize12),
           ),
         ],
-        const SizedBox(height: 14),
-        // Faded until the user types something, like the web.
-        ValueListenableBuilder<TextEditingValue>(
-          valueListenable: provider.promptImageController,
-          builder: (context, value, _) {
-            final enabled = value.text.trim().isNotEmpty;
-            return _primaryButton(
-              label: 'GENERATE',
-              creditText: '1 Credit',
-              icon: 'assets/images/star.png',
-              enabled: enabled,
-              loading: provider.isGeneratingImage,
-              loadingText: 'GENERATING...',
-              onTap: () => _generate(context, provider),
-            );
-          },
-        ),
         const SizedBox(height: 10),
         _disclaimer(),
       ],
@@ -335,78 +377,33 @@ class _AiImageGeneratorScreenState extends State<AiImageGeneratorScreen> {
     final hasImage = provider.hasGeneratedImage;
     final busy = provider.isGeneratingImage;
 
-    return Column(
+    return AspectRatio(
       key: _resultKey,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        AspectRatio(
-          aspectRatio: _ratioValue(
-            hasImage && !busy
-                ? provider.generatedImageRatio
-                : provider.selectedRatio,
-          ),
-          child: Container(
-            clipBehavior: Clip.antiAlias,
-            decoration: BoxDecoration(
-              border: Border.all(color: borderColor),
-              borderRadius: BorderRadius.circular(14),
-            ),
-            child: busy
-                ? const Center(child: CircularProgressIndicator(color: accent))
-                : hasImage
-                ? Image.network(
-              provider.generatedImageUrl!,
-              fit: BoxFit.contain,
-              loadingBuilder: (context, child, progress) =>
-              progress == null
-                  ? child
-                  : const Center(
-                child: CircularProgressIndicator(color: accent),
-              ),
-              errorBuilder: (context, error, stack) =>
-                  _placeholder('Unable to load the image.'),
-            )
-                : _placeholder('Your generated image will appear here.'),
-          ),
+      aspectRatio: _ratioValue(
+        hasImage && !busy ? provider.generatedImageRatio : provider.selectedRatio,
+      ),
+      child: Container(
+        clipBehavior: Clip.antiAlias,
+        decoration: BoxDecoration(
+          border: Border.all(color: borderColor),
+          borderRadius: BorderRadius.circular(14),
         ),
-        const SizedBox(height: 14),
-        Row(
-          children: [
-            Expanded(
-              flex: 3,
-              child: _outlinedButton(
-                label: 'REGENERATE',
-                creditText: '1 Credit',
-                enabled: hasImage && !busy,
-                onTap: () => _generate(context, provider),
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              flex: 2,
-              child: _primaryButton(
-                label: 'DOWNLOAD',
-                enabled: hasImage && !busy,
-                loading: provider.isDownloading,
-                onTap: () => _download(context, provider),
-              ),
-            ),
-          ],
-        ),
-        // Only when the editor opened this tool.
-        if (widget.fromEditor) ...[
-          const SizedBox(height: 10),
-          _primaryButton(
-            label: 'ADD TO EDITOR',
-            enabled: hasImage && !busy,
-            onTap: () {
-              final url = provider.generatedImageUrl;
-              if (url == null || url.isEmpty) return;
-              Navigator.pop(context, url);
-            },
+        child: busy
+            ? const Center(child: CircularProgressIndicator(color: accent))
+            : hasImage
+            ? Image.network(
+          provider.generatedImageUrl!,
+          fit: BoxFit.contain,
+          loadingBuilder: (context, child, progress) => progress == null
+              ? child
+              : const Center(
+            child: CircularProgressIndicator(color: accent),
           ),
-        ],
-      ],
+          errorBuilder: (context, error, stack) =>
+              _placeholder('Unable to load the image.'),
+        )
+            : _placeholder('Your generated image will appear here.'),
+      ),
     );
   }
 
@@ -461,68 +458,6 @@ class _AiImageGeneratorScreenState extends State<AiImageGeneratorScreen> {
       overlay,
       saved ? 'Image saved to gallery' : 'Failed to save image',
       type: saved ? ToastType.success : ToastType.error,
-    );
-  }
-
-  // ───────────────────────── buttons ─────────────────────────
-
-  Widget _primaryButton({
-    required String label,
-    String? creditText,
-    String? icon,
-    bool enabled = true,
-    bool loading = false,
-    String? loadingText,
-    required VoidCallback onTap,
-  }) {
-    return ButtonWidget(
-      buttonPress: enabled ? onTap : () {},
-      width: double.infinity,
-      height: 46,
-      title: label,
-      subTitle: creditText,
-      icon: icon,
-      isLeftIconVisible: icon != null,
-      iconHeight: 16,
-      iconWidth: 16,
-      isLoading: loading,
-      loadingText: loadingText,
-      textStyle: TextStyle(
-        color: Colors.white,
-        fontSize: AppFontSize.fontSize13,
-        fontWeight: FontWeight.w700,
-      ),
-      decoration: BoxDecoration(
-        color: enabled && !loading ? accent : accentFaded,
-        borderRadius: BorderRadius.circular(8),
-      ),
-    );
-  }
-
-  Widget _outlinedButton({
-    required String label,
-    String? creditText,
-    bool enabled = true,
-    required VoidCallback onTap,
-  }) {
-    final color = enabled ? accent : accentFaded;
-    return ButtonWidget(
-      buttonPress: enabled ? onTap : () {},
-      width: double.infinity,
-      height: 46,
-      title: label,
-      subTitle: creditText,
-      loaderColor: accent,
-      textStyle: TextStyle(
-        color: color,
-        fontSize: AppFontSize.fontSize13,
-        fontWeight: FontWeight.w700,
-      ),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        border: Border.all(color: color),
-        borderRadius: BorderRadius.circular(8),
-      ),
     );
   }
 }

@@ -36,6 +36,81 @@ class _EditProfileView extends StatefulWidget {
 
 class _EditProfileViewState extends State<_EditProfileView> {
   bool _getMeInitialized = false;
+
+  // Snapshot of every editable field right after the API data is loaded.
+  // null = data not loaded yet (nothing can be "changed").
+  String? _baseline;
+
+  String _signature(EditPhotoProvider p) => [
+    p.emailController.text.trim(),
+    p.contactController.text.trim(),
+    p.whatsappController.text.trim(),
+    p.facebookController.text.trim(),
+    p.instagramController.text.trim(),
+    p.twitterController.text.trim(),
+    p.youtubeController.text.trim(),
+    p.linkedinController.text.trim(),
+    p.businessNameController.text.trim(),
+    p.industryController.text.trim(),
+    p.descriptionController.text.trim(),
+    p.altContactController.text.trim(),
+    p.websiteController.text.trim(),
+    p.cityController.text.trim(),
+    p.stateController.text.trim(),
+    p.addressController.text.trim(),
+    p.latitudeController.text.trim(),
+    p.longitudeController.text.trim(),
+    p.profilePhotoS3Key,
+    p.logoS3Key,
+    p.selectedImage?.path ?? '',
+  ].join('|');
+
+  void _captureBaseline() {
+    if (!mounted) return;
+    _baseline = _signature(context.read<EditPhotoProvider>());
+  }
+
+  bool _hasChanges(EditPhotoProvider p) =>
+      _baseline != null && _signature(p) != _baseline;
+
+  /// Back pressed: unsaved changes -> ask Save / Leave.
+  Future<void> _handleBack() async {
+    final provider = context.read<EditPhotoProvider>();
+    if (provider.isSaving || provider.isUploadingImage) return;
+
+    if (!_hasChanges(provider)) {
+      Navigator.pop(context);
+      return;
+    }
+
+    final choice = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Save changes?'),
+        content: const Text(
+          'You have unsaved changes. Do you want to save them before leaving?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, 'leave'),
+            child: const Text('Leave', style: TextStyle(color: Colors.red)),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, 'save'),
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+
+    if (!mounted) return;
+    if (choice == 'save') {
+      // Calls the API; closes the screen on success, stays on error.
+      await _saveProfile();
+    } else if (choice == 'leave') {
+      Navigator.pop(context);
+    }
+  }
   @override
   void initState() {
     super.initState();
@@ -103,6 +178,7 @@ class _EditProfileViewState extends State<_EditProfileView> {
         WidgetsBinding.instance.addPostFrameCallback((_) async {
           if (!mounted) return;
           await context.read<EditPhotoProvider>().setBusinessApiData(business);
+          _captureBaseline();
         });
       } else if (accountType == "personal" && me != null) {
         _getMeInitialized = true;
@@ -110,6 +186,7 @@ class _EditProfileViewState extends State<_EditProfileView> {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (!mounted) return;
           context.read<EditPhotoProvider>().setGetMeData(me);
+          _captureBaseline();
         });
       }
     }
@@ -234,7 +311,7 @@ class _EditProfileViewState extends State<_EditProfileView> {
     } else {
       debugPrint(
         "❌ Profile update failed: "
-        "${provider.saveError}",
+            "${provider.saveError}",
       );
 
       AppToast.show(
@@ -251,18 +328,29 @@ class _EditProfileViewState extends State<_EditProfileView> {
     final accountType = provider.provider.me?.data.accountType?.toLowerCase();
     final isPersonal = accountType == "personal";
 
-    return Scaffold(
-      appBar: CustomAppBar(title: "Edit Photo", showRightIcon: false),
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _handleBack();
+      },
+      child: Scaffold(
+        appBar: CustomAppBar(
+          title: "Edit Photo",
+          showRightIcon: false,
+          // The arrow used to call Navigator.pop directly and skip PopScope.
+          onBackPressed: _handleBack,
+        ),
 
-      body: SafeArea(
-        child: SingleChildScrollView(
-          physics: const BouncingScrollPhysics(),
+        body: SafeArea(
+          child: SingleChildScrollView(
+            physics: const BouncingScrollPhysics(),
 
-          padding: EdgeInsets.symmetric(horizontal: 20.w, vertical: 12.h),
+            padding: EdgeInsets.symmetric(horizontal: 20.w, vertical: 12.h),
 
-          child: isPersonal
-              ? _buildPersonalContent(provider)
-              : _buildBusinessContent(provider),
+            child: isPersonal
+                ? _buildPersonalContent(provider)
+                : _buildBusinessContent(provider),
+          ),
         ),
       ),
     );
@@ -384,8 +472,8 @@ class _EditProfileViewState extends State<_EditProfileView> {
     final meData = provider.provider.me?.data;
     final String personalNameSource =
         (meData?.toJson()['fullName'] as String?) ??
-        (meData?.toJson()['name'] as String?) ??
-        provider.emailController.text.trim();
+            (meData?.toJson()['name'] as String?) ??
+            provider.emailController.text.trim();
     final String initialLetter = _getFirstLetter(
       personalNameSource,
       fallback: 'P',
@@ -394,7 +482,7 @@ class _EditProfileViewState extends State<_EditProfileView> {
     final bool hasPhoto =
         (provider.selectedImage != null &&
             provider.selectedImage!.existsSync()) ||
-        provider.profilePhotoS3Key.isNotEmpty;
+            provider.profilePhotoS3Key.isNotEmpty;
 
     return Stack(
       clipBehavior: Clip.none,
@@ -412,29 +500,29 @@ class _EditProfileViewState extends State<_EditProfileView> {
             ),
             child: provider.isUploadingImage
                 ? Center(
-                    child: SizedBox(
-                      height: 24.h,
-                      width: 24.w,
-                      child: const CircularProgressIndicator(strokeWidth: 2.5),
-                    ),
-                  )
+              child: SizedBox(
+                height: 24.h,
+                width: 24.w,
+                child: const CircularProgressIndicator(strokeWidth: 2.5),
+              ),
+            )
                 : provider.selectedImage != null &&
-                      provider.selectedImage!.existsSync()
+                provider.selectedImage!.existsSync()
                 ? Image.file(
-                    provider.selectedImage!,
-                    width: double.infinity,
-                    height: double.infinity,
-                    fit: BoxFit.cover,
-                  )
+              provider.selectedImage!,
+              width: double.infinity,
+              height: double.infinity,
+              fit: BoxFit.cover,
+            )
                 : provider.profilePhotoS3Key.isNotEmpty
                 ? Image.network(
-                    getS3ImageUrl(provider.profilePhotoS3Key),
-                    width: double.infinity,
-                    height: double.infinity,
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, __, ___) =>
-                        _buildInitialAvatar(initialLetter),
-                  )
+              getS3ImageUrl(provider.profilePhotoS3Key),
+              width: double.infinity,
+              height: double.infinity,
+              fit: BoxFit.cover,
+              errorBuilder: (_, __, ___) =>
+                  _buildInitialAvatar(initialLetter),
+            )
                 : _buildInitialAvatar(initialLetter),
           ),
         ),
@@ -466,9 +554,9 @@ class _EditProfileViewState extends State<_EditProfileView> {
   }
 
   Widget _buildPersonalMobileField(
-    EditPhotoProvider provider,
-    BuildContext context,
-  ) {
+      EditPhotoProvider provider,
+      BuildContext context,
+      ) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -875,10 +963,10 @@ class _EditProfileViewState extends State<_EditProfileView> {
         : provider.profilePhotoS3Key;
 
     final String businessNameSource =
-        provider.businessNameController.text.trim().isNotEmpty
+    provider.businessNameController.text.trim().isNotEmpty
         ? provider.businessNameController.text.trim()
         : (provider.provider.business?.toJson()['businessName'] as String?) ??
-              '';
+        '';
     final String initialLetter = _getFirstLetter(
       businessNameSource,
       fallback: 'B',
@@ -901,31 +989,31 @@ class _EditProfileViewState extends State<_EditProfileView> {
             clipBehavior: Clip.antiAlias,
             child: provider.isUploadingImage
                 ? Center(
-                    child: SizedBox(
-                      height: 24.h,
-                      width: 24.w,
-                      child: const CircularProgressIndicator(strokeWidth: 2.5),
-                    ),
-                  )
+              child: SizedBox(
+                height: 24.h,
+                width: 24.w,
+                child: const CircularProgressIndicator(strokeWidth: 2.5),
+              ),
+            )
                 : provider.selectedImage != null &&
-                      provider.selectedImage!.existsSync()
+                provider.selectedImage!.existsSync()
                 ? Image.file(
-                    provider.selectedImage!,
-                    width: double.infinity,
-                    height: double.infinity,
-                    fit: BoxFit.contain, // cover -> contain
-                    filterQuality: FilterQuality.high,
-                  )
+              provider.selectedImage!,
+              width: double.infinity,
+              height: double.infinity,
+              fit: BoxFit.contain, // cover -> contain
+              filterQuality: FilterQuality.high,
+            )
                 : imageKey.isNotEmpty
                 ? Image.network(
-                    getS3ImageUrl(imageKey),
-                    width: double.infinity,
-                    height: double.infinity,
-                    fit: BoxFit.contain, // cover -> contain
-                    filterQuality: FilterQuality.high,
-                    errorBuilder: (_, __, ___) =>
-                        _buildInitialAvatar(initialLetter),
-                  )
+              getS3ImageUrl(imageKey),
+              width: double.infinity,
+              height: double.infinity,
+              fit: BoxFit.contain, // cover -> contain
+              filterQuality: FilterQuality.high,
+              errorBuilder: (_, __, ___) =>
+                  _buildInitialAvatar(initialLetter),
+            )
                 : _buildInitialAvatar(initialLetter),
           ),
         ),

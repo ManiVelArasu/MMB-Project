@@ -365,21 +365,20 @@ class _HomeScreenView extends StatelessWidget {
       SearchProvider searchProvider,
       bool isLandscape,
       ) {
-    final bar = Hero(
-      tag: 'search_bar_hero',
-      child: Material(
-        color: Colors.transparent,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: () => Navigator.pushNamed(context, '/SearchScreen'),
-          child: AbsorbPointer(
-            child: CustomSearchBar(
-              hintText: "Search templates, Brand Series...",
-              prefixAsset: "assets/images/search.png",
-              suffixAsset: "assets/images/mic.png",
-              borderColor: AppColors.searchBorderColor,
-              onChanged: (_) {},
-            ),
+    // Hero removed: search screen-la duplicate FAB hero tag error vandhu
+    // home search bar hidden-a nikkuthu.
+    final bar = Material(
+      color: Colors.transparent,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => Navigator.pushNamed(context, '/SearchScreen'),
+        child: AbsorbPointer(
+          child: CustomSearchBar(
+            hintText: "Search templates, Brand Series...",
+            prefixAsset: "assets/images/search.png",
+            suffixAsset: "assets/images/mic.png",
+            borderColor: AppColors.searchBorderColor,
+            onChanged: (_) {},
           ),
         ),
       ),

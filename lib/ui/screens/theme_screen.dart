@@ -3,6 +3,7 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:mmb_app/component/custom_widget.dart';
 import 'package:mmb_app/ui/screens/search_screen.dart';
 import 'package:mmb_app/ui/screens/widget/theme_data_card.dart';
+import 'package:mmb_app/ui/shimmer/app_loading.dart';
 import 'package:mmb_app/utils/theme/app.colors.dart';
 import 'package:mmb_app/utils/theme/app.fonts.dart';
 import 'package:provider/provider.dart';
@@ -43,10 +44,29 @@ class _ThemesScreenState extends State<ThemesScreen> {
     return Consumer<ThemesScreenProvider>(
       builder: (context, provider, child) {
         if (provider.isLoadingPlans) {
-          return Scaffold(
-            backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-
-            body: const Center(child: CircularProgressIndicator()),
+          // Same scaffold / app bar / background, shimmer in place of content.
+          return CommonScaffold(
+            isDarkMode: isDark,
+            extendBodyBehindAppBar: true,
+            appBar: PreferredSize(
+              preferredSize: Size.fromHeight(70.h),
+              child: const HomeCustomAppBar(),
+            ),
+            body: Stack(
+              children: [
+                Positioned(
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  height: 300.h,
+                  child: _themesBackground(
+                    isDark,
+                    Theme.of(context).scaffoldBackgroundColor,
+                  ),
+                ),
+                SafeArea(child: _buildSkeleton(isDark, size)),
+              ],
+            ),
           );
         }
 
@@ -175,6 +195,98 @@ class _ThemesScreenState extends State<ThemesScreen> {
       },
     );
   }
+  // ───────────────────────── shimmer skeleton ─────────────────────────
+
+  Widget _skeletonSection() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            ShimmerBox(width: 32.w, height: 32.h, radius: 8.r),
+            SizedBox(width: 8.w),
+            ShimmerBox(width: 140.w, height: 16.h, radius: 6.r),
+            const Spacer(),
+            ShimmerBox(width: 50.w, height: 12.h, radius: 6.r),
+          ],
+        ),
+        SizedBox(height: 14.h),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          physics: const NeverScrollableScrollPhysics(),
+          child: Row(
+            children: List.generate(
+              3,
+                  (_) => Padding(
+                padding: EdgeInsets.only(right: 12.w),
+                child: SizedBox(
+                  width: 150.w,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      ShimmerBox(width: 150.w, height: 150.h, radius: 12.r),
+                      SizedBox(height: 8.h),
+                      ShimmerBox(width: 100.w, height: 12.h, radius: 6.r),
+                      SizedBox(height: 6.h),
+                      ShimmerBox(width: 130.w, height: 10.h, radius: 5.r),
+                      SizedBox(height: 6.h),
+                      ShimmerBox(width: 90.w, height: 10.h, radius: 5.r),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+        SizedBox(height: 24.h),
+      ],
+    );
+  }
+
+  /// Same layout as the loaded screen: title, description, badges, search
+  /// bar and the series rows.
+  Widget _buildSkeleton(bool isDark, Size size) {
+    return AppShimmer(
+      isDark: isDark,
+      child: SingleChildScrollView(
+        physics: const NeverScrollableScrollPhysics(),
+        child: Padding(
+          padding: EdgeInsets.symmetric(
+            horizontal: size.width * .04,
+            vertical: 12.h,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(child: ShimmerBox(width: 150.w, height: 22.h, radius: 8.r)),
+              SizedBox(height: 8.h),
+              Center(child: ShimmerBox(width: 280.w, height: 14.h, radius: 6.r)),
+              SizedBox(height: 6.h),
+              Center(child: ShimmerBox(width: 240.w, height: 14.h, radius: 6.r)),
+              SizedBox(height: 10.h),
+              Wrap(
+                alignment: WrapAlignment.center,
+                spacing: 4,
+                runSpacing: 4,
+                children: [
+                  ShimmerBox(width: 110.w, height: 26.h, radius: 15),
+                  ShimmerBox(width: 100.w, height: 26.h, radius: 15),
+                  ShimmerBox(width: 130.w, height: 26.h, radius: 15),
+                  ShimmerBox(width: 170.w, height: 26.h, radius: 15),
+                ],
+              ),
+              SizedBox(height: 10.h),
+              ShimmerBox(width: double.infinity, height: 44.h, radius: 12.r),
+              SizedBox(height: 20.h),
+              _skeletonSection(),
+              _skeletonSection(),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildSearchBar(BuildContext context, SearchProvider searchProvider) {
     return Hero(
       tag: 'search_bar_hero',

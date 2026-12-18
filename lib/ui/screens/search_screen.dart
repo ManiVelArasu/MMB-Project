@@ -46,6 +46,14 @@ class SearchScreen extends StatelessWidget {
   }
 }
 
+/// Hero animation illa - pass-through wrapper.
+class _HeroFree extends StatelessWidget {
+  const _HeroFree({required this.child});
+  final Widget child;
+  @override
+  Widget build(BuildContext context) => child;
+}
+
 class _SearchView extends StatefulWidget {
   const _SearchView();
 
@@ -165,8 +173,7 @@ class _SearchViewState extends State<_SearchView> {
                 SizedBox(width: 5),
                 Expanded(
                   child: _searching
-                      ? Hero(
-                    tag: 'search_bar_hero',
+                      ? _HeroFree(
                     child: Material(
                       color: Colors.transparent,
                       child: Container(
@@ -335,8 +342,7 @@ class _SearchViewState extends State<_SearchView> {
   }
 
   Widget _buildSearchBar(BuildContext context, SearchProvider searchProvider) {
-    return Hero(
-      tag: 'search_bar_hero',
+    return _HeroFree(
       child: Material(
         color: Colors.transparent,
         child: GestureDetector(

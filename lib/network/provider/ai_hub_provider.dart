@@ -220,6 +220,13 @@ class AiHubProvider extends ChangeNotifier {
   bool isUnlimitedCredits = false;
   final int creditsPerImage = 1;
 
+  /// Credits for one Change Background request.
+  static const int changeBgCredits = 5;
+
+  /// Balance is known and not enough for Change Background.
+  bool get hasNoChangeBgCredits =>
+      creditsLoaded && !isUnlimitedCredits && availableCredits < changeBgCredits;
+
   /// Text shown on screen: "--" until the API answers.
   String get creditsLabel => !creditsLoaded
       ? '--'
@@ -570,9 +577,7 @@ class AiHubProvider extends ChangeNotifier {
   }) async {
     if (isChangingBg) return null;
 
-    if (creditsLoaded &&
-        !isUnlimitedCredits &&
-        availableCredits < creditsPerImage) {
+    if (hasNoChangeBgCredits) {
       changeBgError = 'Not enough AI credits.';
       notifyListeners();
       return null;

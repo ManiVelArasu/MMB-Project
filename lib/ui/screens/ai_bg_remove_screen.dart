@@ -6,8 +6,8 @@ import 'package:mmb_app/component/app_toast.dart';
 import 'package:mmb_app/component/custom_widget.dart';
 import 'package:mmb_app/global/native_picker.dart';
 import 'package:mmb_app/ui/screens/widget/ai_credit_gate.dart';
+import 'package:mmb_app/ui/screens/widget/ai_fab.dart';
 import 'package:mmb_app/utils/theme/app.colors.dart';
-import 'package:mmb_app/widgets/button_widget.dart';
 import 'package:provider/provider.dart';
 import '../../network/provider/ai_hub_provider.dart';
 import '../../utils/theme/app.fonts.dart';
@@ -52,10 +52,17 @@ class AiRemoveBgScreen extends StatefulWidget {
 }
 
 class _AiRemoveBgScreenState extends State<AiRemoveBgScreen> {
-  static const Color accent = Color(0xFFF51F25);
+  static const Color accent = Color(0xFFEE1F25);
   static const Color borderColor = Color(0xFFE9E9E9);
+  static const Color pinkBorder = Color(0xFFFFDDE0);
   static const Color pinkBg = Color(0xFFFFF1F2);
-  static const Color pinkBorder = Color(0xFFFFD6DA);
+  static const Color pinkPill = Color(0xFFFFD9DC);
+
+  // Credits shown on the "CHANGE BACKGROUND" button of the result screen.
+  static const int _changeBgCredits = AiHubProvider.changeBgCredits;
+
+  // Height of the upload / preview card.
+  static const double _cardHeight = 300;
 
   static const List<String> _styles = [
     'Studio',
@@ -66,8 +73,6 @@ class _AiRemoveBgScreenState extends State<AiRemoveBgScreen> {
   ];
   static const List<String> _ratios = ['1:1', '4:5', '9:16', '16:9'];
 
-  // Design-only state for the "Change Background" screens.
-  // The upload / remove / download screens are driven by AiHubProvider.
   late bool _showChangeForm = widget.startWithChangeForm;
   File? _changedImage; // result of the change-background API
   final TextEditingController _promptCtrl = TextEditingController();
@@ -75,9 +80,21 @@ class _AiRemoveBgScreenState extends State<AiRemoveBgScreen> {
   String _ratio = '1:1';
   String _usedPrompt = '';
 
+  // Result screen toggle: false = "Background Removed", true = "Original".
+  bool _showOriginal = false;
+
   // true while the screen closes itself with a result (ADD TO EDITOR).
   // PopScope would otherwise block that pop on the "changed" step.
   bool _returning = false;
+
+  @override
+  void initState() {
+    super.initState();
+    // Rebuild so the floating button enables when text is typed.
+    _promptCtrl.addListener(() {
+      if (mounted) setState(() {});
+    });
+  }
 
   @override
   void dispose() {
@@ -85,8 +102,6 @@ class _AiRemoveBgScreenState extends State<AiRemoveBgScreen> {
     super.dispose();
   }
 
-  /// The form is a step to go back from only when it was opened from
-  /// the "background removed" screen.
   bool get _canCloseForm => _showChangeForm && !widget.startWithChangeForm;
 
   bool get _hasLocalStep => _canCloseForm || _changedImage != null;
@@ -126,15 +141,118 @@ class _AiRemoveBgScreenState extends State<AiRemoveBgScreen> {
               onBack: _onBack,
               trailing: _creditsBadge(provider),
             ),
+            floatingActionButtonLocation:
+            FloatingActionButtonLocation.centerFloat,
+            floatingActionButton: _fab(provider),
             body: SafeArea(
               child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(16, 20, 16, 24),
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, kAiFabSpace),
                 child: _body(context, provider),
               ),
             ),
           ),
         );
       },
+    );
+  }
+
+  // ───────────────────────── floating buttons ─────────────────────────
+
+  Widget _fab(AiHubProvider provider) {
+    // 5. changed result
+    if (_changedImage != null) {
+      final busy = provider.isChangingBg;
+      return AiFabBar(
+        children: [
+          AiFab(
+            label: 'REGENERATE',
+            creditText: '1 Credit',
+            outlined: true,
+            loading: busy,
+            loadingText: provider.changeBgStatus,
+            onTap: () {
+              final image =
+                  provider.removedBgImage ?? provider.selectedBgImage;
+              if (image == null) return;
+              _changeBackground(provider, image, _usedPrompt);
+            },
+          ),
+          AiFab(
+            label: 'DOWNLOAD',
+            enabled: !busy,
+            onTap: () => _downloadChanged(context, provider),
+          ),
+          if (widget.fromEditor)
+            AiFab(
+              label: 'ADD TO EDITOR',
+              enabled: !busy,
+              onTap: () => _addToEditor(_changedImage!.path),
+            ),
+        ],
+      );
+    }
+
+    // 4. change background form: needs an image AND prompt text
+    if (_showChangeForm) {
+      final image = provider.removedBgImage ?? provider.selectedBgImage;
+      final hasText = _promptCtrl.text.trim().isNotEmpty;
+      return AiFabBar(
+        perRow: 1,
+        children: [
+          AiFab(
+            label: 'CHANGE BACKGROUND',
+            creditText: '$_changeBgCredits Credits',
+            enabled: image != null && hasText,
+            loading: provider.isChangingBg,
+            loadingText: provider.changeBgStatus,
+            onTap: () {
+              FocusScope.of(context).unfocus();
+              if (image == null) return;
+              _changeBackground(provider, image, _promptCtrl.text.trim());
+            },
+          ),
+        ],
+      );
+    }
+
+    // 3. background removed (buttons stacked, full width)
+    if (provider.removedBgImage != null) {
+      final result = provider.removedBgImage!;
+      return AiFabBar(
+        perRow: 1,
+        children: [
+          AiFab(
+            label: 'CHANGE BACKGROUND',
+            creditText: '$_changeBgCredits Credits',
+            outlined: true,
+            onTap: () => setState(() {
+              _promptCtrl.clear();
+              _showChangeForm = true;
+            }),
+          ),
+          AiFab(label: 'DOWNLOAD', onTap: () => _download(context, provider)),
+          if (widget.fromEditor)
+            AiFab(
+              label: 'ADD TO EDITOR',
+              onTap: () => _addToEditor(result.path),
+            ),
+        ],
+      );
+    }
+
+    // 1 & 2. upload: faded until an image is picked
+    return AiFabBar(
+      perRow: 1,
+      children: [
+        AiFab(
+          label: 'REMOVE BACKGROUND',
+          creditText: '${provider.bgCredits ?? 1} Credit',
+          enabled: provider.selectedBgImage != null,
+          loading: provider.isRemovingBackground,
+          loadingText: provider.bgStatus,
+          onTap: () => _removeBackground(provider),
+        ),
+      ],
     );
   }
 
@@ -170,129 +288,237 @@ class _AiRemoveBgScreenState extends State<AiRemoveBgScreen> {
     );
   }
 
+  // ───────────────────────── header ─────────────────────────
+
+  /// Icon + "Background Remover" pill + title, then a thin divider.
+  Widget _header({
+    String badge = 'Background Remover',
+    String title = 'REMOVE IMAGE BACKGROUNDS\nINSTANTLY',
+    String asset = 'assets/images/bg_remover.png',
+    IconData icon = Icons.content_cut_rounded,
+  }) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            // Put your header illustration at this path (falls back to an icon).
+            Image.asset(
+              asset,
+              width: 64,
+              height: 64,
+              fit: BoxFit.contain,
+              errorBuilder: (_, __, ___) => Container(
+                width: 64,
+                height: 64,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFEAE8FF),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(
+                  icon,
+                  color: Color(0xFF6C63FF),
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 3,
+                    ),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF3F3F3),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: AppText(
+                      badge,
+                      style: TextStyle(
+                        fontSize: AppFontSize.fontSize10,
+                        color: Colors.black87,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  AppText(
+                    title,
+                    style: TextStyle(
+                      fontSize: AppFontSize.fontSize12,
+                      fontWeight: FontWeight.w600,
+                      color: Colors.black,
+                      height: 1.25,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        const Divider(height: 1, color: Color(0xFFF1F1F1)),
+        const SizedBox(height: 16),
+      ],
+    );
+  }
+
   // ───────────────────────── screen 1 & 2 : upload / selected ─────────────────────────
 
   Widget _uploadView(BuildContext context, AiHubProvider provider) {
     final image = provider.selectedBgImage;
-    final credits = provider.bgCredits ?? 1;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        image == null
-            ? _uploadBox(context, provider)
-            : _selectedImageCard(provider, image),
-        if (provider.bgErrorMessage != null) ...[
-          const SizedBox(height: 10),
-          Text(
-            provider.bgErrorMessage!,
-            textAlign: TextAlign.center,
-            style: TextStyle(color: accent, fontSize: AppFontSize.fontSize12),
+        _header(),
+        if (image == null) ...[
+          _uploadBox(context, provider),
+          const SizedBox(height: 8),
+          _tipBox(),
+        ] else ...[
+          _selectedImageCard(image),
+          const SizedBox(height: 8),
+          Center(
+            child: GestureDetector(
+              onTap: provider.clearBackgroundImage,
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 7,
+                ),
+                decoration: BoxDecoration(
+                  color: pinkPill,
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    AppText(
+                      'Remove',
+                      style: TextStyle(
+                        fontSize: AppFontSize.fontSize13,
+                        fontWeight: FontWeight.w500,
+                        color: accent,
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    const Icon(Icons.close, size: 16, color: accent),
+                  ],
+                ),
+              ),
+            ),
           ),
         ],
-        const SizedBox(height: 14),
-        _primaryButton(
-          label: image == null ? 'GENERATE' : 'REMOVE BACKGROUND',
-          creditText: image == null ? '$credits Credit' : '${credits}credit',
-          icon: image == null ? 'assets/images/star.png' : null,
-          loading: provider.isRemovingBackground,
-          loadingText: provider.bgStatus,
-          onTap: () => _removeBackground(provider),
-        ),
+        if (provider.bgErrorMessage != null) _errorText(provider.bgErrorMessage!),
       ],
     );
   }
 
   Future<void> _removeBackground(AiHubProvider provider) async {
     if (provider.isRemovingBackground) return;
-    // Credits finished -> plan screen. With no image picked, the provider
-    // shows its own "select an image" message.
-    if (provider.selectedBgImage != null) {
-      if (!await ensureAiCredits(context, provider) || !mounted) return;
-    }
+    if (provider.selectedBgImage == null) return;
+    // Credits finished -> plan screen.
+    if (!await ensureAiCredits(context, provider) || !mounted) return;
+    setState(() => _showOriginal = false);
     await provider.removeImageBackground();
   }
 
-  Widget _uploadBox(
-    BuildContext context,
-    AiHubProvider provider, {
-    String title = 'Drag & drop your image',
-  }) {
-    return InkWell(
-      onTap: () => _showImagePicker(context, provider),
-      borderRadius: BorderRadius.circular(14),
-      child: CustomPaint(
-        painter: _DashedBorderPainter(color: borderColor, radius: 14),
-        child: SizedBox(
-          height: 150,
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Image.asset(
-                'assets/images/bg_remove_image.png',
-                height: 35,
-                width: 35,
+  Widget _tipBox() {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+      decoration: BoxDecoration(
+        border: Border.all(color: pinkBorder),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Text.rich(
+        TextSpan(
+          children: [
+            TextSpan(
+              text: 'Tip: ',
+              style: TextStyle(
+                fontSize: AppFontSize.fontSize10,
+                fontWeight: FontWeight.w700,
+                color: Colors.black87,
               ),
-              const SizedBox(height: 10),
-              AppText(
-                title,
-                style: TextStyle(
-                  fontSize: AppFontSize.fontSize13,
-                  fontWeight: FontWeight.w600,
-                  color: Colors.black,
-                ),
+            ),
+            TextSpan(
+              text:
+              'Photos where the product is well lit and clearly in focus '
+                  'give cleaner edges.',
+              style: TextStyle(
+                fontSize: AppFontSize.fontSize10,
+                color: Colors.black54,
               ),
-              const SizedBox(height: 6),
-              AppText(
-                'or click to Upload Image · JPG,\nPNG, WEBP up to 10MB',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: Colors.black38,
-                  fontSize: AppFontSize.fontSize11,
-                  height: 1.4,
-                ),
-              ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
   }
 
-  Widget _selectedImageCard(AiHubProvider provider, File image) {
-    return Container(
-      height: 190,
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        border: Border.all(color: borderColor),
-        borderRadius: BorderRadius.circular(14),
-      ),
-      child: Stack(
-        children: [
-          Center(
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(4),
-              child: Image.file(image, fit: BoxFit.contain),
+  Widget _uploadBox(
+      BuildContext context,
+      AiHubProvider provider, {
+        String title = 'Drag & drop your image',
+        double height = _cardHeight,
+      }) {
+    return InkWell(
+      onTap: () => _showImagePicker(context, provider),
+      borderRadius: BorderRadius.circular(14),
+      child: Container(
+        height: height,
+        decoration: BoxDecoration(
+          color: Colors.white,
+          border: Border.all(color: pinkBorder),
+          borderRadius: BorderRadius.circular(14),
+        ),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Image.asset(
+              'assets/images/bg_remove_image.png',
+              height: 28,
+              width: 28,
             ),
-          ),
-          Positioned(
-            right: 0,
-            top: 0,
-            child: GestureDetector(
-              onTap: provider.clearBackgroundImage,
-              child: Container(
-                padding: const EdgeInsets.all(3),
-                decoration: const BoxDecoration(
-                  color: Colors.white,
-                  shape: BoxShape.circle,
-                ),
-                child: const Icon(Icons.close, size: 16, color: accent),
+            const SizedBox(height: 14),
+            AppText(
+              title,
+              style: TextStyle(
+                fontSize: AppFontSize.fontSize13,
+                fontWeight: FontWeight.w600,
+                color: Colors.black,
               ),
             ),
-          ),
-        ],
+            const SizedBox(height: 6),
+            AppText(
+              'or click to Upload Image · JPG, PNG,\nWEBP up to 10MB',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: Colors.black26,
+                fontSize: AppFontSize.fontSize11,
+                height: 1.4,
+              ),
+            ),
+          ],
+        ),
       ),
+    );
+  }
+
+  Widget _selectedImageCard(File image) {
+    return Container(
+      height: _cardHeight,
+      width: double.infinity,
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        border: Border.all(color: pinkBorder),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Center(child: Image.file(image, fit: BoxFit.contain)),
     );
   }
 
@@ -300,49 +526,108 @@ class _AiRemoveBgScreenState extends State<AiRemoveBgScreen> {
 
   Widget _removedView(BuildContext context, AiHubProvider provider) {
     final File result = provider.removedBgImage!;
+    final File? original = provider.selectedBgImage;
+    final showOriginal = _showOriginal && original != null;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        _header(),
+        _resultToggle(),
+        const SizedBox(height: 8),
         ClipRRect(
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(12),
           child: Container(
-            height: 250,
+            height: _cardHeight,
             decoration: BoxDecoration(
               border: Border.all(color: borderColor),
-              borderRadius: BorderRadius.circular(14),
+              borderRadius: BorderRadius.circular(12),
             ),
-            child: CustomPaint(
+            child: showOriginal
+                ? Padding(
+              padding: const EdgeInsets.all(12),
+              child: Image.file(original, fit: BoxFit.contain),
+            )
+                : CustomPaint(
               painter: _CheckerPainter(),
               child: Padding(
-                padding: const EdgeInsets.all(8),
+                padding: const EdgeInsets.all(12),
                 child: Image.file(result, fit: BoxFit.contain),
               ),
             ),
           ),
         ),
-        const SizedBox(height: 14),
-        _outlinedButton(
-          label: 'CHANGE BACKGROUND',
-          onTap: () => setState(() {
-            _promptCtrl.clear();
-            _showChangeForm = true;
-          }),
-        ),
         const SizedBox(height: 10),
-        _primaryButton(
-          label: 'DOWNLOAD',
-          onTap: () => _download(context, provider),
-        ),
-        // Only when the editor opened this tool.
-        if (widget.fromEditor) ...[
-          const SizedBox(height: 10),
-          _primaryButton(
-            label: 'ADD TO EDITOR',
-            onTap: () => _addToEditor(result.path),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+          decoration: BoxDecoration(
+            color: const Color(0xFFCFEBC9),
+            borderRadius: BorderRadius.circular(6),
           ),
-        ],
+          child: AppText(
+            'Saved to your Uploads, under AI generated',
+            style: TextStyle(
+              fontSize: AppFontSize.fontSize10,
+              color: const Color(0xFF2E7D32),
+            ),
+          ),
+        ),
       ],
+    );
+  }
+
+  /// "Original | Background Removed" switch.
+  Widget _resultToggle() {
+    Widget tab(String label, bool selected, VoidCallback onTap) {
+      return Expanded(
+        child: GestureDetector(
+          onTap: onTap,
+          behavior: HitTestBehavior.opaque,
+          child: Container(
+            height: 30,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: selected ? Colors.white : Colors.transparent,
+              borderRadius: BorderRadius.circular(6),
+              boxShadow: selected
+                  ? const [
+                BoxShadow(
+                  color: Color(0x14000000),
+                  blurRadius: 3,
+                  offset: Offset(0, 1),
+                ),
+              ]
+                  : null,
+            ),
+            child: AppText(
+              label,
+              style: TextStyle(
+                fontSize: AppFontSize.fontSize10,
+                fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+                color: selected ? accent : Colors.black54,
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF1F1F1),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Row(
+        children: [
+          tab('Original', _showOriginal, () {
+            setState(() => _showOriginal = true);
+          }),
+          tab('Background Removed', !_showOriginal, () {
+            setState(() => _showOriginal = false);
+          }),
+        ],
+      ),
     );
   }
 
@@ -358,22 +643,40 @@ class _AiRemoveBgScreenState extends State<AiRemoveBgScreen> {
 
   // ───────────────────────── screen 4 : change background form ─────────────────────────
 
+  /// Header used by the "Change Background" form and its result.
+  Widget _productHeader() => _header(
+    badge: 'AI Product Background',
+    title: 'CREATE PROFESSIONAL PRODUCT\nBACKGROUNDS',
+    // Put your header illustration at this path (falls back to an icon).
+    asset: 'assets/images/ai_image.png',
+    icon: Icons.photo_filter_rounded,
+  );
+
   Widget _changeFormView(BuildContext context, AiHubProvider provider) {
     // BG removed image first; a newly picked image if the old one was closed.
     final File? image = provider.removedBgImage ?? provider.selectedBgImage;
+    // The chip shows the file the user picked, not the temp result file.
+    final File? named = provider.selectedBgImage ?? image;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        image == null
-            ? _uploadBox(context, provider, title: 'Select from gallery')
-            : _formImageCard(provider, image),
+        _productHeader(),
+        if (image == null)
+          _uploadBox(
+            context,
+            provider,
+            title: 'Select from gallery',
+            height: 150,
+          )
+        else
+          Center(child: _fileChip(provider, named!)),
         const SizedBox(height: 14),
         Container(
-          padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+          padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
           decoration: BoxDecoration(
             color: Colors.white,
-            border: Border.all(color: borderColor),
+            border: Border.all(color: pinkBorder),
             borderRadius: BorderRadius.circular(12),
           ),
           child: Column(
@@ -382,66 +685,47 @@ class _AiRemoveBgScreenState extends State<AiRemoveBgScreen> {
                 controller: _promptCtrl,
                 maxLines: 4,
                 minLines: 3,
-                style: TextStyle(fontSize: AppFontSize.fontSize12),
+                style: TextStyle(
+                  fontSize: AppFontSize.fontSize13,
+                  color: Colors.black87,
+                  height: 1.4,
+                ),
                 decoration: InputDecoration(
                   isDense: true,
                   border: InputBorder.none,
                   contentPadding: EdgeInsets.zero,
                   hintText:
-                      'Describe the new background, e.g. a premium coffee shop interior…',
+                  'A premium coffee shop interior with warm lighting, '
+                      'modern furniture and a cup of cappuccino on the table',
                   hintStyle: TextStyle(
-                    fontSize: AppFontSize.fontSize12,
-                    color: Colors.black38,
+                    fontSize: AppFontSize.fontSize13,
+                    color: Colors.black26,
+                    height: 1.4,
                   ),
                 ),
               ),
-              const Divider(height: 18, color: borderColor),
+              const Divider(height: 22, color: borderColor),
               Row(
                 children: [
                   _styleDropdown(),
                   const SizedBox(width: 10),
-                  Expanded(
-                    child: Wrap(
-                      spacing: 6,
-                      runSpacing: 6,
-                      children: _ratios.map(_ratioChip).toList(),
-                    ),
-                  ),
+                  _ratioGroup(),
                 ],
               ),
             ],
           ),
         ),
-        if (provider.changeBgError != null) _errorText(provider.changeBgError!),
-        const SizedBox(height: 14),
-        _primaryButton(
-          label: 'CHANGE BACKGROUND',
-          creditText: '1 Credit',
-          loading: provider.isChangingBg,
-          loadingText: provider.changeBgStatus,
-          onTap: () {
-            FocusScope.of(context).unfocus();
-            final prompt = _promptCtrl.text.trim();
-            if (image == null) {
-              _showError(context, 'Please select an image');
-              return;
-            }
-            if (prompt.isEmpty) {
-              _showError(context, 'Please describe the new background');
-              return;
-            }
-            _changeBackground(provider, image, prompt);
-          },
-        ),
+        if (provider.changeBgError != null)
+          _errorText(provider.changeBgError!),
       ],
     );
   }
 
   Future<void> _changeBackground(
-    AiHubProvider provider,
-    File image,
-    String prompt,
-  ) async {
+      AiHubProvider provider,
+      File image,
+      String prompt,
+      ) async {
     if (provider.isChangingBg) return;
     // CHANGE BACKGROUND and REGENERATE both come through here.
     if (!await ensureAiCredits(context, provider) || !mounted) return;
@@ -461,14 +745,6 @@ class _AiRemoveBgScreenState extends State<AiRemoveBgScreen> {
     });
   }
 
-  void _showError(BuildContext context, String message) {
-    AppToast.showOn(
-      Overlay.of(context, rootOverlay: true),
-      message,
-      type: ToastType.error,
-    );
-  }
-
   Widget _errorText(String message) {
     return Padding(
       padding: const EdgeInsets.only(top: 10),
@@ -480,46 +756,46 @@ class _AiRemoveBgScreenState extends State<AiRemoveBgScreen> {
     );
   }
 
-  Widget _formImageCard(AiHubProvider provider, File image) {
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(14),
-      child: Container(
-        height: 220,
-        foregroundDecoration: BoxDecoration(
-          border: Border.all(color: borderColor),
-          borderRadius: BorderRadius.circular(14),
-        ),
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            CustomPaint(
-              painter: _CheckerPainter(),
-              child: Padding(
-                padding: const EdgeInsets.all(8),
-                child: Image.file(image, fit: BoxFit.contain),
+  /// Pink "product-image.png  x" pill. The x clears the image and the screen
+  /// shows "Select from gallery" again.
+  Widget _fileChip(AiHubProvider provider, File image) {
+    final name = image.path.split(Platform.pathSeparator).last;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 9, 14, 9),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFFE4E6),
+        borderRadius: BorderRadius.circular(22),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Image.asset(
+            'assets/images/bg_remove_image.png',
+            width: 24,
+            height: 24,
+            errorBuilder: (_, __, ___) =>
+            const Icon(Icons.image_outlined, size: 22, color: accent),
+          ),
+          const SizedBox(width: 10),
+          Flexible(
+            child: Text(
+              name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: AppFontSize.fontSize13,
+                fontWeight: FontWeight.w500,
+                color: Colors.black87,
               ),
             ),
-            Positioned(
-              right: 8,
-              top: 8,
-              child: GestureDetector(
-                // Stays on this screen and shows "Select from gallery".
-                onTap: provider.clearBackgroundImage,
-                child: Container(
-                  padding: const EdgeInsets.all(4),
-                  decoration: const BoxDecoration(
-                    color: Colors.white,
-                    shape: BoxShape.circle,
-                    boxShadow: [
-                      BoxShadow(color: Colors.black12, blurRadius: 4),
-                    ],
-                  ),
-                  child: const Icon(Icons.close, size: 16, color: accent),
-                ),
-              ),
-            ),
-          ],
-        ),
+          ),
+          const SizedBox(width: 14),
+          GestureDetector(
+            onTap: provider.clearBackgroundImage,
+            behavior: HitTestBehavior.opaque,
+            child: const Icon(Icons.close, size: 16, color: accent),
+          ),
+        ],
       ),
     );
   }
@@ -550,16 +826,40 @@ class _AiRemoveBgScreenState extends State<AiRemoveBgScreen> {
     );
   }
 
+  /// "1:1 | 4:5 | 9:16 | 16:9" switch in one grey pill.
+  Widget _ratioGroup() {
+    return Container(
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF5F5F5),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: _ratios.map(_ratioChip).toList(),
+      ),
+    );
+  }
+
   Widget _ratioChip(String r) {
     final selected = r == _ratio;
     return GestureDetector(
       onTap: () => setState(() => _ratio = r),
+      behavior: HitTestBehavior.opaque,
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
         decoration: BoxDecoration(
-          color: selected ? pinkBg : const Color(0xFFF5F5F5),
-          border: Border.all(color: selected ? accent : Colors.transparent),
+          color: selected ? Colors.white : Colors.transparent,
           borderRadius: BorderRadius.circular(6),
+          boxShadow: selected
+              ? const [
+            BoxShadow(
+              color: Color(0x14000000),
+              blurRadius: 3,
+              offset: Offset(0, 1),
+            ),
+          ]
+              : null,
         ),
         child: Text(
           r,
@@ -579,10 +879,12 @@ class _AiRemoveBgScreenState extends State<AiRemoveBgScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        _productHeader(),
         Container(
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
             color: pinkBg,
+            border: Border.all(color: pinkBorder),
             borderRadius: BorderRadius.circular(10),
           ),
           child: AppText(
@@ -594,12 +896,20 @@ class _AiRemoveBgScreenState extends State<AiRemoveBgScreen> {
             ),
           ),
         ),
-        const SizedBox(height: 14),
-        ClipRRect(
-          borderRadius: BorderRadius.circular(14),
-          child: AspectRatio(
-            aspectRatio: _ratioValue(_ratio),
-            child: Image.file(_changedImage!, fit: BoxFit.contain),
+        const SizedBox(height: 10),
+        Container(
+          padding: const EdgeInsets.all(8),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            border: Border.all(color: pinkBorder),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(8),
+            child: AspectRatio(
+              aspectRatio: _ratioValue(_ratio),
+              child: Image.file(_changedImage!, fit: BoxFit.contain),
+            ),
           ),
         ),
         const SizedBox(height: 10),
@@ -621,43 +931,15 @@ class _AiRemoveBgScreenState extends State<AiRemoveBgScreen> {
             ),
           ),
         ),
-        const SizedBox(height: 14),
-        if (provider.changeBgError != null) ...[
-          _errorText(provider.changeBgError!),
-          const SizedBox(height: 10),
-        ],
-        _outlinedButton(
-          label: 'REGENERATE',
-          creditText: '1 Credit',
-          loading: provider.isChangingBg,
-          loadingText: provider.changeBgStatus,
-          onTap: () {
-            final image = provider.removedBgImage ?? provider.selectedBgImage;
-            if (image == null) return;
-            _changeBackground(provider, image, _usedPrompt);
-          },
-        ),
-        const SizedBox(height: 10),
-        _primaryButton(
-          label: 'DOWNLOAD',
-          onTap: () => _downloadChanged(context, provider),
-        ),
-        // Only when the editor opened this tool.
-        if (widget.fromEditor) ...[
-          const SizedBox(height: 10),
-          _primaryButton(
-            label: 'ADD TO EDITOR',
-            onTap: () => _addToEditor(_changedImage!.path),
-          ),
-        ],
+        if (provider.changeBgError != null) _errorText(provider.changeBgError!),
       ],
     );
   }
 
   Future<void> _downloadChanged(
-    BuildContext context,
-    AiHubProvider provider,
-  ) async {
+      BuildContext context,
+      AiHubProvider provider,
+      ) async {
     final image = _changedImage;
     if (image == null) return;
     final overlay = Overlay.of(context, rootOverlay: true);
@@ -680,69 +962,6 @@ class _AiRemoveBgScreenState extends State<AiRemoveBgScreen> {
       default:
         return 1;
     }
-  }
-
-  // ───────────────────────── shared widgets ─────────────────────────
-
-  Widget _primaryButton({
-    required String label,
-    String? creditText,
-    String? icon,
-    bool loading = false,
-    String? loadingText,
-    required VoidCallback onTap,
-  }) {
-    return ButtonWidget(
-      buttonPress: onTap,
-      width: double.infinity,
-      height: 46,
-      title: label,
-      subTitle: creditText,
-      icon: icon,
-      isLeftIconVisible: icon != null,
-      iconHeight: 16,
-      iconWidth: 16,
-      isLoading: loading,
-      loadingText: loadingText,
-      textStyle: TextStyle(
-        color: Colors.white,
-        fontSize: AppFontSize.fontSize14,
-        fontWeight: FontWeight.w700,
-      ),
-      decoration: BoxDecoration(
-        color: loading ? Colors.red.shade200 : accent,
-        borderRadius: BorderRadius.circular(8),
-      ),
-    );
-  }
-
-  Widget _outlinedButton({
-    required String label,
-    String? creditText,
-    bool loading = false,
-    String? loadingText,
-    required VoidCallback onTap,
-  }) {
-    return ButtonWidget(
-      buttonPress: onTap,
-      width: double.infinity,
-      height: 46,
-      title: label,
-      subTitle: creditText,
-      loaderColor: accent,
-      isLoading: loading,
-      loadingText: loadingText,
-      textStyle: TextStyle(
-        color: accent,
-        fontSize: AppFontSize.fontSize14,
-        fontWeight: FontWeight.w700,
-      ),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        border: Border.all(color: accent),
-        borderRadius: BorderRadius.circular(8),
-      ),
-    );
   }
 
   void _showImagePicker(BuildContext context, AiHubProvider provider) {
@@ -777,40 +996,6 @@ class _AiRemoveBgScreenState extends State<AiRemoveBgScreen> {
 }
 
 // ───────────────────────── painters ─────────────────────────
-
-class _DashedBorderPainter extends CustomPainter {
-  _DashedBorderPainter({required this.color, required this.radius});
-
-  final Color color;
-  final double radius;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.2;
-
-    final path = Path()
-      ..addRRect(
-        RRect.fromRectAndRadius(Offset.zero & size, Radius.circular(radius)),
-      );
-
-    const dash = 6.0;
-    const gap = 4.0;
-    for (final metric in path.computeMetrics()) {
-      double d = 0;
-      while (d < metric.length) {
-        canvas.drawPath(metric.extractPath(d, d + dash), paint);
-        d += dash + gap;
-      }
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _DashedBorderPainter old) =>
-      old.color != color || old.radius != radius;
-}
 
 class _CheckerPainter extends CustomPainter {
   @override
