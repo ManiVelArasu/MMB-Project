@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:mmb_app/component/app_toast.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'package:webview_flutter_android/webview_flutter_android.dart';
 
@@ -44,6 +45,12 @@ class _RazorpaySubscriptionScreenState
   /// Processing-la ivlo second-ku mela nindrucha banner kaattum.
   static const Duration _stuckAfter = Duration(seconds: 8);
 
+  /// WebView user agent-la "wv" irundha Razorpay UPI apps (Google Pay...)
+  /// kaattaadhu, card mattum kaattum. Adhanaala normal Chrome UA.
+  static const String _chromeUserAgent =
+      'Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 '
+      '(KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36';
+
   @override
   void initState() {
     super.initState();
@@ -58,6 +65,7 @@ class _RazorpaySubscriptionScreenState
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
       ..setBackgroundColor(Colors.white)
       ..enableZoom(false)
+      ..setUserAgent(_chromeUserAgent)
       ..setNavigationDelegate(
         NavigationDelegate(
           onProgress: (progress) {
@@ -94,6 +102,12 @@ class _RazorpaySubscriptionScreenState
             final url = request.url;
             debugPrint("➡️ Razorpay navigation: $url");
             _checkUrl(url);
+
+            // upi:// , intent:// , gpay:// ... -> Google Pay / PhonePe app
+            if (_isExternalAppUrl(url)) {
+              _openExternalApp(url);
+              return NavigationDecision.prevent;
+            }
             return NavigationDecision.navigate;
           },
           onWebResourceError: (error) {
@@ -125,6 +139,61 @@ class _RazorpaySubscriptionScreenState
       _resumedAt = DateTime.now();
       debugPrint("↩️ Back from UPI app, checking Razorpay page");
       _startPageStatusChecking();
+    }
+  }
+
+  // ==========================================================
+  // UPI APPS (Google Pay, PhonePe, Paytm...)
+  // ==========================================================
+
+  static bool _isExternalAppUrl(String url) {
+    final scheme = Uri.tryParse(url)?.scheme.toLowerCase() ?? '';
+    const webSchemes = {
+      'http',
+      'https',
+      'about',
+      'data',
+      'blob',
+      'javascript',
+      'file',
+    };
+    return scheme.isNotEmpty && !webSchemes.contains(scheme);
+  }
+
+  /// "intent://pay?pa=..#Intent;scheme=upi;package=com.google.android.apps.nbu.paisa.user;end"
+  /// -> "upi://pay?pa=.."
+  static String _toAppUrl(String url) {
+    if (!url.toLowerCase().startsWith('intent://')) return url;
+
+    final scheme = RegExp(r'scheme=([a-zA-Z0-9_.+-]+);').firstMatch(url);
+    final body = url.substring('intent://'.length).split('#Intent').first;
+    return '${scheme?.group(1) ?? 'upi'}://$body';
+  }
+
+  Future<void> _openExternalApp(String url) async {
+    final appUrl = _toAppUrl(url);
+    debugPrint("📲 Opening UPI app: $appUrl");
+
+    try {
+      final opened = await launchUrl(
+        Uri.parse(appUrl),
+        mode: LaunchMode.externalApplication,
+      );
+      if (!opened && mounted) {
+        AppToast.show(
+          context,
+          'No UPI app found. Please choose another payment method.',
+          type: ToastType.error,
+        );
+      }
+    } catch (e) {
+      debugPrint("❌ Unable to open UPI app: $e");
+      if (!mounted) return;
+      AppToast.show(
+        context,
+        'Unable to open the payment app.',
+        type: ToastType.error,
+      );
     }
   }
 
