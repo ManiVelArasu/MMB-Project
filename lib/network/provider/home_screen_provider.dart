@@ -132,6 +132,7 @@ class HomeScreenProvider extends ChangeNotifier {
       await Future.wait([
         fetchZoneTemplates(),
         fetchTemplatesByPopular(keyword: selectedKeyword),
+        fetchVideoTemplates(keyword: selectedVideoKeyword),
       ]);
     } catch (e, stackTrace) {
       debugPrint('Frame refresh error: $e');
@@ -195,6 +196,7 @@ class HomeScreenProvider extends ChangeNotifier {
         fetchTemplateCategories(),
         loadSavedBusinessData(),
         fetchTemplatesByPopular(),
+        fetchVideoTemplates(),
         fetchZoneTemplates(),
         if (loadSpecialDaysOnInit) fetchSpecialDays(range: 'month'),
         _waitAndLoadKeywords(),
@@ -280,16 +282,47 @@ class HomeScreenProvider extends ChangeNotifier {
     }).toList();
   }
 
+  /// Same as [_keywordHasTemplates], but for the VIDEO section
+  /// (a tag can have images and no videos, or the other way round).
+  final Map<String, bool> _videoKeywordHasTemplates = {};
+
+  /// Video chips: the SAME tags as "My Brand Posts" (same list, same
+  /// hiding rule), only the selected tag is separate. The selected video
+  /// chip always stays, so the user can deselect it.
+  List<KeyWordsData> get visibleVideoKeyWords {
+    final selected = selectedVideoKeyword?.trim() ?? '';
+    return _keyWords.where((k) {
+      final slug = _kwSlug(k);
+      final name = (k.name?.trim() ?? '');
+      if (selected.isNotEmpty && (selected == slug || selected == name)) {
+        return true;
+      }
+      return _keywordHasTemplates[slug] != false;
+    }).toList();
+  }
+
   bool _isCheckingKeywords = false;
+  bool _isCheckingVideoKeywords = false;
 
   /// industry + language of the results in [_keywordHasTemplates].
   String _keywordCheckScope = '';
+  String _videoKeywordCheckScope = '';
 
   /// Checks the keywords ONE BY ONE with a gap, each only once. Stops at the
   /// first failed call so a rate limited server is left alone.
-  Future<void> _checkKeywordsHaveTemplates() async {
-    if (_keyWords.isEmpty || _isCheckingKeywords) return;
-    _isCheckingKeywords = true;
+  ///
+  /// [video] = false checks the image posts, true checks the video posts
+  /// (own result map, own scope, own running flag).
+  Future<void> _checkKeywordsHaveTemplates({bool video = false}) async {
+    if (_keyWords.isEmpty) return;
+    if (video ? _isCheckingVideoKeywords : _isCheckingKeywords) return;
+    if (video) {
+      _isCheckingVideoKeywords = true;
+    } else {
+      _isCheckingKeywords = true;
+    }
+    final has = video ? _videoKeywordHasTemplates : _keywordHasTemplates;
+    final type = video ? _videoType : '';
     try {
       // Let the home screen's own calls finish first.
       await Future.delayed(const Duration(seconds: 3));
@@ -303,27 +336,36 @@ class HomeScreenProvider extends ChangeNotifier {
       if (industrySlug.isEmpty) return;
 
       final scope = '$industrySlug|$language';
-      if (scope != _keywordCheckScope) {
-        _keywordCheckScope = scope;
-        _keywordHasTemplates.clear();
+      final oldScope = video ? _videoKeywordCheckScope : _keywordCheckScope;
+      if (scope != oldScope) {
+        if (video) {
+          _videoKeywordCheckScope = scope;
+        } else {
+          _keywordCheckScope = scope;
+        }
+        has.clear();
       }
 
       for (final k in List<KeyWordsData>.of(_keyWords)) {
         if (_isDisposed) return;
         final slug = _kwSlug(k);
-        if (slug.isEmpty || _keywordHasTemplates.containsKey(slug)) continue;
+        if (slug.isEmpty || has.containsKey(slug)) continue;
 
-        final r = await _myBrand(industrySlug, language, slug);
+        final r = await _myBrand(industrySlug, language, slug, type);
         if (!r.isSuccess || r.data?.success != true) break;
 
-        _keywordHasTemplates[slug] = (r.data?.data ?? []).isNotEmpty;
+        has[slug] = (r.data?.data ?? []).isNotEmpty;
         notifyListeners();
         await Future.delayed(const Duration(milliseconds: 700));
       }
     } catch (e) {
-      debugPrint('Keyword check failed: $e');
+      debugPrint('Keyword check failed (${video ? 'video' : 'image'}): $e');
     } finally {
-      _isCheckingKeywords = false;
+      if (video) {
+        _isCheckingVideoKeywords = false;
+      } else {
+        _isCheckingKeywords = false;
+      }
     }
   }
 
@@ -1103,16 +1145,28 @@ class HomeScreenProvider extends ChangeNotifier {
 
   /// "My Brand Posts", My Zone and the keyword check all use this, so the same
   /// request is sent only once.
-  late final _myBrand = (String industrySlug, String language, String keyword) =>
+  ///
+  /// [type] is '' for image posts and [_videoType] for video posts. It is part
+  /// of the cache key, so image and video answers never mix.
+  late final _myBrand = (
+      String industrySlug,
+      String language,
+      String keyword, [
+        String type = '',
+      ]) =>
       _shared(
-        'brand:$industrySlug:$language:$keyword',
+        'brand:$type:$industrySlug:$language:$keyword',
             () => HomeRepository.instance.myBrandCategory(
           industrySlug: industrySlug,
           language: language,
           keyword: keyword,
+          type: type,
         ),
             (r) => r.isSuccess && r.data?.success == true,
       );
+
+  /// `type` value sent to the My Brand API for video posts.
+  static const String _videoType = 'video';
 
   String? selectedKeyword;
   Future<void> fetchTemplatesByPopular({String? keyword}) async {
@@ -1180,6 +1234,83 @@ class HomeScreenProvider extends ChangeNotifier {
       _isLoadingPopularTemplates = false;
       notifyListeners();
       debugPrint('🏁 API function ended');
+    }
+  }
+
+  // ============================================================
+  // MY BRAND VIDEO POSTS (same API as My Brand Posts, type=video,
+  // own selected tag, own "tag has videos" check)
+  // ============================================================
+
+  List<TemplateModel> _videoTemplates = [];
+  List<TemplateModel> get videoTemplates => _videoTemplates;
+
+  bool _isLoadingVideoTemplates = false;
+  bool get isLoadingVideoTemplates => _isLoadingVideoTemplates;
+
+  /// Selected tag of the VIDEO section (independent of [selectedKeyword]).
+  String? selectedVideoKeyword;
+
+  int _videoRequest = 0;
+
+  /// "My Brand Video Posts" is shown only when it has videos (or is loading).
+  /// While a tag is selected it stays visible, so the user can deselect it.
+  bool get showMyBrandVideoPosts =>
+      _isLoadingVideoTemplates ||
+          _videoTemplates.isNotEmpty ||
+          (selectedVideoKeyword?.trim().isNotEmpty ?? false);
+
+  Future<void> fetchVideoTemplates({String? keyword}) async {
+    final request = ++_videoRequest;
+    selectedVideoKeyword = keyword;
+    if (!_isSilentRefresh) {
+      _isLoadingVideoTemplates = true;
+      notifyListeners();
+    }
+
+    try {
+      // Personal account: no My Brand API.
+      if (await _resolveAccountType() == 'personal') {
+        if (request == _videoRequest) _videoTemplates = [];
+        return;
+      }
+
+      final prefs = await SharedPreferences.getInstance();
+      final languages =
+          prefs.getStringList('selected_language_codes') ?? ['en'];
+      final language = languages.isNotEmpty ? languages.first : 'en';
+      final industrySlug = await _resolveIndustrySlug(prefs);
+
+      if (industrySlug.isEmpty) {
+        debugPrint('⛔ Video posts skipped: industry slug empty');
+        if (request == _videoRequest) _videoTemplates = [];
+        return;
+      }
+
+      debugPrint('🎬 Video keyword: $keyword | industry: $industrySlug');
+
+      final result = await _myBrand(
+        industrySlug,
+        language,
+        keyword ?? '',
+        _videoType,
+      );
+      if (request != _videoRequest) return; // a newer tap won
+
+      if (result.isSuccess && result.data?.success == true) {
+        _videoTemplates = result.data?.data ?? [];
+      } else {
+        // API failed: keep what is on screen.
+        debugPrint('Video API failed: ${result.error?.message}');
+      }
+    } catch (e, stackTrace) {
+      debugPrint('❌ Video API error: $e');
+      debugPrintStack(stackTrace: stackTrace);
+    } finally {
+      if (request == _videoRequest) {
+        _isLoadingVideoTemplates = false;
+        notifyListeners();
+      }
     }
   }
 
@@ -1445,6 +1576,7 @@ class HomeScreenProvider extends ChangeNotifier {
       ZoneFrame.instance.markStale();
       await Future.wait([
         fetchTemplatesByPopular(keyword: selectedKeyword),
+        fetchVideoTemplates(keyword: selectedVideoKeyword),
         fetchZoneTemplates(),
       ]);
 
@@ -1539,6 +1671,12 @@ class HomeScreenProvider extends ChangeNotifier {
     selectedKeyword = null;
     _keyWords = [];
     _keywordHasTemplates.clear();
+    _videoKeywordHasTemplates.clear();
+    _videoKeywordCheckScope = '';
+    _videoRequest++;
+    _videoTemplates = [];
+    _isLoadingVideoTemplates = false;
+    selectedVideoKeyword = null;
     _keyWordsError = null;
     _isKeyWordsLoading = false;
 

@@ -39,9 +39,9 @@ class HomeRepository {
   }
 
   Future<ApiResult<TemplatesResponseModel>> templatesByCategory(
-    String categorySlug,
+      String categorySlug,
       String industry,
-  ) async {
+      ) async {
     final result = await ApiRepository.instance.request<TemplatesResponseModel>(
       config: ApiRequestConfig(
         endpoint: ApiEndpoints.templates,
@@ -57,12 +57,12 @@ class HomeRepository {
   }
 
   Future<ApiResult<TemplatesResponseModel>> templatesByCategories(
-    String categorySlug, {
-    String? tag,
-    String? templateType, // 'image' | 'video'
-    String? language,
-    String? size,
-  }) async {
+      String categorySlug, {
+        String? tag,
+        String? templateType, // 'image' | 'video'
+        String? language,
+        String? size,
+      }) async {
     final queryParams = <String, dynamic>{'industry': categorySlug};
 
     void put(String key, String? value) {
@@ -93,9 +93,12 @@ class HomeRepository {
     required String industrySlug,
     required String language,
     required String keyword,
+    // '' / 'image' -> image posts, 'video' -> video posts.
+    String type = '',
   }) async {
+    final templateType = type.trim().isEmpty ? 'image' : type.trim();
     final queryParams = <String, dynamic>{
-      "template_type": "image",
+      "template_type": templateType,
       "language": language,
       "industry": industrySlug,
     };
@@ -176,10 +179,10 @@ class HomeRepository {
   }
 
   Future<ApiResult<dynamic>> favorite(
-    String? templateId, {
-    required bool favourited,
-    required int likesCount,
-  }) {
+      String? templateId, {
+        required bool favourited,
+        required int likesCount,
+      }) {
     return ApiRepository.instance.request<dynamic>(
       config: ApiRequestConfig(
         endpoint: ApiEndpoints.favoriteTemplate('$templateId'),

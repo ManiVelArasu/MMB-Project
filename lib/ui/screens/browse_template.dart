@@ -45,8 +45,11 @@ class BrowseTemplatesScreen extends StatelessWidget {
     String? slug = initialSlug;
     String? tag = initialTag;
     String? tagLabel = initialTagLabel;
+    bool openVideoTab = false;
 
     if (args is Map) {
+      // Home "My Brand Video Posts" -> VIEW ALL opens with the VIDEO tab.
+      openVideoTab = args['type']?.toString().trim().toLowerCase() == 'video';
       final s = args['slug']?.toString().trim() ?? '';
       final t = args['tag']?.toString().trim() ?? '';
       final l = args['tagLabel']?.toString().trim() ?? '';
@@ -56,11 +59,16 @@ class BrowseTemplatesScreen extends StatelessWidget {
     }
 
     return ChangeNotifierProvider(
-      create: (_) => BrowseTemplatesProvider(
-        initialSlug: slug,
-        initialTag: tag,
-        initialTagLabel: tagLabel,
-      ),
+      create: (_) {
+        final provider = BrowseTemplatesProvider(
+          initialSlug: slug,
+          initialTag: tag,
+          initialTagLabel: tagLabel,
+        );
+        // tab: 0 = image, 1 = video, 2 = all
+        if (openVideoTab) provider.setTab(1);
+        return provider;
+      },
       child: const _BrowseView(),
     );
   }

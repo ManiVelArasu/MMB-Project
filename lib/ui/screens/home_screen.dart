@@ -331,7 +331,13 @@ class _HomeScreenView extends StatelessWidget {
                         // Hidden when the My Brand API returned no templates.
                         if (homeProvider.showMyBrandPosts)
                           ..._buildBrandPosts(context, homeProvider, isDark),
-                        ..._buildBrandVideoPosts(homeProvider, isDark),
+                        // Hidden when the video API returned no videos.
+                        if (homeProvider.showMyBrandVideoPosts)
+                          ..._buildBrandVideoPosts(
+                            context,
+                            homeProvider,
+                            isDark,
+                          ),
                       ],
 
                       ListView.builder(
@@ -1057,40 +1063,7 @@ class _HomeScreenView extends StatelessWidget {
         iconAsset: 'assets/images/my_brand_posts.png',
         hasViewAll: true,
         isDark: isDark,
-        onViewAll: () {
-          final tag = provider.selectedKeyword?.trim() ?? '';
-
-          // Name of the selected chip (the chip is selected by slug).
-          var label = '';
-          for (final k in provider.keyWords) {
-            final name = (k.name?.trim() ?? '');
-            if (tag.isNotEmpty && (_keywordSlug(k) == tag || name == tag)) {
-              label = name;
-              break;
-            }
-          }
-
-          // Business (industry) category: lets Browse load all of its
-          // templates when no tag is selected.
-          var categorySlug = '';
-          try {
-            final dynamic common = provider.provider;
-            final cat = common.business?.businessCategory;
-            categorySlug = ((cat?.parent?.slug ?? cat?.slug ?? ''))
-                .toString()
-                .trim();
-          } catch (_) {}
-
-          Navigator.pushNamed(
-            context,
-            '/BrowseTemplatesScreen',
-            arguments: {
-              if (tag.isNotEmpty) 'tag': tag,
-              if (tag.isNotEmpty && label.isNotEmpty) 'tagLabel': label,
-              if (categorySlug.isNotEmpty) 'slug': categorySlug,
-            },
-          );
-        },
+        onViewAll: () => _openBrowse(context, provider, video: false),
       ),
       SizedBox(height: 12.h),
       _buildKeywordChips(provider, isDark),
@@ -1103,42 +1076,142 @@ class _HomeScreenView extends StatelessWidget {
     ];
   }
 
-  List<Widget> _buildBrandVideoPosts(HomeScreenProvider provider, bool isDark) {
+  /// VIEW ALL of "My Brand Posts" / "My Brand Video Posts": opens Browse with
+  /// the selected tag of that section (video -> VIDEO tab).
+  void _openBrowse(
+      BuildContext context,
+      HomeScreenProvider provider, {
+        required bool video,
+      }) {
+    final tag =
+        (video ? provider.selectedVideoKeyword : provider.selectedKeyword)
+            ?.trim() ??
+            '';
+
+    // Name of the selected chip (the chip is selected by slug).
+    var label = '';
+    for (final k in provider.keyWords) {
+      final name = (k.name?.trim() ?? '');
+      if (tag.isNotEmpty && (_keywordSlug(k) == tag || name == tag)) {
+        label = name;
+        break;
+      }
+    }
+
+    // Business (industry) category: lets Browse load all of its
+    // templates when no tag is selected.
+    var categorySlug = '';
+    try {
+      final dynamic common = provider.provider;
+      final cat = common.business?.businessCategory;
+      categorySlug = ((cat?.parent?.slug ?? cat?.slug ?? ''))
+          .toString()
+          .trim();
+    } catch (_) {}
+
+    Navigator.pushNamed(
+      context,
+      '/BrowseTemplatesScreen',
+      arguments: {
+        if (tag.isNotEmpty) 'tag': tag,
+        if (tag.isNotEmpty && label.isNotEmpty) 'tagLabel': label,
+        if (categorySlug.isNotEmpty) 'slug': categorySlug,
+        if (video) 'type': 'video',
+      },
+    );
+  }
+
+  List<Widget> _buildBrandVideoPosts(
+      BuildContext context,
+      HomeScreenProvider provider,
+      bool isDark,
+      ) {
     return [
       _buildSectionHeader(
         title: 'My Brand Video Posts',
         iconAsset: 'assets/images/my_brand_posts.png',
         hasViewAll: true,
         isDark: isDark,
-        // TODO: VIEW ALL does nothing yet. Pass `onViewAll` with the route
-        // of the video posts list screen.
+        onViewAll: () => _openBrowse(context, provider, video: true),
       ),
       SizedBox(height: 12.h),
-      _buildKeywordChips(provider, isDark),
+      _buildKeywordChips(provider, isDark, video: true),
       SizedBox(height: 16.h),
-      // Columns follow the width: 2 in portrait, 4+ in landscape / tablet.
-      LayoutBuilder(
-        builder: (context, c) => GridView.builder(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          itemCount: provider.brandVideoPostsList.length,
-          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: (c.maxWidth / 180.w).floor().clamp(2, 6).toInt(),
-            crossAxisSpacing: 12.w,
-            mainAxisSpacing: 12.h,
-            childAspectRatio: 1.0,
-          ),
-          itemBuilder: (context, index) {
-            final videoData = provider.brandVideoPostsList[index];
-            return BrandVideoCard(
-              thumbnailUrl: videoData['thumbnail'] ?? '',
-              videoUrl: videoData['videoUrl'] ?? '',
-            );
-          },
-        ),
-      ),
+      _buildVideoRow(provider, isDark),
       SizedBox(height: 12.h),
     ];
+  }
+
+  Widget _buildVideoRow(HomeScreenProvider provider, bool isDark) {
+    if (provider.isLoadingVideoTemplates) {
+      return _buildRowShimmer(isDark: isDark, height: 190.h, itemWidth: 145.w);
+    }
+
+    // Only 4 videos on Home.
+    final videos = provider.videoTemplates.take(4).toList();
+    if (videos.isEmpty) {
+      return SizedBox(
+        height: 110.h,
+        child: Center(
+          child: AppText(
+            'No videos available',
+            style: TextStyle(
+              color: isDark ? Colors.white54 : Colors.black45,
+              fontSize: 13.sp,
+            ),
+          ),
+        ),
+      );
+    }
+
+    // Horizontal scroll (same size as the My Brand Posts cards).
+    return SizedBox(
+      height: 190.h,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        physics: const BouncingScrollPhysics(),
+        padding: EdgeInsets.symmetric(horizontal: 4.w),
+        itemCount: videos.length,
+        separatorBuilder: (_, __) => SizedBox(width: 0.5.w),
+        itemBuilder: (context, index) {
+          final video = videos[index];
+          // Same card as every other template (thumbnail, crown, popup,
+          // tap -> quick view sheet -> editor) + a play icon.
+          return SizedBox(
+            width: 145.w,
+            child: Stack(
+              children: [
+                Positioned.fill(
+                  child: _buildApiTemplateCard(context, video, isDark),
+                ),
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: Padding(
+                      padding: EdgeInsets.only(right: 12.w),
+                      child: Center(
+                        child: Container(
+                          width: 36.w,
+                          height: 36.w,
+                          decoration: const BoxDecoration(
+                            color: Colors.black54,
+                            shape: BoxShape.circle,
+                          ),
+                          child: Icon(
+                            Icons.play_arrow_rounded,
+                            color: Colors.white,
+                            size: 24.sp,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
   }
 
   /// Industry slug of the user's business (parent of the business category).
@@ -1167,10 +1240,20 @@ class _HomeScreenView extends StatelessWidget {
     return '';
   }
 
-  Widget _buildKeywordChips(HomeScreenProvider provider, bool isDark) {
-    final current = provider.selectedKeyword?.trim() ?? '';
+  /// [video] = true: chips of the "My Brand Video Posts" section (own
+  /// selected tag, own list of tags that have videos).
+  Widget _buildKeywordChips(
+      HomeScreenProvider provider,
+      bool isDark, {
+        bool video = false,
+      }) {
+    final current =
+        (video ? provider.selectedVideoKeyword : provider.selectedKeyword)
+            ?.trim() ??
+            '';
     // Only the tags that have templates (the selected chip always stays).
-    final keywords = provider.visibleKeyWords;
+    final keywords =
+    video ? provider.visibleVideoKeyWords : provider.visibleKeyWords;
 
     // Every tag is empty -> no chips row, no empty gap.
     if (keywords.isEmpty) return const SizedBox.shrink();
@@ -1199,9 +1282,14 @@ class _HomeScreenView extends StatelessWidget {
               borderRadius: BorderRadius.circular(20.r),
               // Tap a chip -> templates of that slug.
               // Tap the selected chip again -> deselect (no keyword).
-              onTap: () => provider.fetchTemplatesByPopular(
-                keyword: selected ? '' : slug,
-              ),
+              onTap: () {
+                final next = selected ? '' : slug;
+                if (video) {
+                  provider.fetchVideoTemplates(keyword: next);
+                } else {
+                  provider.fetchTemplatesByPopular(keyword: next);
+                }
+              },
               child: Container(
                 padding: EdgeInsets.symmetric(horizontal: 14.w, vertical: 6.h),
                 alignment: Alignment.center,
