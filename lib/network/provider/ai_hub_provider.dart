@@ -1148,14 +1148,24 @@ class AiHubProvider extends ChangeNotifier {
   String? generatedLogoUrl;
   String? logoErrorMessage;
 
-  final List<String> logoStyles = const [
+  /// "Logo type" (choose 2)
+  final List<String> logoTypes = const [
+    'Wordmark',
+    'Lettermark / Monogram',
     'Abstract',
+    'Symbol',
     'Mascot',
     'Emblem',
+    'Combination Mark',
+  ];
+
+  /// "Visual style" (choose 2)
+  final List<String> logoStyles = const [
     'Corporate',
-    'Wordmark',
-    'Vintage',
     'Classic',
+    'Vintage',
+    'Minimal',
+    'Modern',
   ];
 
   final List<LogoColorOption> logoColors = const [
@@ -1171,8 +1181,18 @@ class AiHubProvider extends ChangeNotifier {
     LogoColorOption('Brown', Color(0xFF8D6E63), Color(0xFFD7B98E)),
   ];
 
+  final List<String> selectedLogoTypes = [];
   final List<String> selectedLogoStyles = [];
   final List<String> selectedLogoColors = [];
+
+  static const int logoPickLimit = 2;
+
+  /// Generate button is active only after 2 logo types, 2 visual styles
+  /// and 2 brand colors are selected.
+  bool get canGenerateLogo =>
+      selectedLogoTypes.length == logoPickLimit &&
+          selectedLogoStyles.length == logoPickLimit &&
+          selectedLogoColors.length == logoPickLimit;
 
   void setLogoBusinessInfo({required String name, required String category}) {
     logoBusinessName = name;
@@ -1185,7 +1205,21 @@ class AiHubProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Max 2 styles. Selected one-a thirumba tap pannina remove aagum.
+  /// Max 2 logo types. Selected one-a thirumba tap pannina remove aagum.
+  void toggleLogoType(String type) {
+    if (selectedLogoTypes.contains(type)) {
+      selectedLogoTypes.remove(type);
+      logoErrorMessage = null;
+    } else if (selectedLogoTypes.length >= logoPickLimit) {
+      logoErrorMessage = 'You can choose up to 2 logo types.';
+    } else {
+      selectedLogoTypes.add(type);
+      logoErrorMessage = null;
+    }
+    notifyListeners();
+  }
+
+  /// Max 2 visual styles.
   void toggleLogoStyle(String style) {
     if (selectedLogoStyles.contains(style)) {
       selectedLogoStyles.remove(style);
@@ -1220,8 +1254,11 @@ class AiHubProvider extends ChangeNotifier {
     );
     if (logoCategory.isNotEmpty) b.write(' in the $logoCategory category');
     b.write('. ');
+    if (selectedLogoTypes.isNotEmpty) {
+      b.write('Logo type: ${selectedLogoTypes.join(', ')}. ');
+    }
     if (selectedLogoStyles.isNotEmpty) {
-      b.write('Logo style: ${selectedLogoStyles.join(', ')}. ');
+      b.write('Visual style: ${selectedLogoStyles.join(', ')}. ');
     }
     if (selectedLogoColors.isNotEmpty) {
       b.write('Brand colors: ${selectedLogoColors.join(', ')}. ');
@@ -1241,13 +1278,18 @@ class AiHubProvider extends ChangeNotifier {
       notifyListeners();
       return false;
     }
-    if (selectedLogoStyles.isEmpty) {
-      logoErrorMessage = 'Please choose at least one logo style.';
+    if (selectedLogoTypes.length < logoPickLimit) {
+      logoErrorMessage = 'Please choose 2 logo types.';
       notifyListeners();
       return false;
     }
-    if (selectedLogoColors.isEmpty) {
-      logoErrorMessage = 'Please choose at least one brand color.';
+    if (selectedLogoStyles.length < logoPickLimit) {
+      logoErrorMessage = 'Please choose 2 visual styles.';
+      notifyListeners();
+      return false;
+    }
+    if (selectedLogoColors.length < logoPickLimit) {
+      logoErrorMessage = 'Please choose 2 brand colors.';
       notifyListeners();
       return false;
     }

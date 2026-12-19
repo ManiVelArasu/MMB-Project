@@ -164,10 +164,9 @@ class _CreateLogoViewState extends State<_CreateLogoView> {
     return ValueListenableBuilder<TextEditingValue>(
       valueListenable: p.logoTaglineController,
       builder: (context, value, _) {
-        // Tagline optional. Logo style-um brand color-um select pannina
-        // mattume button active aagum (provider-um idhaye check pannum).
-        final canGenerate =
-            p.selectedLogoStyles.isNotEmpty && p.selectedLogoColors.isNotEmpty;
+        // Tagline optional. 2 logo type + 2 visual style + 2 brand color
+        // select pannina mattume button active aagum.
+        final canGenerate = p.canGenerateLogo;
         final hasLogo = p.generatedLogoUrl != null;
         // Credits finished -> the credit buttons become GET CREDITS
         // (balance from the credits API, reloaded after the top up sheet).
@@ -273,12 +272,35 @@ class _CreateLogoViewState extends State<_CreateLogoView> {
               _aiCheckbox(p),
               SizedBox(height: 18.h),
 
-              _sectionTitle('Logo style', '(Choose up to 2 styles)'),
+              _sectionTitle('Logo type', '(Choose up to 2)'),
               SizedBox(height: 12.h),
               Wrap(
                 spacing: 8.w,
                 runSpacing: 10.h,
-                children: [for (final s in p.logoStyles) _styleChip(p, s)],
+                children: [
+                  for (final t in p.logoTypes)
+                    _styleChip(
+                      t,
+                      p.selectedLogoTypes.contains(t),
+                          () => _pick(p, () => p.toggleLogoType(t)),
+                    ),
+                ],
+              ),
+              SizedBox(height: 22.h),
+
+              _sectionTitle('Visual style', '(Choose up to 2 styles)'),
+              SizedBox(height: 12.h),
+              Wrap(
+                spacing: 8.w,
+                runSpacing: 10.h,
+                children: [
+                  for (final s in p.logoStyles)
+                    _styleChip(
+                      s,
+                      p.selectedLogoStyles.contains(s),
+                          () => _pick(p, () => p.toggleLogoStyle(s)),
+                    ),
+                ],
               ),
               SizedBox(height: 22.h),
 
@@ -444,11 +466,19 @@ class _CreateLogoViewState extends State<_CreateLogoView> {
     );
   }
 
-  Widget _styleChip(AiHubProvider p, String label) {
-    final selected = p.selectedLogoStyles.contains(label);
+  /// Runs a toggle; shows a toast when the 2 item limit is crossed.
+  void _pick(AiHubProvider p, VoidCallback toggle) {
+    toggle();
+    final msg = p.logoErrorMessage;
+    if (msg != null && msg.startsWith('You can choose')) {
+      AppToast.show(context, msg, type: ToastType.error);
+    }
+  }
+
+  Widget _styleChip(String label, bool selected, VoidCallback onTap) {
     return InkWell(
       borderRadius: BorderRadius.circular(8.r),
-      onTap: () => p.toggleLogoStyle(label),
+      onTap: onTap,
       child: Container(
         padding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 6.h),
         decoration: BoxDecoration(
@@ -501,7 +531,7 @@ class _CreateLogoViewState extends State<_CreateLogoView> {
           final selected = p.selectedLogoColors.contains(c.name);
           return InkWell(
             borderRadius: BorderRadius.circular(10.r),
-            onTap: () => p.toggleLogoColor(c.name),
+            onTap: () => _pick(p, () => p.toggleLogoColor(c.name)),
             child: Container(
               padding: EdgeInsets.all(4.r),
               decoration: BoxDecoration(

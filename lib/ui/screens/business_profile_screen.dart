@@ -408,7 +408,7 @@ class BusinessProfileView extends StatelessWidget {
                         ),
                         SizedBox(height: 16.h),
 
-                        Padding(
+                      /*  Padding(
                           padding: EdgeInsets.symmetric(
                             horizontal: size.width * 0.04,
                           ),
@@ -450,7 +450,7 @@ class BusinessProfileView extends StatelessWidget {
                           ),
                         ),
 
-                        SizedBox(height: 30.h),
+                        SizedBox(height: 30.h),*/
                       ],
                     ),
                   ),
