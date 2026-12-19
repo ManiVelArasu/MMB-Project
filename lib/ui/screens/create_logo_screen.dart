@@ -169,31 +169,46 @@ class _CreateLogoViewState extends State<_CreateLogoView> {
         final canGenerate =
             p.selectedLogoStyles.isNotEmpty && p.selectedLogoColors.isNotEmpty;
         final hasLogo = p.generatedLogoUrl != null;
+        // Credits finished -> the credit buttons become GET CREDITS
+        // (balance from the credits API, reloaded after the top up sheet).
+        final noCredits = p.hasNoCredits && !p.isGeneratingLogo;
 
         if (!hasLogo) {
           return AiFabBar(
             children: [
-              AiFab(
-                label: 'GENERATE',
-                enabled: canGenerate,
-                loading: p.isGeneratingLogo,
-                loadingText: 'GENERATING...',
-                onTap: _onGenerate,
-              ),
+              if (noCredits)
+                AiFab(
+                  label: 'GET CREDITS',
+                  onTap: () => getAiCredits(context, p),
+                )
+              else
+                AiFab(
+                  label: 'GENERATE',
+                  enabled: canGenerate,
+                  loading: p.isGeneratingLogo,
+                  loadingText: 'GENERATING...',
+                  onTap: _onGenerate,
+                ),
             ],
           );
         }
 
         return AiFabBar(
           children: [
-            AiFab(
-              label: 'REGENERATE',
-              outlined: true,
-              enabled: canGenerate,
-              loading: p.isGeneratingLogo,
-              loadingText: 'GENERATING...',
-              onTap: _onGenerate,
-            ),
+            if (noCredits)
+              AiFab(
+                label: 'GET CREDITS',
+                onTap: () => getAiCredits(context, p),
+              )
+            else
+              AiFab(
+                label: 'REGENERATE',
+                outlined: true,
+                enabled: canGenerate,
+                loading: p.isGeneratingLogo,
+                loadingText: 'GENERATING...',
+                onTap: _onGenerate,
+              ),
             AiFab(
               label: 'DOWNLOAD',
               enabled: !p.isGeneratingLogo,

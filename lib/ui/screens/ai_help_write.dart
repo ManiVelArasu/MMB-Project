@@ -198,18 +198,27 @@ class _AiHelpMeWriteViewState extends State<_AiHelpMeWriteView> {
     );
   }
   Widget _fab(AiHubProvider provider) {
+    // Credits finished -> the credit buttons become GET CREDITS.
+    final noCredits = provider.hasNoCredits;
+
     // 1. input: GENERATE (faded until something is typed)
     if (!_showResult) {
       return ValueListenableBuilder<TextEditingValue>(
         valueListenable: _promptCtrl,
         builder: (_, value, __) => AiFabBar(
           children: [
-            AiFab(
-              label: 'GENERATE',
-              creditText: '1 Credit',
-              enabled: value.text.trim().isNotEmpty,
-              onTap: () => _generate(),
-            ),
+            if (noCredits)
+              AiFab(
+                label: 'GET CREDITS',
+                onTap: () => getAiCredits(context, provider),
+              )
+            else
+              AiFab(
+                label: 'GENERATE',
+                creditText: '1 Credit',
+                enabled: value.text.trim().isNotEmpty,
+                onTap: () => _generate(),
+              ),
           ],
         ),
       );
@@ -237,12 +246,18 @@ class _AiHelpMeWriteViewState extends State<_AiHelpMeWriteView> {
             setState(() => _showResult = false);
           },
         ),
-        AiFab(
-          label: 'RE GENERATE',
-          creditText: '1 Credit',
-          outlined: true,
-          onTap: () => _generate(),
-        ),
+        if (noCredits)
+          AiFab(
+            label: 'GET CREDITS',
+            onTap: () => getAiCredits(context, provider),
+          )
+        else
+          AiFab(
+            label: 'RE GENERATE',
+            creditText: '1 Credit',
+            outlined: true,
+            onTap: () => _generate(),
+          ),
         if (widget.fromEditor)
           AiFab(
             label: 'ADD TEXT',
@@ -355,7 +370,7 @@ class _AiHelpMeWriteViewState extends State<_AiHelpMeWriteView> {
                   ),
                 ),
               ),
-          /*    Row(
+              /*    Row(
                 children: [
                   _plusMenu(),
                   const Spacer(),

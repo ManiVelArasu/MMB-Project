@@ -12,9 +12,9 @@ class CustomScreenProvider extends ChangeNotifier {
       routeName: "/CreateLogoScreen",
     ),
     AIToolModel(
-      title: "Magic Media",
+      title: "AI Image",
       subtitle: "Create product backgrounds with AI",
-      imagePath: 'assets/images/magic_media.png',
+      imagePath: 'assets/images/ai_image.png',
       routeName: '/AiImageGeneratorPage',
     ),
     AIToolModel(
@@ -24,9 +24,9 @@ class CustomScreenProvider extends ChangeNotifier {
       routeName: "/AiRemoveBg",
     ),
     AIToolModel(
-      title: "AI Image",
+      title: "Magic Media",
       subtitle: "Generate Images\nusing AI",
-      imagePath: 'assets/images/ai_image.png',
+      imagePath: 'assets/images/magic_media.png',
       routeName: "/AiImage",
     ),
     AIToolModel(

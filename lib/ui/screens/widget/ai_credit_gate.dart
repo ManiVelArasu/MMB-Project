@@ -30,3 +30,13 @@ Future<bool> ensureAiCredits(
   await provider.loadCredits();
   return enough();
 }
+
+/// "GET CREDITS" button action. The AI buttons turn into GET CREDITS when
+/// `provider.hasNoCredits` (balance comes from the plan usage API).
+///
+/// Opens the top up sheet, then ALWAYS calls the credits API again, so the
+/// buttons switch back to their normal labels as soon as credits exist.
+Future<void> getAiCredits(BuildContext context, AiHubProvider provider) async {
+  await AiTopUp.show(context);
+  await provider.loadCredits();
+}

@@ -137,7 +137,7 @@ class _AiRemoveBgScreenState extends State<AiRemoveBgScreen> {
           child: Scaffold(
             backgroundColor: Colors.white,
             appBar: BackAppBar(
-              title: widget.startWithChangeForm ? 'AI IMAGE' : 'REMOVE BG',
+              title: widget.startWithChangeForm ? 'MAGIC MEDIA' : 'REMOVE BG',
               onBack: _onBack,
               trailing: _creditsBadge(provider),
             ),
@@ -159,24 +159,35 @@ class _AiRemoveBgScreenState extends State<AiRemoveBgScreen> {
   // ───────────────────────── floating buttons ─────────────────────────
 
   Widget _fab(AiHubProvider provider) {
+    // Credits finished -> the credit buttons become GET CREDITS
+    // (DOWNLOAD / ADD TO EDITOR stay, they cost nothing).
+    final noBgCredits = provider.hasNoCredits;
+    final noChangeCredits = provider.hasNoChangeBgCredits;
+
     // 5. changed result
     if (_changedImage != null) {
       final busy = provider.isChangingBg;
       return AiFabBar(
         children: [
-          AiFab(
-            label: 'REGENERATE',
-            creditText: '1 Credit',
-            outlined: true,
-            loading: busy,
-            loadingText: provider.changeBgStatus,
-            onTap: () {
-              final image =
-                  provider.removedBgImage ?? provider.selectedBgImage;
-              if (image == null) return;
-              _changeBackground(provider, image, _usedPrompt);
-            },
-          ),
+          if (noChangeCredits && !busy)
+            AiFab(
+              label: 'GET CREDITS',
+              onTap: () => getAiCredits(context, provider),
+            )
+          else
+            AiFab(
+              label: 'REGENERATE',
+              creditText: '1 Credit',
+              outlined: true,
+              loading: busy,
+              loadingText: provider.changeBgStatus,
+              onTap: () {
+                final image =
+                    provider.removedBgImage ?? provider.selectedBgImage;
+                if (image == null) return;
+                _changeBackground(provider, image, _usedPrompt);
+              },
+            ),
           AiFab(
             label: 'DOWNLOAD',
             enabled: !busy,
@@ -199,18 +210,24 @@ class _AiRemoveBgScreenState extends State<AiRemoveBgScreen> {
       return AiFabBar(
         perRow: 1,
         children: [
-          AiFab(
-            label: 'CHANGE BACKGROUND',
-            creditText: '$_changeBgCredits Credits',
-            enabled: image != null && hasText,
-            loading: provider.isChangingBg,
-            loadingText: provider.changeBgStatus,
-            onTap: () {
-              FocusScope.of(context).unfocus();
-              if (image == null) return;
-              _changeBackground(provider, image, _promptCtrl.text.trim());
-            },
-          ),
+          if (noChangeCredits && !provider.isChangingBg)
+            AiFab(
+              label: 'GET CREDITS',
+              onTap: () => getAiCredits(context, provider),
+            )
+          else
+            AiFab(
+              label: 'CHANGE BACKGROUND',
+              creditText: '$_changeBgCredits Credits',
+              enabled: image != null && hasText,
+              loading: provider.isChangingBg,
+              loadingText: provider.changeBgStatus,
+              onTap: () {
+                FocusScope.of(context).unfocus();
+                if (image == null) return;
+                _changeBackground(provider, image, _promptCtrl.text.trim());
+              },
+            ),
         ],
       );
     }
@@ -221,15 +238,21 @@ class _AiRemoveBgScreenState extends State<AiRemoveBgScreen> {
       return AiFabBar(
         perRow: 1,
         children: [
-          AiFab(
-            label: 'CHANGE BACKGROUND',
-            creditText: '$_changeBgCredits Credits',
-            outlined: true,
-            onTap: () => setState(() {
-              _promptCtrl.clear();
-              _showChangeForm = true;
-            }),
-          ),
+          if (noChangeCredits)
+            AiFab(
+              label: 'GET CREDITS',
+              onTap: () => getAiCredits(context, provider),
+            )
+          else
+            AiFab(
+              label: 'CHANGE BACKGROUND',
+              creditText: '$_changeBgCredits Credits',
+              outlined: true,
+              onTap: () => setState(() {
+                _promptCtrl.clear();
+                _showChangeForm = true;
+              }),
+            ),
           AiFab(label: 'DOWNLOAD', onTap: () => _download(context, provider)),
           if (widget.fromEditor)
             AiFab(
@@ -244,14 +267,20 @@ class _AiRemoveBgScreenState extends State<AiRemoveBgScreen> {
     return AiFabBar(
       perRow: 1,
       children: [
-        AiFab(
-          label: 'REMOVE BACKGROUND',
-          creditText: '${provider.bgCredits ?? 1} Credit',
-          enabled: provider.selectedBgImage != null,
-          loading: provider.isRemovingBackground,
-          loadingText: provider.bgStatus,
-          onTap: () => _removeBackground(provider),
-        ),
+        if (noBgCredits && !provider.isRemovingBackground)
+          AiFab(
+            label: 'GET CREDITS',
+            onTap: () => getAiCredits(context, provider),
+          )
+        else
+          AiFab(
+            label: 'REMOVE BACKGROUND',
+            creditText: '${provider.bgCredits ?? 1} Credit',
+            enabled: provider.selectedBgImage != null,
+            loading: provider.isRemovingBackground,
+            loadingText: provider.bgStatus,
+            onTap: () => _removeBackground(provider),
+          ),
       ],
     );
   }
@@ -648,7 +677,7 @@ class _AiRemoveBgScreenState extends State<AiRemoveBgScreen> {
     badge: 'AI Product Background',
     title: 'CREATE PROFESSIONAL PRODUCT\nBACKGROUNDS',
     // Put your header illustration at this path (falls back to an icon).
-    asset: 'assets/images/ai_image.png',
+    asset: 'assets/images/magic_media.png',
     icon: Icons.photo_filter_rounded,
   );
 

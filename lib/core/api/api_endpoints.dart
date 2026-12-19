@@ -151,3 +151,6 @@ flutter build apk --dart-define=ENV=staging*/
 flutter build apk --release*/
 
 /*flutter build appbundle --release*/
+
+/*
+--dart-define=ENV=staging*/

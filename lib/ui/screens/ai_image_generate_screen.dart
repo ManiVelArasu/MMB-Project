@@ -57,7 +57,7 @@ class _AiImageGeneratorScreenState extends State<AiImageGeneratorScreen> {
         return Scaffold(
           backgroundColor: Colors.white,
           appBar: BackAppBar(
-            title: 'IMAGE GENERATOR',
+            title: 'AI IMAGE',
             onBack: () => Navigator.pop(context),
             trailing: _creditsBadge(provider),
           ),
@@ -93,32 +93,46 @@ class _AiImageGeneratorScreenState extends State<AiImageGeneratorScreen> {
         final hasText = value.text.trim().isNotEmpty;
         final hasImage = provider.hasGeneratedImage;
         final busy = provider.isGeneratingImage;
+        // Credits finished -> the credit buttons become GET CREDITS.
+        final noCredits = provider.hasNoCredits && !busy;
 
         // No image yet: only GENERATE (disabled until the user types).
         if (!hasImage && !busy) {
           return AiFabBar(
             children: [
-              AiFab(
-                label: 'GENERATE',
-                creditText: '1 Credit',
-                enabled: hasText,
-                onTap: () => _generate(context, provider),
-              ),
+              if (noCredits)
+                AiFab(
+                  label: 'GET CREDITS',
+                  onTap: () => getAiCredits(context, provider),
+                )
+              else
+                AiFab(
+                  label: 'GENERATE',
+                  creditText: '1 Credit',
+                  enabled: hasText,
+                  onTap: () => _generate(context, provider),
+                ),
             ],
           );
         }
 
         return AiFabBar(
           children: [
-            AiFab(
-              label: 'REGENERATE',
-              creditText: '1 Credit',
-              outlined: true,
-              enabled: hasText && !busy,
-              loading: busy,
-              loadingText: 'GENERATING...',
-              onTap: () => _generate(context, provider),
-            ),
+            if (noCredits)
+              AiFab(
+                label: 'GET CREDITS',
+                onTap: () => getAiCredits(context, provider),
+              )
+            else
+              AiFab(
+                label: 'REGENERATE',
+                creditText: '1 Credit',
+                outlined: true,
+                enabled: hasText && !busy,
+                loading: busy,
+                loadingText: 'GENERATING...',
+                onTap: () => _generate(context, provider),
+              ),
             AiFab(
               label: 'DOWNLOAD',
               enabled: !busy,
@@ -174,7 +188,7 @@ class _AiImageGeneratorScreenState extends State<AiImageGeneratorScreen> {
       children: [
         Row(
           children: [
-            Image.asset('assets/images/magic_media.png', width: 64, height: 64),
+            Image.asset('assets/images/ai_image.png', width: 64, height: 64),
             const SizedBox(width: 12),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),

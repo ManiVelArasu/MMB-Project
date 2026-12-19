@@ -1176,7 +1176,7 @@ class _HomeScreenView extends StatelessWidget {
         itemBuilder: (context, index) {
           final video = videos[index];
           // Same card as every other template (thumbnail, crown, popup,
-          // tap -> quick view sheet -> editor) + a play icon.
+          // tap -> quick view sheet -> editor) + a Video badge.
           return SizedBox(
             width: 145.w,
             child: Stack(
@@ -1184,24 +1184,38 @@ class _HomeScreenView extends StatelessWidget {
                 Positioned.fill(
                   child: _buildApiTemplateCard(context, video, isDark),
                 ),
-                Positioned.fill(
+                // "Video" badge, bottom left.
+                Positioned(
+                  left: 8.w,
+                  bottom: 8.h,
                   child: IgnorePointer(
-                    child: Padding(
-                      padding: EdgeInsets.only(right: 12.w),
-                      child: Center(
-                        child: Container(
-                          width: 36.w,
-                          height: 36.w,
-                          decoration: const BoxDecoration(
-                            color: Colors.black54,
-                            shape: BoxShape.circle,
-                          ),
-                          child: Icon(
+                    child: Container(
+                      padding: EdgeInsets.symmetric(
+                        horizontal: 10.w,
+                        vertical: 5.h,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.black.withValues(alpha: 0.65),
+                        borderRadius: BorderRadius.circular(20.r),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
                             Icons.play_arrow_rounded,
                             color: Colors.white,
-                            size: 24.sp,
+                            size: 14.sp,
                           ),
-                        ),
+                          SizedBox(width: 4.w),
+                          AppText(
+                            'Video',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: AppFontSize.fontSize12,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ),

@@ -2,6 +2,7 @@ import 'package:mmb_app/component/app_toast.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:mmb_app/component/appbar_widget.dart';
+import 'package:mmb_app/ui/screens/widget/ai_credit_gate.dart';
 import 'package:provider/provider.dart';
 
 import '../../component/custom_widget.dart';
@@ -105,6 +106,12 @@ class _ContentGeneratorBody extends StatelessWidget {
                       const SizedBox(height: 13),
                       _promptBox(context, provider),
                       const SizedBox(height: 12),
+                      // Credits finished -> GET CREDITS (balance from the
+                      // credits API, reloaded after the top up sheet).
+                      if (provider.hasNoCredits) ...[
+                        _getCreditsButton(context, provider),
+                        const SizedBox(height: 12),
+                      ],
                       Text.rich(
                         TextSpan(
                           style: const TextStyle(
@@ -301,6 +308,8 @@ Widget _promptBox(BuildContext context, AiHubProvider provider) {
                 borderRadius: BorderRadius.circular(8),
                 onTap: provider.isGenerating
                     ? null
+                    : provider.hasNoCredits
+                    ? () => getAiCredits(context, provider)
                     : () async {
                   FocusScope.of(context).unfocus();
                   await provider.generateContent();
@@ -418,9 +427,11 @@ Widget _resultCard(BuildContext context, AiHubProvider provider) {
           children: [
             Expanded(
               child: _outlineButton(
-                label: 'REGENERATE',
+                label: provider.hasNoCredits ? 'GET CREDITS' : 'REGENERATE',
                 onTap: provider.isGenerating
                     ? null
+                    : provider.hasNoCredits
+                    ? () => getAiCredits(context, provider)
                     : () => provider.regenerateContent(),
               ),
             ),
@@ -452,6 +463,26 @@ Widget _resultCard(BuildContext context, AiHubProvider provider) {
           ],
         ),
       ],
+    ),
+  );
+}
+
+Widget _getCreditsButton(BuildContext context, AiHubProvider provider) {
+  return SizedBox(
+    width: double.infinity,
+    height: 48,
+    child: ElevatedButton(
+      onPressed: () => getAiCredits(context, provider),
+      style: ElevatedButton.styleFrom(
+        backgroundColor: _red,
+        foregroundColor: Colors.white,
+        elevation: 0,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      ),
+      child: const Text(
+        'GET CREDITS',
+        style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+      ),
     ),
   );
 }
