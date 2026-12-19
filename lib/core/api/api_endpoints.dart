@@ -136,6 +136,9 @@ class ApiEndpoints {
   /// GET  status / result of an AI job
   static String aiJob(String jobId) => '/ai/jobs/$jobId';
 
+  /// GET  list of AI jobs, eg. /ai/jobs?status=done
+  static const String aiJobs = '/ai/jobs';
+
   /// Operation names used in aiOperation(...)
   static const String aiOpBgRemover = 'ai_bg_remover';
   static const String aiOpImageStandard = 'image.standard';

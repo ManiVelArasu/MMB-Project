@@ -60,6 +60,11 @@ class AiRepository {
   Future<ApiResult<dynamic>> job(String jobId) =>
       _get(ApiEndpoints.aiJob(jobId));
 
+  /// GET ai/jobs?status=done  (finished AI jobs, eg. generated images).
+  /// Used by the "AI Generated" tab of My Uploads.
+  Future<ApiResult<dynamic>> doneJobs() =>
+      _get(ApiEndpoints.aiJobs, query: {"status": "done"});
+
   /// The API requires an `Idempotency-Key` header (unique per request).
   Future<ApiResult<dynamic>> _operation(
       String name,

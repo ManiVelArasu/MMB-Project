@@ -14,7 +14,9 @@ import 'package:path_provider/path_provider.dart';
 import 'package:provider/provider.dart';
 import 'package:video_player/video_player.dart';
 
+import '../../Repository/ai_repository.dart';
 import '../../component/custom_widget.dart';
+import '../../core/api/api_endpoints.dart';
 import '../../network/provider/custom_theme_provider.dart';
 import '../../network/provider/my_upload_provider.dart';
 import '../../network/provider/prpject_provider.dart';
@@ -23,6 +25,27 @@ import '../../utils/theme/app.fonts.dart';
 import '../../widgets/color_widget.dart';
 import '../industry/widgets/scaffold_widget.dart';
 import '../shimmer/app_loading.dart';
+
+/// One tile of the grid: an upload (My Uploads) or a finished AI job
+/// (AI Generated).
+class _MediaItem {
+  const _MediaItem({
+    required this.url,
+    required this.isVideo,
+    required this.isAi,
+    required this.name,
+    this.source,
+  });
+
+  final String url;
+  final bool isVideo;
+  final bool isAi;
+  final String name;
+
+  /// The upload this tile comes from (null for AI jobs: they cannot be
+  /// deleted from here).
+  final UploadFile? source;
+}
 
 class MyUploadsScreen extends StatelessWidget {
   const MyUploadsScreen({super.key});
@@ -58,11 +81,136 @@ class _MyUploadsViewState extends State<_MyUploadsView> {
   /// 0 = All, 1 = My Uploads, 2 = AI Generated
   int _source = 0;
 
+  /// Finished AI images from GET ai/jobs?status=done.
+  List<_MediaItem> _aiItems = [];
+
   @override
   void initState() {
     super.initState();
     _uploader = context.read<UploadProvider>();
     _uploader.addListener(_onUploaderChanged);
+    _loadAiJobs();
+  }
+
+  /// GET ai/jobs?status=done -> the AI Generated tab.
+  Future<void> _loadAiJobs() async {
+    try {
+      final result = await AiRepository.instance.doneJobs();
+      if (!mounted) return;
+      if (!result.isSuccess) {
+        debugPrint('AI jobs failed: ${result.error?.message}');
+        return;
+      }
+      setState(() => _aiItems = _parseAiJobs(result.data));
+    } catch (e) {
+      debugPrint('AI jobs error: $e');
+    }
+  }
+
+  /// Every finished job that has an output image (text jobs have none).
+  List<_MediaItem> _parseAiJobs(dynamic data) {
+    final items = <_MediaItem>[];
+    final seen = <String>{};
+
+    void walk(dynamic node) {
+      if (node is Map) {
+        if (node['status'] is String) {
+          // a job: take its output image, do not look inside it further
+          final output = _jobOutput(node);
+          if (output != null) {
+            final url = output.startsWith('http')
+                ? output
+                : '${ApiEndpoints.cdnImageUrl}/$output';
+            if (seen.add(url)) {
+              final path = url.split('?').first;
+              items.add(
+                _MediaItem(
+                  url: url,
+                  isVideo: RegExp(
+                    r'\.(mp4|mov|webm|mkv)$',
+                    caseSensitive: false,
+                  ).hasMatch(path),
+                  isAi: true,
+                  name: path.split('/').last,
+                ),
+              );
+            }
+          }
+          return;
+        }
+        for (final v in node.values) {
+          walk(v);
+        }
+      } else if (node is List) {
+        for (final v in node) {
+          walk(v);
+        }
+      }
+    }
+
+    walk(data);
+    return items;
+  }
+
+  /// Result image of a job: looks only at output / result fields, so the
+  /// input image is never picked.
+  String? _jobOutput(Map job) {
+    const status = ['done', 'completed', 'complete', 'succeeded', 'success'];
+    if (!status.contains('${job['status']}'.toLowerCase())) return null;
+
+    for (final name in const [
+      'output_url',
+      'result_url',
+      'output_s3_key',
+      'result_s3_key',
+      'output',
+      'outputs',
+      'result',
+      'results',
+    ]) {
+      final found = _firstImage(job[name]);
+      if (found != null) return found;
+    }
+    return null;
+  }
+
+  String? _firstImage(dynamic value) {
+    if (value is String) {
+      final path = value.split('?').first.toLowerCase();
+      final isMedia = RegExp(r'\.(png|jpe?g|webp|mp4|mov|webm)$').hasMatch(path);
+      return value.startsWith('http') || isMedia ? value : null;
+    }
+    final children = value is Map
+        ? value.values
+        : (value is List ? value : const []);
+    for (final child in children) {
+      final found = _firstImage(child);
+      if (found != null) return found;
+    }
+    return null;
+  }
+
+  /// My uploads + finished AI images (an AI image that is already in the
+  /// uploads list is shown once).
+  List<_MediaItem> _allItems(Iterable<UploadFile> uploads) {
+    final items = <_MediaItem>[];
+    final known = <String>{};
+    for (final f in uploads) {
+      known.add(f.url.split('?').first);
+      items.add(
+        _MediaItem(
+          url: f.url,
+          isVideo: f.isVideo,
+          isAi: _isAi(f),
+          name: _nameOf(f),
+          source: f,
+        ),
+      );
+    }
+    for (final a in _aiItems) {
+      if (known.add(a.url.split('?').first)) items.add(a);
+    }
+    return items;
   }
 
   @override
@@ -227,17 +375,17 @@ class _MyUploadsViewState extends State<_MyUploadsView> {
             return Consumer<ProjectProvider>(
               builder: (context, projectProvider, child) {
                 // Only the selected type (IMAGES / VIDEOS).
-                final typed = projectProvider.myUploads
+                final typed = _allItems(projectProvider.myUploads)
                     .where((file) => file.isVideo == isVideoTab)
                     .toList();
-                final aiCount = typed.where(_isAi).length;
+                final aiCount = typed.where((file) => file.isAi).length;
                 final counts = [typed.length, typed.length - aiCount, aiCount];
 
                 final q = _query.trim().toLowerCase();
                 final files = typed.where((file) {
-                  if (_source == 1 && _isAi(file)) return false;
-                  if (_source == 2 && !_isAi(file)) return false;
-                  if (q.isNotEmpty && !_nameOf(file).toLowerCase().contains(q)) {
+                  if (_source == 1 && file.isAi) return false;
+                  if (_source == 2 && !file.isAi) return false;
+                  if (q.isNotEmpty && !file.name.toLowerCase().contains(q)) {
                     return false;
                   }
                   return true;
@@ -257,8 +405,10 @@ class _MyUploadsViewState extends State<_MyUploadsView> {
                         skeleton: AppShimmerGrid(isDark: isDark),
                         child: RefreshIndicator(
                           color: AppColors.appRed,
-                          onRefresh: () =>
-                              projectProvider.fetchUploads(silent: true),
+                          onRefresh: () async {
+                            await projectProvider.fetchUploads(silent: true);
+                            await _loadAiJobs();
+                          },
                           child: CustomScrollView(
                             physics: const AlwaysScrollableScrollPhysics(
                               parent: BouncingScrollPhysics(),
@@ -556,7 +706,7 @@ class _MyUploadsViewState extends State<_MyUploadsView> {
                   color: p.subText,
                 ),
               ),
-             /* SizedBox(height: 28.h),
+              /* SizedBox(height: 28.h),
               SizedBox(
                 width: double.infinity,
                 height: 48.h,
@@ -618,7 +768,7 @@ class _MyUploadsViewState extends State<_MyUploadsView> {
     );
   }
 
-  Widget _buildUploadCard(BuildContext context, UploadFile file, AppPalette p) {
+  Widget _buildUploadCard(BuildContext context, _MediaItem file, AppPalette p) {
     final Widget media = file.isVideo
         ? ColoredBox(
       color: p.isDark ? const Color(0xFF1E1E1E) : Colors.black,
@@ -698,8 +848,10 @@ class _MyUploadsViewState extends State<_MyUploadsView> {
             right: 7.w,
             child: TemplateActionPopup(
               isFavorite: false,
-              onDownload: () => _download(file),
-              onDelete: () => _delete(file),
+              // AI generated images cannot be deleted from here.
+              showDelete: file.source != null,
+              onDownload: () => _download(file.url, file.isVideo),
+              onDelete: file.source == null ? null : () => _delete(file.source!),
             ),
           ),
         ],
@@ -710,20 +862,20 @@ class _MyUploadsViewState extends State<_MyUploadsView> {
     if (!file.isVideo) return card;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onTap: () => _playVideo(file),
+      onTap: () => _playVideo(file.url),
       child: card,
     );
   }
 
-  void _playVideo(UploadFile file) {
+  void _playVideo(String url) {
     showDialog<void>(
       context: context,
       barrierColor: Colors.black.withValues(alpha: 0.85),
-      builder: (_) => _VideoPreviewDialog(url: file.url),
+      builder: (_) => _VideoPreviewDialog(url: url),
     );
   }
 
-  Future<void> _download(UploadFile file) async {
+  Future<void> _download(String url, bool isVideo) async {
     final overlay = Overlay.of(context, rootOverlay: true);
     final client = HttpClient();
     File? temp;
@@ -740,25 +892,25 @@ class _MyUploadsViewState extends State<_MyUploadsView> {
       }
       AppToast.showOn(overlay, 'Downloading...', type: ToastType.info);
 
-      final request = await client.getUrl(Uri.parse(file.url));
+      final request = await client.getUrl(Uri.parse(url));
       final response = await request.close();
       if (response.statusCode != 200) {
         throw Exception('Download failed (${response.statusCode})');
       }
       final bytes = await consolidateHttpClientResponseBytes(response);
 
-      final path = file.url.split('?').first;
+      final path = url.split('?').first;
       final dot = path.lastIndexOf('.');
       final ext = dot > path.lastIndexOf('/')
           ? path.substring(dot + 1)
-          : (file.isVideo ? 'mp4' : 'jpg');
+          : (isVideo ? 'mp4' : 'jpg');
       final dir = await getTemporaryDirectory();
       temp = File(
         '${dir.path}/upload_${DateTime.now().millisecondsSinceEpoch}.$ext',
       );
       await temp.writeAsBytes(bytes);
 
-      if (file.isVideo) {
+      if (isVideo) {
         await Gal.putVideo(temp.path, album: 'MMB');
       } else {
         await Gal.putImage(temp.path, album: 'MMB');
