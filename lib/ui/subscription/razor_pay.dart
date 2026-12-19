@@ -21,7 +21,8 @@ class RazorpaySubscriptionScreen extends StatefulWidget {
 }
 
 class _RazorpaySubscriptionScreenState
-    extends State<RazorpaySubscriptionScreen> {
+    extends State<RazorpaySubscriptionScreen>
+    with WidgetsBindingObserver {
   late final WebViewController _controller;
 
   bool isLoading = true;
@@ -30,9 +31,23 @@ class _RazorpaySubscriptionScreenState
 
   Timer? _statusTimer;
 
+  // ---- Google Pay / UPI app-ku poitu thirumbi vandha case ----
+  /// App background-ku poniruku (UPI app open aachu).
+  bool _wentToBackground = false;
+
+  /// UPI app-la irundhu thirumbi vandha neram.
+  DateTime? _resumedAt;
+
+  /// Razorpay page "processing"-la nikkuthu, so banner kaattanum.
+  bool _showStuckBanner = false;
+
+  /// Processing-la ivlo second-ku mela nindrucha banner kaattum.
+  static const Duration _stuckAfter = Duration(seconds: 8);
+
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
 
     // Android WebView
     if (WebViewPlatform.instance == null) {
@@ -93,6 +108,50 @@ class _RazorpaySubscriptionScreenState
       );
 
     _loadPayment();
+  }
+
+  // ==========================================================
+  // APP LIFECYCLE (Google Pay-ku poitu thirumbi varum bodhu)
+  // ==========================================================
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (_paymentCompleted) return;
+
+    if (state == AppLifecycleState.paused) {
+      _wentToBackground = true;
+    } else if (state == AppLifecycleState.resumed && _wentToBackground) {
+      _wentToBackground = false;
+      _resumedAt = DateTime.now();
+      debugPrint("↩️ Back from UPI app, checking Razorpay page");
+      _startPageStatusChecking();
+    }
+  }
+
+  void _setStuckBanner(bool value) {
+    if (!mounted || _showStuckBanner == value) return;
+    setState(() => _showStuckBanner = value);
+  }
+
+  /// "Try again": same payment link-a thirumba load pannum.
+  void _retryPayment() {
+    _resumedAt = null;
+    _wentToBackground = false;
+    if (mounted) {
+      setState(() {
+        _showStuckBanner = false;
+        isLoading = true;
+      });
+    }
+    _loadPayment();
+  }
+
+  /// "Close": payment cancel-nu eduthu screen-a moodum.
+  void _cancelAndClose() {
+    _statusTimer?.cancel();
+    if (!mounted) return;
+    AppToast.show(context, 'Payment cancelled.', type: ToastType.error);
+    Navigator.pop(context);
   }
 
   // ==========================================================
@@ -219,8 +278,23 @@ class _RazorpaySubscriptionScreenState
 
       if (isFailure) {
         debugPrint("❌ RAZORPAY PAYMENT FAILED");
+        _setStuckBanner(false);
         _goToFailure();
         return;
+      }
+
+      // ------------------------------------------------------
+      // STUCK ON "PROCESSING" (eg. cancelled inside Google Pay)
+      // ------------------------------------------------------
+      final isProcessing = pageText.contains("processing");
+      final resumedAt = _resumedAt;
+
+      if (isProcessing &&
+          resumedAt != null &&
+          DateTime.now().difference(resumedAt) >= _stuckAfter) {
+        _setStuckBanner(true);
+      } else if (!isProcessing) {
+        _setStuckBanner(false);
       }
     } catch (e) {
       debugPrint("⚠️ Razorpay page status check error: $e");
@@ -281,6 +355,7 @@ class _RazorpaySubscriptionScreenState
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _statusTimer?.cancel();
     super.dispose();
   }
@@ -288,6 +363,57 @@ class _RazorpaySubscriptionScreenState
   // ==========================================================
   // UI
   // ==========================================================
+
+  /// Google Pay-la cancel pannitu vandhaal, "processing"-la nikkum bodhu
+  /// user-ku vazhi kaattum.
+  Widget _stuckBanner() {
+    return Material(
+      elevation: 6,
+      borderRadius: BorderRadius.circular(14),
+      color: Colors.white,
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              "Payment not completed?",
+              style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+            ),
+            const SizedBox(height: 4),
+            const Text(
+              "If you cancelled the payment in Google Pay, you can try again "
+                  "or close this screen.",
+              style: TextStyle(fontSize: 12.5, height: 1.3),
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: _cancelAndClose,
+                    child: const Text("CLOSE"),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: ElevatedButton(
+                    onPressed: _retryPayment,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFFEE1F25),
+                      foregroundColor: Colors.white,
+                    ),
+                    child: const Text("TRY AGAIN"),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -316,6 +442,13 @@ class _RazorpaySubscriptionScreenState
               Container(
                 color: Colors.white.withValues(alpha: 0.4),
                 child: const Center(child: CircularProgressIndicator()),
+              ),
+            if (_showStuckBanner)
+              Positioned(
+                left: 12,
+                right: 12,
+                bottom: 12,
+                child: _stuckBanner(),
               ),
           ],
         ),

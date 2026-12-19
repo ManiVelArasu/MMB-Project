@@ -632,9 +632,15 @@ class _ReviewOrderDialogState extends State<ReviewOrderDialog> {
 
     _setLoading(false);
 
+    // User cancel pannina (Razorpay "Cancel" button / Google Pay cancel)
+    // raw SDK message-ku badhila simple message.
+    final cancelled = response.code == Razorpay.PAYMENT_CANCELLED;
+
     AppToast.show(
       context,
-      response.message ?? 'Payment failed',
+      cancelled
+          ? 'Payment cancelled'
+          : (response.message ?? 'Payment failed'),
       type: ToastType.error,
     );
   }
@@ -822,6 +828,10 @@ class _ReviewOrderDialogState extends State<ReviewOrderDialog> {
         'currency': data['currency'] ?? 'INR',
         'name': 'Make My Brand',
         'description': '${data['pass_days']} Days Premium Access',
+        // Google Pay-la cancel pannitu "Processing" sheet-la sikkina,
+        // ivlo second-ku appuram Razorpay thaane close pannidum
+        // (error callback varum).
+        'timeout': 60, // seconds
         'prefill': {'contact': '', 'email': ''},
         'notes': {
           'payment_uid': data['payment_uid'],
