@@ -132,6 +132,8 @@ class Plan {
 class PlanBillingOption {
   String? id;
   String? planId;
+  int? durationMonths; // 1 / 3 / 12
+  String? durationLabel; // "1 Month" / "3 Months" / "12 Months"
   String? billingCycle;
   String? price;
   String? discountedPrice;
@@ -142,9 +144,14 @@ class PlanBillingOption {
   DateTime? createdAt;
   DateTime? updatedAt;
 
+  /// Features of this billing option (API: PlanBillingOptions[].features).
+  List<PlanFeature> features;
+
   PlanBillingOption({
     required this.id,
     required this.planId,
+    this.durationMonths,
+    this.durationLabel,
     required this.billingCycle,
     required this.price,
     required this.discountedPrice,
@@ -154,12 +161,15 @@ class PlanBillingOption {
     required this.isActive,
     required this.createdAt,
     required this.updatedAt,
+    this.features = const [],
   });
 
   factory PlanBillingOption.fromJson(Map<String, dynamic> json) =>
       PlanBillingOption(
         id: json["id"]?.toString(),
         planId: json["plan_id"]?.toString(),
+        durationMonths: int.tryParse('${json["duration_months"] ?? ''}'),
+        durationLabel: json["duration_label"]?.toString(),
         billingCycle: json["billing_cycle"]?.toString(),
         price: json["price"]?.toString(),
         discountedPrice: json["discounted_price"]?.toString(),
@@ -173,11 +183,19 @@ class PlanBillingOption {
         updatedAt: json["updated_at"] == null
             ? null
             : DateTime.parse(json["updated_at"]),
+        features: json["features"] == null
+            ? []
+            : List<PlanFeature>.from(
+          (json["features"] as List).map((x) => PlanFeature.fromJson(x)),
+        ),
       );
 
   PlanBillingOption copyWith({
     String? id,
     String? planId,
+    int? durationMonths,
+    String? durationLabel,
+    List<PlanFeature>? features,
     String? billingCycle,
     String? price,
     String? discountedPrice,
@@ -191,6 +209,9 @@ class PlanBillingOption {
       PlanBillingOption(
         id: id ?? this.id,
         planId: planId ?? this.planId,
+        durationMonths: durationMonths ?? this.durationMonths,
+        durationLabel: durationLabel ?? this.durationLabel,
+        features: features ?? this.features,
         billingCycle: billingCycle ?? this.billingCycle,
         price: price ?? this.price,
         discountedPrice: discountedPrice ?? this.discountedPrice,

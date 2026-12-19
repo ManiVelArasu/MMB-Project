@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
+import 'package:mmb_app/component/ai_app_bar.dart' show BackAppBar;
 import 'package:mmb_app/component/appbar_widget.dart';
+import 'package:mmb_app/network/provider/ai_hub_provider.dart';
 import 'package:mmb_app/utils/theme/app.fonts.dart';
 
 import 'package:provider/provider.dart';
@@ -17,7 +19,202 @@ class SmCalendarScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return ChangeNotifierProvider(
       create: (_) => SmCalendarProvider(),
-      child: const SmCalendarView(),
+      // Calendar feature "Coming soon" aagura varaikkum idhu kaattum.
+      // Pazhaya calendar screen (SmCalendarView) kela appadiye irukku;
+      // thirumba kaata, keezhe irukkura line-a `const SmCalendarView()` nu maathu.
+      child: const _SmCalendarComingSoon(),
+    );
+  }
+}
+
+class _SmCalendarComingSoon extends StatelessWidget {
+  const _SmCalendarComingSoon();
+
+  @override
+  Widget build(BuildContext context) {
+    return ChangeNotifierProvider(
+      create: (_) => AiHubProvider(), // credits badge-ku
+      child: const _ComingSoonBody(),
+    );
+  }
+}
+
+class _ComingSoonBody extends StatelessWidget {
+  const _ComingSoonBody();
+
+  static const _red = Color(0xFFEE1F25);
+  static const _pink = Color(0xFFFFE0E0);
+
+  @override
+  Widget build(BuildContext context) {
+    final credits = context.watch<AiHubProvider>().creditsLabel;
+    const ink = Color(0xFF1A1A1A);
+
+    return Scaffold(
+      backgroundColor: Colors.white,
+      appBar: BackAppBar(
+        title: 'SM CALENDAR',
+        onBack: () => Navigator.pop(context),
+        trailing: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+          decoration: BoxDecoration(
+            color: Colors.black,
+            borderRadius: BorderRadius.circular(20),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Image.asset('assets/images/crown.png', width: 25, height: 25),
+              const SizedBox(width: 4),
+              AppText(
+                '$credits Credits',
+                style: TextStyle(
+                  fontSize: AppFontSize.fontSize16,
+                  fontWeight: FontWeight.w500,
+                  color: AppColors.appRed,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+      body: SafeArea(
+        child: Padding(
+          padding: EdgeInsets.symmetric(horizontal: 20.w),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: SingleChildScrollView(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      SizedBox(height: 24.h),
+                      Center(
+                        child: Container(
+                          padding: EdgeInsets.symmetric(
+                            horizontal: 16.w,
+                            vertical: 8.h,
+                          ),
+                          decoration: BoxDecoration(
+                            color: _pink,
+                            borderRadius: BorderRadius.circular(30.r),
+                          ),
+                          child: AppText(
+                            'COMING SOON',
+                            style: TextStyle(
+                              fontSize: 20.sp,
+                              fontWeight: FontWeight.w600,
+                              color: ink,
+                            ),
+                          ),
+                        ),
+                      ),
+                      SizedBox(height: 28.h),
+                      AppText(
+                        'Your whole month of posts, planned for you',
+                        style: TextStyle(
+                          fontSize: 40.sp,
+                          height: 1.2,
+                          fontWeight: FontWeight.w500,
+                          color: ink,
+                        ),
+                      ),
+                      SizedBox(height: 10.h),
+                      AppText(
+                        'Tell us about your business once. We plan every day '
+                            'with ideas, captions and designs.',
+                        style: TextStyle(
+                          fontSize: 16.sp,
+                          height: 1.35,
+                          color: ink,
+                        ),
+                      ),
+                      SizedBox(height: 22.h),
+                      const _Point('Post ideas that match your business and the season'),
+                      const _Point('A caption and a ready design for every day'),
+                      const _Point('Change anything, then post or schedule'),
+                      SizedBox(height: 16.h),
+                    ],
+                  ),
+                ),
+              ),
+              Center(
+                child: AppText(
+                  'One message, no spam.',
+                  style: TextStyle(fontSize: 16.sp, color: ink),
+                ),
+              ),
+              SizedBox(height: 12.h),
+              SizedBox(
+                width: double.infinity,
+                height: 50.h,
+                child: OutlinedButton(
+                  style: OutlinedButton.styleFrom(
+                    backgroundColor: const Color(0xFFF3F3F5),
+                    side: const BorderSide(color: _red),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10.r),
+                    ),
+                  ),
+                  // TODO: Caption Generator screen route irundha adhukku maathu.
+                  onPressed: () =>
+                      Navigator.pushNamed(context, '/ExploreAiToolScreen'),
+                  child: AppText(
+                    'Meanwhile, try the Caption Generator',
+                    style: TextStyle(
+                      fontSize: 16.sp,
+                      fontWeight: FontWeight.w600,
+                      color: _red,
+                    ),
+                  ),
+                ),
+              ),
+              SizedBox(height: 16.h),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _Point extends StatelessWidget {
+  const _Point(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.only(bottom: 12.h),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: EdgeInsets.only(top: 6.h),
+            child: Container(
+              width: 12.w,
+              height: 12.w,
+              decoration: const BoxDecoration(
+                color: Color(0xFFEE1F25),
+                shape: BoxShape.circle,
+              ),
+            ),
+          ),
+          SizedBox(width: 10.w),
+          Expanded(
+            child: AppText(
+              text,
+              style: TextStyle(
+                fontSize: 16.sp,
+                height: 1.3,
+                color: const Color(0xFF1A1A1A),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -141,13 +338,13 @@ class SmCalendarView extends StatelessWidget {
                                     color: isDark
                                         ? const Color(0xFF1E1E1E)
                                         : (index == 0
-                                              ? const Color(0xFFFFE5E5)
-                                              : const Color(0xFFF7F7F7)),
+                                        ? const Color(0xFFFFE5E5)
+                                        : const Color(0xFFF7F7F7)),
                                     borderRadius: BorderRadius.circular(20.r),
                                   ),
                                   child: Column(
                                     crossAxisAlignment:
-                                        CrossAxisAlignment.start,
+                                    CrossAxisAlignment.start,
                                     children: [
                                       // Monthly / Weekly badge
                                       Container(
@@ -190,8 +387,8 @@ class SmCalendarView extends StatelessWidget {
                                       // Platforms
                                       AppText(
                                         item.platformAndPosts
-                                                .toLowerCase()
-                                                .contains('facebook')
+                                            .toLowerCase()
+                                            .contains('facebook')
                                             ? 'Instagram + Facebook'
                                             : 'Instagram',
                                         style: TextStyle(
@@ -208,12 +405,12 @@ class SmCalendarView extends StatelessWidget {
                                       // Stats row
                                       Row(
                                         crossAxisAlignment:
-                                            CrossAxisAlignment.start,
+                                        CrossAxisAlignment.start,
                                         children: [
                                           Expanded(
                                             child: Column(
                                               crossAxisAlignment:
-                                                  CrossAxisAlignment.start,
+                                              CrossAxisAlignment.start,
                                               children: [
                                                 AppText(
                                                   'Total posts',
@@ -241,7 +438,7 @@ class SmCalendarView extends StatelessWidget {
                                           Expanded(
                                             child: Column(
                                               crossAxisAlignment:
-                                                  CrossAxisAlignment.start,
+                                              CrossAxisAlignment.start,
                                               children: [
                                                 AppText(
                                                   'Posting cadence',
@@ -269,7 +466,7 @@ class SmCalendarView extends StatelessWidget {
                                           Expanded(
                                             child: Column(
                                               crossAxisAlignment:
-                                                  CrossAxisAlignment.start,
+                                              CrossAxisAlignment.start,
                                               children: [
                                                 AppText(
                                                   'Used credits',

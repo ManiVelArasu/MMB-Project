@@ -25,7 +25,7 @@ class ApiEndpoints {
 
   // ── Razorpay ──────────────────────────────────────────────
   /// Only the Key ID belongs in the app. NEVER put the Key Secret here.
-  static const String _liveRazorpayKey = 'rzp_live_XXXXXXXX'; // TODO: live Key ID
+  static const String _liveRazorpayKey = 'rzp_live_SouX7wD6xNT824'; // TODO: live Key ID
   static const String _stagingRazorpayKey = 'rzp_test_TWag5Xvk4KWWgY';
   static const String razorpayKey =
   isStaging ? _stagingRazorpayKey : _liveRazorpayKey;

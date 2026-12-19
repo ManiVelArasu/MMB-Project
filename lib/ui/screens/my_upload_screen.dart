@@ -612,7 +612,7 @@ class _MyUploadsViewState extends State<_MyUploadsView> {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       // TODO: open the AI image generator screen directly.
-      onTap: () => Navigator.pushNamed(context, '/ExploreAiToolScreen'),
+      onTap: () => Navigator.pushNamed(context, '/AiImageGeneratorPage'),
       child: Container(
         height: 52.h,
         margin: EdgeInsets.fromLTRB(16.w, 0, 16.w, 12.h),

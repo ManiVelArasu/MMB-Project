@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:mmb_app/component/custom_widget.dart';
+import 'package:mmb_app/ui/screens/nearme_screen.dart';
 import 'package:mmb_app/ui/screens/widget/legal_web_view_screen.dart';
 import 'package:mmb_app/utils/theme/app.fonts.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -625,10 +626,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                   iconAsset: "assets/images/shop.png",
                                   isDark: isDark,
                                   onTap: () {
-                                    /* Navigator.pushNamed(
-                                  context,
-                                  "/BusinessDetailsScreen",
-                                );*/
+                                    Navigator.push(
+                                      context,
+                                      MaterialPageRoute(builder: (_) => const NearMeScreen()),
+                                    );
                                   },
                                 ),
                                 _buildSettingsTile(

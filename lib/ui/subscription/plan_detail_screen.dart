@@ -1,8 +1,7 @@
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:mmb_app/component/custom_widget.dart';
 import 'package:mmb_app/utils/theme/app.colors.dart';
-import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:mmb_app/utils/theme/app.fonts.dart';
 
 import '../../Api Model/plans_type.dart';
@@ -16,30 +15,63 @@ class PlanDetailScreen extends StatefulWidget {
 }
 
 class _PlanDetailScreenState extends State<PlanDetailScreen> {
-  bool isMonthlySelected = true;
+  /// Index in the sorted billing options (1 Month / 3 Months / 12 Months).
+  int _selected = 0;
+
+  /// "199.00" -> "199", "166.5" -> "166.50"
+  static String _fmt(double v) =>
+      v % 1 == 0 ? v.toStringAsFixed(0) : v.toStringAsFixed(2);
+
+  /// Price to pay (discounted price when there is one).
+  static double _priceOf(PlanBillingOption o) {
+    final text = o.discountedPrice?.isNotEmpty == true
+        ? o.discountedPrice!
+        : (o.price ?? '0');
+    return double.tryParse(text) ?? 0;
+  }
+
+  static int _monthsOf(PlanBillingOption o) {
+    if (o.durationMonths != null && o.durationMonths! > 0) {
+      return o.durationMonths!;
+    }
+    return o.billingCycle?.toLowerCase() == 'annual' ? 12 : 1;
+  }
+
+  static String _labelOf(PlanBillingOption o) {
+    if (o.durationLabel?.isNotEmpty == true) return o.durationLabel!;
+    final m = _monthsOf(o);
+    return m == 1 ? '1 Month' : '$m Months';
+  }
+
+  /// "₹199/month", "₹499 every 3 months", "₹1799/year"
+  static String _chargeText(PlanBillingOption o) {
+    final amount = '₹${_fmt(_priceOf(o))}';
+    final m = _monthsOf(o);
+    if (m == 1) return '$amount/month';
+    if (m == 12) return '$amount/year';
+    return '$amount every $m months';
+  }
 
   @override
   Widget build(BuildContext context) {
-    final billingOptions = widget.plan.planBillingOptions;
+    final options =
+    widget.plan.planBillingOptions.where((o) => o.isActive != '0').toList()
+      ..sort((a, b) => _monthsOf(a).compareTo(_monthsOf(b)));
 
-    PlanBillingOption? monthlyBilling;
-    PlanBillingOption? annualBilling;
+    final PlanBillingOption? selected = options.isEmpty
+        ? null
+        : options[_selected.clamp(0, options.length - 1)];
 
-    for (var option in billingOptions) {
-      if (option.billingCycle?.toLowerCase() == 'monthly') {
-        monthlyBilling = option;
-      } else if (option.billingCycle?.toLowerCase() == 'annual') {
-        annualBilling = option;
-      }
-    }
-
-    final String monthlyPrice = monthlyBilling?.discountedPrice?.isNotEmpty == true
-        ? monthlyBilling!.discountedPrice!
-        : (monthlyBilling?.price ?? "0");
-
-    final String annualPrice = annualBilling?.discountedPrice?.isNotEmpty == true
-        ? annualBilling!.discountedPrice!
-        : (annualBilling?.price ?? "0");
+    // Features of the selected billing option, else of the plan.
+    final features = List<PlanFeature>.from(
+      selected != null && selected.features.isNotEmpty
+          ? selected.features
+          : widget.plan.features,
+    )..sort(
+          (a, b) => (int.tryParse(a.displayOrder ?? '') ?? 0).compareTo(
+        int.tryParse(b.displayOrder ?? '') ?? 0,
+      ),
+    );
 
     // Plan-ku ஏற்ற maathiri color styling
     final String planName = widget.plan.name?.toLowerCase() ?? "";
@@ -58,6 +90,8 @@ class _PlanDetailScreenState extends State<PlanDetailScreen> {
       bgGradient = const [Color(0xFFFFD6EE), Color(0xFFFFF7FC)];
     }
 
+    final description = widget.plan.description?.trim() ?? '';
+
     return Scaffold(
       body: Container(
         decoration: BoxDecoration(
@@ -69,14 +103,11 @@ class _PlanDetailScreenState extends State<PlanDetailScreen> {
         ),
         child: SafeArea(
           child: SingleChildScrollView(
-            padding: EdgeInsets.symmetric(
-              horizontal: 20.w,
-              vertical: 12.h,
-            ),
+            padding: EdgeInsets.symmetric(horizontal: 20.w, vertical: 12.h),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // Header Back Button & Plan Title
+                // Header Back Button
                 Row(
                   children: [
                     GestureDetector(
@@ -95,8 +126,6 @@ class _PlanDetailScreenState extends State<PlanDetailScreen> {
                         ),
                       ),
                     ),
-                    SizedBox(width: 12.w),
-
                   ],
                 ),
                 SizedBox(height: 16.h),
@@ -105,20 +134,27 @@ class _PlanDetailScreenState extends State<PlanDetailScreen> {
                   children: [
                     Column(
                       children: [
-                        widget.plan.name =="Premium Plan"?   Container(
-                          decoration: BoxDecoration(color: AppColors.appWhite,borderRadius: BorderRadius.circular(10)),
-                          child: Padding(
-                            padding: const EdgeInsets.only(left: 5,right: 5),
-                            child: AppText(
-                              "MOST POPULAR",
-                              style: TextStyle(
-                                fontSize: AppFontSize.fontSize12,
-                                fontWeight: FontWeight.w500,
-                                color: Colors.black,
+                        // API: is_popular = 1
+                        if (widget.plan.isPopular == '1')
+                          Container(
+                            decoration: BoxDecoration(
+                              color: AppColors.appWhite,
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 5,
+                              ),
+                              child: AppText(
+                                "MOST POPULAR",
+                                style: TextStyle(
+                                  fontSize: AppFontSize.fontSize12,
+                                  fontWeight: FontWeight.w500,
+                                  color: Colors.black,
+                                ),
                               ),
                             ),
                           ),
-                        ):SizedBox(),
                         AppText(
                           widget.plan.name ?? "Plan Details",
                           style: TextStyle(
@@ -131,36 +167,24 @@ class _PlanDetailScreenState extends State<PlanDetailScreen> {
                     ),
                   ],
                 ),
-                SizedBox(height: 10,),
-                // Pricing Cards (Monthly / Annual)
-                if (billingOptions.isNotEmpty)
+                const SizedBox(height: 14),
+
+                // Pricing cards: 1 Month / 3 Months / 12 Months
+                if (options.isNotEmpty)
                   Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      if (monthlyBilling != null)
+                      for (var i = 0; i < options.length; i++) ...[
+                        if (i > 0) SizedBox(width: 8.w),
                         Expanded(
                           child: _buildPricingCard(
-                            amount: '${monthlyBilling.discountedPrice?.isNotEmpty == true ? monthlyBilling.discountedPrice : monthlyBilling.price}',
-                            originalPrice: monthlyBilling.discountedPrice?.isNotEmpty == true ? monthlyBilling.price : null,
-                            period: '/m',
-                            discountText: monthlyBilling.discountLabel,
-                            isSelected: isMonthlySelected,
+                            option: options[i],
+                            isSelected: options[i] == selected,
                             themeColor: themeColor,
-                            onTap: () => setState(() => isMonthlySelected = true),
+                            onTap: () => setState(() => _selected = i),
                           ),
                         ),
-                      if (monthlyBilling != null && annualBilling != null)
-                        SizedBox(width: 14.w),
-                      if (annualBilling != null)
-                        Expanded(
-                          child: _buildPricingCard(
-                            amount: '₹${annualBilling.discountedPrice?.isNotEmpty == true ? annualBilling.discountedPrice : annualBilling.price}',
-                            period: '/y',
-                            discountText: annualBilling.discountLabel,
-                            isSelected: !isMonthlySelected,
-                            themeColor: themeColor,
-                            onTap: () => setState(() => isMonthlySelected = false),
-                          ),
-                        ),
+                      ],
                     ],
                   )
                 else
@@ -176,21 +200,25 @@ class _PlanDetailScreenState extends State<PlanDetailScreen> {
                   ),
                 SizedBox(height: 20.h),
 
-                // Plan Description
-                Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 10.w),
-                  child: Text(
-                    widget.plan.description ?? "",
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 13.5.sp,
-                      fontWeight: FontWeight.w600,
-                      color: Colors.black87,
-                      height: 1.3,
+                // Plan Description (null for some plans)
+                if (description.isNotEmpty) ...[
+                  Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 10.w),
+                    child: Center(
+                      child: Text(
+                        description,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 13.5.sp,
+                          fontWeight: FontWeight.w600,
+                          color: Colors.black87,
+                          height: 1.3,
+                        ),
+                      ),
                     ),
                   ),
-                ),
-                SizedBox(height: 20.h),
+                  SizedBox(height: 20.h),
+                ],
 
                 Text(
                   "Features & Benefits",
@@ -204,8 +232,8 @@ class _PlanDetailScreenState extends State<PlanDetailScreen> {
 
                 // Features List
                 Column(
-                  children: widget.plan.features.map((feature) {
-                    bool isAvailable = feature.enabled ?? false;
+                  children: features.map((feature) {
+                    final bool isAvailable = feature.enabled;
                     return Padding(
                       padding: EdgeInsets.only(bottom: 10.h),
                       child: Row(
@@ -250,17 +278,15 @@ class _PlanDetailScreenState extends State<PlanDetailScreen> {
                   width: double.infinity,
                   height: 52.h,
                   child: ElevatedButton(
-                    onPressed: () {
-                      final selectedBilling = isMonthlySelected
-                          ? monthlyBilling
-                          : annualBilling;
-
+                    onPressed: selected == null
+                        ? null
+                        : () {
                       Navigator.pushNamed(
                         context,
                         "/ConfirmPlanScreen",
                         arguments: {
                           "plan": widget.plan,
-                          "billing": selectedBilling,
+                          "billing": selected,
                         },
                       );
                     },
@@ -289,11 +315,9 @@ class _PlanDetailScreenState extends State<PlanDetailScreen> {
                   child: Column(
                     children: [
                       Text(
-                        billingOptions.isEmpty
+                        selected == null
                             ? "This is a free plan. Enjoy your benefits!"
-                            : isMonthlySelected
-                            ? "You'll be charged ₹$monthlyPrice/month until cancelled."
-                            : "You'll be charged ₹$annualPrice/year until cancelled.",
+                            : "You'll be charged ${_chargeText(selected)} until cancelled.",
                         textAlign: TextAlign.center,
                         style: TextStyle(
                           fontSize: AppFontSize.fontSize11,
@@ -335,21 +359,25 @@ class _PlanDetailScreenState extends State<PlanDetailScreen> {
   }
 
   Widget _buildPricingCard({
-    required String amount,
-    required String period,
-    String? originalPrice,
-    String? discountText,
+    required PlanBillingOption option,
     required bool isSelected,
     required Color themeColor,
     required VoidCallback onTap,
   }) {
+    final months = _monthsOf(option);
+    final price = _priceOf(option);
+    final hasDiscount = option.discountedPrice?.isNotEmpty == true;
+    final original = double.tryParse(option.price ?? '');
+    final discountText = option.discountLabel;
+
     return Stack(
       clipBehavior: Clip.none,
       children: [
         GestureDetector(
           onTap: onTap,
           child: Container(
-            padding: EdgeInsets.symmetric(vertical: 12.h, horizontal: 8.w),
+            width: double.infinity,
+            padding: EdgeInsets.symmetric(vertical: 12.h, horizontal: 6.w),
             decoration: BoxDecoration(
               color: Colors.white,
               borderRadius: BorderRadius.circular(14.r),
@@ -369,56 +397,63 @@ class _PlanDetailScreenState extends State<PlanDetailScreen> {
               crossAxisAlignment: CrossAxisAlignment.center,
               mainAxisSize: MainAxisSize.min,
               children: [
-                // Price and Period Row
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.baseline,
-                    textBaseline: TextBaseline.alphabetic,
-                    children: [
-                      if (originalPrice != null && originalPrice != amount) ...[
-                        AppText(
-                          '₹$originalPrice',
-                          style: TextStyle(
-                            fontSize: AppFontSize.fontSize13,
-                            fontWeight: FontWeight.w600,
-                            color: Colors.grey.shade500,
-                            decoration: TextDecoration.lineThrough,
-                            decorationThickness: 1.5,
-                          ),
-                        ),
-                        SizedBox(width: 4.w),
-                      ],
-                      AppText(
-                        amount,
-                        style: TextStyle(
-                          fontSize: AppFontSize.fontSize20,
-                          fontWeight: FontWeight.w600,
-                          color: Colors.black,
-                        ),
-                      ),
-                      AppText(
-                        period,
-                        style: TextStyle(
-                          fontSize: AppFontSize.fontSize12,
-                          fontWeight: FontWeight.w600,
-                          color: Colors.black87,
-                        ),
-                      ),
-                    ],
+                // "1 Month" / "3 Months" / "12 Months"
+                AppText(
+                  _labelOf(option),
+                  style: TextStyle(
+                    fontSize: AppFontSize.fontSize12,
+                    fontWeight: FontWeight.w600,
+                    color: Colors.black87,
                   ),
                 ),
+                SizedBox(height: 4.h),
+                if (hasDiscount && original != null && original != price)
+                  AppText(
+                    '₹${_fmt(original)}',
+                    style: TextStyle(
+                      fontSize: AppFontSize.fontSize12,
+                      fontWeight: FontWeight.w600,
+                      color: Colors.grey.shade500,
+                      decoration: TextDecoration.lineThrough,
+                      decorationThickness: 1.5,
+                    ),
+                  ),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: AppText(
+                    '₹${_fmt(price)}',
+                    style: TextStyle(
+                      fontSize: AppFontSize.fontSize20,
+                      fontWeight: FontWeight.w700,
+                      color: Colors.black,
+                    ),
+                  ),
+                ),
+                // per month price for the 3 / 12 month plans
+                if (months > 1) ...[
+                  SizedBox(height: 2.h),
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: AppText(
+                      '₹${_fmt(price / months)}/month',
+                      style: TextStyle(
+                        fontSize: AppFontSize.fontSize10,
+                        fontWeight: FontWeight.w500,
+                        color: Colors.black54,
+                      ),
+                    ),
+                  ),
+                ],
                 if (discountText != null && discountText.isNotEmpty) ...[
                   SizedBox(height: 2.h),
                   AppText(
-                    "$discountText with yearly billing",
+                    discountText,
                     textAlign: TextAlign.center,
                     maxLines: 2,
                     style: TextStyle(
                       fontSize: AppFontSize.fontSize10,
-                      fontWeight: FontWeight.w400,
-                      color: AppColors.appBlack,
+                      fontWeight: FontWeight.w500,
+                      color: themeColor,
                     ),
                   ),
                 ],

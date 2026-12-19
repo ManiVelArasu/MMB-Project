@@ -41,20 +41,28 @@ class _ConfirmPlanContent extends StatelessWidget {
   Widget build(BuildContext context) {
     final provider = context.watch<PlanProvider>();
 
-    final double price =
-        double.tryParse(
-          billing?.discountedPrice?.toString() ??
-              billing?.price?.toString() ??
-              "0",
-        ) ??
-            0;
+    final String priceText =
+        (billing?.discountedPrice?.isNotEmpty == true
+            ? billing!.discountedPrice
+            : billing?.price) ??
+            "0";
+    final double price = double.tryParse(priceText) ?? 0;
 
     final double gst = price * 0.18;
     final double total = price + gst;
 
-    final String cycle = billing?.billingCycle?.toLowerCase() == "annual"
-        ? "Annual"
-        : "Monthly";
+    // "1 Month" / "3 Months" / "12 Months" (from the API)
+    final String cycle = billing?.durationLabel?.isNotEmpty == true
+        ? billing!.durationLabel!
+        : (billing?.billingCycle?.toLowerCase() == "annual"
+        ? "12 Months"
+        : "1 Month");
+
+    // Features of the selected billing option (else of the plan).
+    final allFeatures = (billing?.features.isNotEmpty == true)
+        ? billing!.features
+        : plan.features;
+    final features = allFeatures.where((f) => f.enabled).toList();
 
     String formatAmount(double amount) {
       return amount % 1 == 0
@@ -101,7 +109,7 @@ class _ConfirmPlanContent extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           AppText(
-                            "Make My Brand Premium",
+                            "Make My Brand ${plan.name ?? 'Premium'}",
                             style: TextStyle(
                               fontSize: AppFontSize.fontSize16,
                               fontWeight: FontWeight.bold,
@@ -135,85 +143,41 @@ class _ConfirmPlanContent extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     AppText(
-                      " Premium Features Included:",
+                      "${plan.name ?? 'Plan'} Features Included:",
                       style: TextStyle(
                         fontSize: AppFontSize.fontSize17,
                         fontWeight: FontWeight.w700,
                         color: AppColors.appWhite,
                       ),
                     ),
-                    SizedBox(height: 10),
-                    Row(
-                      children: [
-                        Container(
-                          width: 8,
-                          height: 8,
-                          decoration: BoxDecoration(
-                            color: AppColors.statusYellowColor,
-                            shape: BoxShape.circle,
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: AppText(
-                            "500 Video Templates",
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontSize: AppFontSize.fontSize15,
-                              fontWeight: FontWeight.w500,
+                    const SizedBox(height: 10),
+                    for (final f in features)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 6),
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 8,
+                              height: 8,
+                              decoration: BoxDecoration(
+                                color: AppColors.statusYellowColor,
+                                shape: BoxShape.circle,
+                              ),
                             ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 6),
-                    Row(
-                      children: [
-                        Container(
-                          width: 8,
-                          height: 8,
-                          decoration: BoxDecoration(
-                            color: AppColors.statusYellowColor,
-                            shape: BoxShape.circle,
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: AppText(
-                            "AI Credits · Brand Series · Social Calendar",
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontSize: AppFontSize.fontSize15,
-                              fontWeight: FontWeight.w500,
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: AppText(
+                                f.displayLabel ?? f.label ?? "",
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: AppFontSize.fontSize15,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
                             ),
-                          ),
+                          ],
                         ),
-                      ],
-                    ),
-                    const SizedBox(height: 6),
-                    Row(
-                      children: [
-                        Container(
-                          width: 8,
-                          height: 8,
-                          decoration: BoxDecoration(
-                            color: AppColors.statusYellowColor,
-                            shape: BoxShape.circle,
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: AppText(
-                            "Watermark-free downloads & HD Export",
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontSize: AppFontSize.fontSize15,
-                              fontWeight: FontWeight.w500,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
+                      ),
                   ],
                 ),
               ),

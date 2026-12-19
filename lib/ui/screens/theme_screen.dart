@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:mmb_app/component/custom_widget.dart';
 import 'package:mmb_app/ui/screens/search_screen.dart';
+import 'package:mmb_app/ui/screens/widget/comming_soon.dart';
 import 'package:mmb_app/ui/screens/widget/theme_data_card.dart';
 import 'package:mmb_app/ui/shimmer/app_loading.dart';
 import 'package:mmb_app/utils/theme/app.colors.dart';
@@ -25,9 +26,14 @@ class ThemesScreen extends StatefulWidget {
 }
 
 class _ThemesScreenState extends State<ThemesScreen> {
+  /// true: Brand Series "Coming soon" page kaattum, pazhaya screen hide.
+  /// Thirumba kaata false-a maathu.
+  static const bool _comingSoon = true;
+
   @override
   void initState() {
     super.initState();
+    if (_comingSoon) return; // API call-um theva illa
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       context.read<ThemesScreenProvider>().fetchPlans();
@@ -36,6 +42,21 @@ class _ThemesScreenState extends State<ThemesScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (_comingSoon) {
+      return const ComingSoonView(
+        showProfile: true, // back icon-ku badhila profile icon
+        title: 'BRAND SERIES',
+        heading: 'A post series your customers wait for',
+        subtitle:
+        'Share tips, offers and stories in a matching set of posts that look like one story.',
+        points: [
+          'Ready series made for your industry',
+          'Every post follows your brand colours and logo',
+          'Download the whole set in one go',
+        ],
+      );
+    }
+
     final size = MediaQuery.of(context).size;
     final themeProvider = context.watch<CustomThemeProvider>();
     final searchProvider = context.watch<SearchProvider>();

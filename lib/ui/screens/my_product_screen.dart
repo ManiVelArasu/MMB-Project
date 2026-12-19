@@ -1,6 +1,7 @@
 import 'package:mmb_app/component/app_toast.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:mmb_app/ui/screens/widget/comming_soon.dart';
 import 'package:mmb_app/ui/screens/widget/product_card.dart';
 import 'package:mmb_app/ui/screens/widget/product_sheet.dart';
 import 'package:provider/provider.dart';
@@ -15,8 +16,27 @@ import '../industry/widgets/scaffold_widget.dart';
 class ProductsScreen extends StatelessWidget {
   const ProductsScreen({super.key});
 
+  /// true: "Coming soon" page kaattum, pazhaya My Products screen hide.
+  /// Thirumba kaata false-a maathu.
+  static const bool _comingSoon = true;
+
   @override
   Widget build(BuildContext context) {
+    if (_comingSoon) {
+      return const ComingSoonView(
+        title: 'MY PRODUCTS',
+        heading: 'Show what you sell, all in one place',
+        subtitle:
+        'Add your products and services once, and use them in your posts, '
+            'quotations and catalogue.',
+        points: [
+          'Add photos, names, prices and details',
+          'Share your list with customers in one link',
+          'Pick a product and make a post from it in a tap',
+        ],
+      );
+    }
+
     return ChangeNotifierProvider<ProductsProvider>(
       create: (_) => ProductsProvider()..fetchProducts(),
       child: const _ProductsView(),
