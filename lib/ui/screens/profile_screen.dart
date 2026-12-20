@@ -655,20 +655,19 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               children: [
                                 _buildSettingsTile(
                                   title: "Preferred Languages",
-                                  subtitle: "English, தமிழ்",
-                                  iconAsset:
-                                  "assets/images/message_favorite.png",
+                                  subtitle: _languageSubtitle(provider),
+                                  iconAsset: "assets/images/message_favorite.png",
                                   isDark: isDark,
                                   onTap: () async {
                                     await provider.fetchLanguage();
 
                                     if (!context.mounted) return;
 
-                                    _showLanguagesBottomSheet(
-                                      context,
-                                      provider,
-                                      isDark,
-                                    );
+                                    await _showLanguagesBottomSheet(context, provider, isDark);
+
+                                    // Save pannina aprom tile-la latest data kaattanum
+                                    if (!context.mounted) return;
+                                    await provider.fetchLanguage();
                                   },
                                 ),
                                 /*  _buildSettingsTile(
@@ -988,7 +987,19 @@ class _ProfileScreenState extends State<ProfileScreen> {
       },
     );
   }
+  /// API-la isActive == 1 irukkura languages-oda names.
+  String? _languageSubtitle(ProfileScreenProvider provider) {
+    final data = provider.plansData?.data;
+    if (data == null) return null; // innum load aagala
 
+    final names = data
+        .where((l) => l.isActive == 1)
+        .map((l) => l.name.trim())
+        .where((n) => n.isNotEmpty)
+        .toList();
+
+    return names.isEmpty ? 'Select languages' : names.join(', ');
+  }
   Widget _buildActionCard({
     required String title,
     required String imagePath,
@@ -1428,11 +1439,11 @@ void _showFollowUsSheet(BuildContext context, bool isDark) {
   );
 }
 
-void _showLanguagesBottomSheet(
+Future<void> _showLanguagesBottomSheet(
     BuildContext context,
     ProfileScreenProvider provider,
     bool isDark,
-    ) {
+    ) async {
   final languages = provider.plansData?.data ?? [];
 
   final List<String> selectedCodes = languages
