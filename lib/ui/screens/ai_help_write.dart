@@ -62,6 +62,10 @@ class _AiHelpMeWriteViewState extends State<_AiHelpMeWriteView> {
   bool _showResult = false;
   String _usedPrompt = '';
 
+  /// true while the request was started by the Refine button, so only the
+  /// Refine button shows its small loader (the bottom button stays normal).
+  bool _refining = false;
+
   @override
   void dispose() {
     _promptCtrl.dispose();
@@ -98,6 +102,7 @@ class _AiHelpMeWriteViewState extends State<_AiHelpMeWriteView> {
     setState(() {
       _usedPrompt = text;
       _showResult = true;
+      _refining = refine != null;
     });
 
     final ok = await provider.generateHelpText(
@@ -108,24 +113,21 @@ class _AiHelpMeWriteViewState extends State<_AiHelpMeWriteView> {
     );
     if (!mounted) return;
 
+    // A newer request already started -> nothing to do here.
+    if (provider.isHelpGenerating) return;
+
+    setState(() => _refining = false);
+
     // Clear the refine box only when the refine really worked.
     if (ok && refine != null) _refineCtrl.clear();
 
-    // Cancelled, or a newer request already started -> nothing to do here.
-    if (ok || provider.isHelpGenerating) return;
+    if (ok) return;
 
     final err = provider.helpErrorMessage;
     if (err != null) {
       AppToast.show(context, err, type: ToastType.error);
     }
     // nothing generated yet -> back to the input screen
-    if (provider.helpResult.isEmpty) setState(() => _showResult = false);
-  }
-
-  /// CANCEL button while the text is being written.
-  void _cancel() {
-    final provider = context.read<AiHubProvider>();
-    provider.cancelHelpText();
     if (provider.helpResult.isEmpty) setState(() => _showResult = false);
   }
 
@@ -139,7 +141,10 @@ class _AiHelpMeWriteViewState extends State<_AiHelpMeWriteView> {
   void _onBack() {
     if (_showResult) {
       context.read<AiHubProvider>().cancelHelpText();
-      setState(() => _showResult = false);
+      setState(() {
+        _showResult = false;
+        _refining = false;
+      });
     } else {
       Navigator.maybePop(context);
     }
@@ -206,6 +211,31 @@ class _AiHelpMeWriteViewState extends State<_AiHelpMeWriteView> {
     );
   }
 
+  /// The generate button while the text is being written: same red button,
+  /// with a loader inside. No CANCEL.
+  Widget _generatingFab() {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Container(
+        height: 48,
+        width: double.infinity,
+        decoration: BoxDecoration(
+          color: AiColors.accent,
+          borderRadius: BorderRadius.circular(12),
+        ),
+        alignment: Alignment.center,
+        child: const SizedBox(
+          width: 22,
+          height: 22,
+          child: CircularProgressIndicator(
+            strokeWidth: 2.4,
+            color: Colors.white,
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _fab(AiHubProvider provider) {
     // Credits finished -> the credit buttons become GET CREDITS.
     final noCredits = provider.hasNoCredits;
@@ -233,15 +263,13 @@ class _AiHelpMeWriteViewState extends State<_AiHelpMeWriteView> {
       );
     }
 
-    // 2. writing: CANCEL
-    if (provider.isHelpGenerating) {
-      return AiFabBar(
-        perRow: 1,
-        children: [
-          AiFab(label: 'CANCEL', outlined: true, neutral: true, onTap: _cancel),
-        ],
-      );
+    // 2. writing (first generate / RE GENERATE): the button shows a loader.
+    //    While Refine is running the Refine button has its own loader.
+    if (provider.isHelpGenerating && !_refining) {
+      return _generatingFab();
     }
+
+    final busy = provider.isHelpGenerating; // refine running
 
     // 3. result: NEW PROMPT + RE GENERATE (+ ADD TEXT from the editor)
     return AiFabBar(
@@ -251,8 +279,12 @@ class _AiHelpMeWriteViewState extends State<_AiHelpMeWriteView> {
           outlined: true,
           neutral: true,
           onTap: () {
+            context.read<AiHubProvider>().cancelHelpText();
             _promptCtrl.clear();
-            setState(() => _showResult = false);
+            setState(() {
+              _showResult = false;
+              _refining = false;
+            });
           },
         ),
         if (noCredits)
@@ -265,12 +297,13 @@ class _AiHelpMeWriteViewState extends State<_AiHelpMeWriteView> {
             label: 'RE GENERATE',
             creditText: '1 Credit',
             outlined: true,
+            enabled: !busy,
             onTap: () => _generate(),
           ),
         if (widget.fromEditor)
           AiFab(
             label: 'ADD TEXT',
-            enabled: provider.helpResult.trim().isNotEmpty,
+            enabled: provider.helpResult.trim().isNotEmpty && !busy,
             onTap: _addText,
           ),
       ],
@@ -511,6 +544,57 @@ class _AiHelpMeWriteViewState extends State<_AiHelpMeWriteView> {
 
   // ───────────────────────── screen 2 : writing / result ─────────────────────────
 
+  /// Refine button (below the "This but..." box). While the refine request
+  /// runs it shows a small loader and ignores taps.
+  Widget _refineButton(AiHubProvider provider) {
+    final refining = provider.isHelpGenerating && _refining;
+
+    if (refining) {
+      return Container(
+        width: 84,
+        height: 36,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: const Color(0xFFBDBDBD)),
+        ),
+        alignment: Alignment.center,
+        child: const SizedBox(
+          width: 16,
+          height: 16,
+          child: CircularProgressIndicator(
+            strokeWidth: 2,
+            color: Colors.black87,
+          ),
+        ),
+      );
+    }
+
+    return SizedBox(
+      width: 84,
+      child: AiOutlinedButton(
+        label: 'Refine',
+        upperCase: false,
+        height: 36,
+        color: Colors.black87,
+        borderColor: const Color(0xFFBDBDBD),
+        fontSize: AppFontSize.fontSize14,
+        onTap: () {
+          if (provider.isHelpGenerating) return;
+          final r = _refineCtrl.text.trim();
+          if (r.isEmpty) {
+            AppToast.show(
+              context,
+              'Type what to change.',
+              type: ToastType.error,
+            );
+            return;
+          }
+          _generate(refine: r);
+        },
+      ),
+    );
+  }
+
   Widget _resultView(AiHubProvider provider) {
     final loading = provider.isHelpGenerating;
     final result = provider.helpResult;
@@ -546,59 +630,34 @@ class _AiHelpMeWriteViewState extends State<_AiHelpMeWriteView> {
                 ),
               ),
               const SizedBox(height: 28),
-              Row(
-                children: [
-                  SizedBox(
-                    width: 84,
-                    child: AiOutlinedButton(
-                      label: 'Refine',
-                      upperCase: false,
-                      height: 36,
-                      color: Colors.black87,
-                      borderColor: const Color(0xFFBDBDBD),
-                      fontSize: AppFontSize.fontSize14,
-                      onTap: () {
-                        final r = _refineCtrl.text.trim();
-                        if (r.isEmpty) {
-                          AppToast.show(
-                            context,
-                            'Type what to change.',
-                            type: ToastType.error,
-                          );
-                          return;
-                        }
-                        _generate(refine: r);
-                      },
+              Align(
+                alignment: Alignment.centerRight,
+                child: GestureDetector(
+                  onTap: () async {
+                    if (result.isEmpty) return;
+                    await Clipboard.setData(ClipboardData(text: result));
+                    if (mounted) {
+                      AppToast.show(
+                        context,
+                        'Content copied',
+                        type: ToastType.success,
+                      );
+                    }
+                  },
+                  child: Container(
+                    height: 36,
+                    width: 36,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFE3E3E3),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: const Icon(
+                      Icons.copy_rounded,
+                      size: 18,
+                      color: Colors.black54,
                     ),
                   ),
-                  const Spacer(),
-                  GestureDetector(
-                    onTap: () async {
-                      if (result.isEmpty) return;
-                      await Clipboard.setData(ClipboardData(text: result));
-                      if (mounted) {
-                        AppToast.show(
-                          context,
-                          'Content copied',
-                          type: ToastType.success,
-                        );
-                      }
-                    },
-                    child: Container(
-                      height: 36,
-                      width: 36,
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFE3E3E3),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: const Icon(
-                        Icons.copy_rounded,
-                        size: 18,
-                        color: Colors.black54,
-                      ),
-                    ),
-                  ),
-                ],
+                ),
               ),
               const SizedBox(height: 10),
               Container(
@@ -621,6 +680,12 @@ class _AiHelpMeWriteViewState extends State<_AiHelpMeWriteView> {
                     ),
                   ),
                 ),
+              ),
+              const SizedBox(height: 10),
+              // Refine button now sits below the "This but..." box.
+              Align(
+                alignment: Alignment.centerLeft,
+                child: _refineButton(provider),
               ),
             ],
           ),
