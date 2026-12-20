@@ -2,6 +2,35 @@ import 'package:flutter/material.dart';
 import 'package:mmb_app/network/provider/ai_hub_provider.dart';
 import 'package:mmb_app/ui/screens/widget/ai_top_up_sheet.dart';
 
+/// Small dialog shown when there is no credit pack to buy.
+/// Call this instead of showing the red "Failed to parse response" toast.
+Future<void> showNoCreditPacksDialog(BuildContext context) {
+  return showDialog<void>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      backgroundColor: Colors.white,
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      contentPadding: const EdgeInsets.fromLTRB(24, 24, 24, 8),
+      content: const Text(
+        'No credit packs are on sale right now.',
+        textAlign: TextAlign.center,
+        style: TextStyle(fontSize: 14, color: Colors.black87),
+      ),
+      actionsAlignment: MainAxisAlignment.center,
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(ctx),
+          child: const Text(
+            'OK',
+            style: TextStyle(color: Colors.red, fontWeight: FontWeight.w600),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
 /// Call this right before any AI request.
 ///
 /// * Enough credits (or unlimited / balance not loaded) -> returns true.

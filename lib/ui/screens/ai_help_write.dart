@@ -40,12 +40,12 @@ class _AiHelpMeWriteView extends StatefulWidget {
 }
 
 class _AiHelpMeWriteViewState extends State<_AiHelpMeWriteView> {
+  /// Must match the API: friendly, professional, festive, bold, funny.
   static const List<String> _tones = [
     'Professional',
     'Friendly',
-    'Energetic',
-    'Calm',
-    'Promotional',
+    'Festive',
+    'Bold',
     'Funny',
   ];
   static const List<String> _languages = ['English', 'Tamil', 'Hindi'];
@@ -69,7 +69,7 @@ class _AiHelpMeWriteViewState extends State<_AiHelpMeWriteView> {
     super.dispose();
   }
 
-  String get _toneLabel => _tone ?? 'Promotional';
+  String get _toneLabel => _tone ?? 'Professional';
 
   /// Calls the provider (API). [refine] = "This but..." instruction.
   Future<void> _generate({String? refine}) async {
@@ -159,7 +159,7 @@ class _AiHelpMeWriteViewState extends State<_AiHelpMeWriteView> {
         appBar: BackAppBar(
           title: 'HELP ME TO WRITE',
           onBack: _onBack,
-          trailing:  _creditsBadge(provider),
+          trailing: _creditsBadge(provider),
         ),
         floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
         floatingActionButton: _fab(provider),
@@ -205,6 +205,7 @@ class _AiHelpMeWriteViewState extends State<_AiHelpMeWriteView> {
       ),
     );
   }
+
   Widget _fab(AiHubProvider provider) {
     // Credits finished -> the credit buttons become GET CREDITS.
     final noCredits = provider.hasNoCredits;

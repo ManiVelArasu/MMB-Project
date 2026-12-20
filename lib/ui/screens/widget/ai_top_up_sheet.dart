@@ -47,11 +47,52 @@ class _AiTopUpFlow {
   BuildContext? _buyContext;
   bool _purchased = false;
 
+  /// The API returned no credit packs. The parser fails on an empty list
+  /// ("Bad state: No element"), so that error text means "no packs" too.
+  bool _isNoPacksError(String? error) {
+    final e = (error ?? '').toLowerCase();
+    return e.contains('no element') ||
+        e.contains('no credit') ||
+        e.contains('no ai credit');
+  }
+
+  /// Small dialog instead of the red error toast.
+  Future<void> _showNoPacksDialog() {
+    return showDialog<void>(
+      context: _context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: Colors.white,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        contentPadding: const EdgeInsets.fromLTRB(24, 24, 24, 8),
+        content: const Text(
+          'No credit packs are on sale right now.',
+          textAlign: TextAlign.center,
+          style: TextStyle(fontSize: 14, color: Colors.black87),
+        ),
+        actionsAlignment: MainAxisAlignment.center,
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text(
+              'OK',
+              style: TextStyle(color: Colors.red, fontWeight: FontWeight.w600),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<bool> start() async {
     try {
       final ok = await _plan.fetchAiTopUp();
       if (!_context.mounted) return false;
       if (!ok) {
+        if (_isNoPacksError(_plan.aiTopUpError)) {
+          await _showNoPacksDialog();
+          return false;
+        }
         AppToast.showOn(
           _overlay,
           _plan.aiTopUpError ?? 'Unable to load AI credit plans',
@@ -63,11 +104,7 @@ class _AiTopUpFlow {
       final data = _plan.aiTopUpData;
       final plans = data is AiTopUpData ? [data] : <AiTopUpData>[];
       if (plans.isEmpty) {
-        AppToast.showOn(
-          _overlay,
-          'No AI credit plans available',
-          type: ToastType.info,
-        );
+        await _showNoPacksDialog();
         return false;
       }
 

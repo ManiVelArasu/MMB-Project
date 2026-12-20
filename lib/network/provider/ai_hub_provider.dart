@@ -68,10 +68,29 @@ class AiHubProvider extends ChangeNotifier {
     _ => 'en',
   };
 
+  /// API accepts only: friendly, professional, festive, bold, funny.
+  static const Set<String> _apiTones = {
+    'friendly',
+    'professional',
+    'festive',
+    'bold',
+    'funny',
+  };
+
+  /// Old / extra UI labels -> nearest API tone.
+  static const Map<String, String> _toneAlias = {
+    'energetic': 'bold',
+    'promotional': 'bold',
+    'calm': 'friendly',
+  };
+
   /// API wants the tone as its own lowercase field, e.g. "friendly".
   String _toneValue(String? value) {
-    final t = (value == null || value == 'Tone') ? 'Promotional' : value;
-    return t.toLowerCase();
+    final t = (value == null || value == 'Tone')
+        ? 'professional'
+        : value.trim().toLowerCase();
+    if (_apiTones.contains(t)) return t;
+    return _toneAlias[t] ?? 'professional';
   }
 
   /// POST ai/operations/text.content -> poll ai/jobs/{id} -> text.
