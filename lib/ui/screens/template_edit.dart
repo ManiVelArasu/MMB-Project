@@ -6652,14 +6652,15 @@ class _EditorViewState extends State<EditorView> {
               onPressed: () => CommonShareBottomSheet.show(
                 context: context,
                 isDark: isDark,
+                showSocialShare: !_isDownloadLocked(provider), // premium-na hide
                 onDownload: () => _showExportSheet(context, provider),
                 onInstagram: () => _shareDesign(context),
                 onFacebook: () => _shareDesign(context),
+                onWhatsApp: () => _shareDesign(context),
                 onX: () => (),
                 onLinkedIn: () => (),
                 onPinterest: () => (),
                 onBoost: () => (),
-                onWhatsApp: () => _shareDesign(context),
                 onMessenger: () => (),
                 onDrive: () => (),
                 onCopyLink: () => (),

@@ -695,17 +695,19 @@ class _SheetBodyState extends State<_SheetBody> {
       TemplateDetailProvider p,
       bool isDark,
       ) {
+    final locked = t.isLocked ?? false;
+
     CommonShareBottomSheet.show(
       context: context,
       isDark: isDark,
+      // Premium (locked) template-na Instagram / Facebook / WhatsApp hide
+      showSocialShare: !locked,
       onDownload: () => _download(context, t, p),
-      // Instagram / Facebook: caption dialog -> system share (image + text)
       onInstagram: () => _shareImage(context, t, p),
       onFacebook: () => _shareImage(context, t, p),
       onWhatsApp: () => _shareImage(context, t, p),
     );
   }
-
   Future<void> _download(
       BuildContext context,
       TemplateModel t,
@@ -758,6 +760,16 @@ class _SheetBodyState extends State<_SheetBody> {
     final overlay = Overlay.of(context, rootOverlay: true);
     final ver = _version(t, p);
 
+    // Premium template-na share block (caption dialog kooda varaadhu)
+    if (t.isLocked ?? false) {
+      AppToast.showOn(
+        overlay,
+        'Upgrade to a premium plan to share this template',
+        type: ToastType.info,
+      );
+      return;
+    }
+
     try {
       final caption = await showCaptionDialog(context);
       if (caption == null || !context.mounted) return; // cancelled
@@ -779,12 +791,8 @@ class _SheetBodyState extends State<_SheetBody> {
       final res = await http.get(Uri.parse(url));
       if (res.statusCode != 200) throw Exception('Image download failed');
 
-      // locked (premium) template -> watermark oda share pannanum
-      final locked = t.isLocked ?? false;
-      final bytes = locked
-          ? await _applyWatermark(res.bodyBytes)
-          : res.bodyBytes;
-      final isPng = locked || url.toLowerCase().contains('.png');
+      final bytes = res.bodyBytes;
+      final isPng = url.toLowerCase().contains('.png');
 
       await SharePlus.instance.share(
         ShareParams(

@@ -19,6 +19,9 @@ class CommonShareBottomSheet {
     required VoidCallback onInstagram,
     required VoidCallback onFacebook,
     required VoidCallback onWhatsApp,
+    // false -> Instagram / Facebook / WhatsApp sheet-la kaattaadhu
+    // (premium / locked template-ku). Default true, so pazhaya calls break aagaadhu.
+    bool showSocialShare = true,
     // கீழே உள்ளவை இப்போ காட்டப்படாது. பழைய calls உடையாம இருக்க வெச்சிருக்கேன்.
     VoidCallback? onX,
     VoidCallback? onLinkedIn,
@@ -33,10 +36,14 @@ class CommonShareBottomSheet {
     final shareItems = <ShareItem>[
       ShareItem('Download', 'assets/images/template_download.png',
           onTap: onDownload),
-      ShareItem('Instagram', 'assets/images/instagram.png',
-          onTap: onInstagram),
-      ShareItem('Facebook', 'assets/images/facebook.png', onTap: onFacebook),
-      ShareItem('WhatsApp', 'assets/images/whatsapp.png', onTap: onWhatsApp),
+      if (showSocialShare) ...[
+        ShareItem('Instagram', 'assets/images/instagram.png',
+            onTap: onInstagram),
+        ShareItem('Facebook', 'assets/images/facebook.png',
+            onTap: onFacebook),
+        ShareItem('WhatsApp', 'assets/images/whatsapp.png',
+            onTap: onWhatsApp),
+      ],
     ];
 
     showModalBottomSheet(
