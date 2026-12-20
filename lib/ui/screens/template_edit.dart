@@ -3287,9 +3287,7 @@ class _EditorViewState extends State<EditorView> {
 
   bool isStickerProxyCategory(String category) {
     final normalized = category.trim().toLowerCase();
-    return normalized == 'stickers' ||
-        normalized == 'social media' ||
-        normalized == 'e-commerce';
+    return EditorProvider.isStickerProxyElementCategory(normalized);
   }
 
   void _showMediaBottomSheet(
@@ -3310,6 +3308,8 @@ class _EditorViewState extends State<EditorView> {
     // is never shown while that first request has not even started.
     bool imagesInitialLoadDone = false;
     bool videosInitialLoadDone = false;
+    // categories whose request finished in this sheet; an empty one is hidden
+    final Set<String> elementCategoriesLoaded = <String>{};
     // Default Media > Videos feed: /api/pexels/videos?term=travel+destination
     const defaultVideoQuery = 'travel destination';
     final searchController = TextEditingController();
@@ -3317,9 +3317,17 @@ class _EditorViewState extends State<EditorView> {
 
     const categories = <Map<String, String>>[
       {'title': 'Shapes', 'query': 'shapes'},
-      {'title': 'Stickers', 'query': 'stickers'},
-      {'title': 'Social Media', 'query': 'social media'},
-      {'title': 'E-commerce', 'query': 'e-commerce'},
+      // Freepik categories (query = Freepik search term).
+      {'title': 'Offers & Badges', 'query': 'offers badges'},
+      {'title': 'Ribbons & Banners', 'query': 'ribbons banners'},
+      {'title': 'Contact Icons', 'query': 'contact icons'},
+      {'title': 'Call to Action', 'query': 'call to action'},
+      {'title': 'Arrows & Pointers', 'query': 'arrows pointers'},
+      {'title': 'Frames & Borders', 'query': 'frames borders'},
+      {'title': 'Festivals & Celebrations', 'query': 'festivals celebrations'},
+      {'title': 'Ratings & Trust', 'query': 'ratings trust'},
+      {'title': 'Speech Bubbles', 'query': 'speech bubbles'},
+      {'title': 'Doodles & Accents', 'query': 'doodles accents'},
     ];
 
     const imageCategories = <Map<String, String>>[
@@ -3345,6 +3353,7 @@ class _EditorViewState extends State<EditorView> {
         if (!force && provider.elementCategoryAssets(query).isNotEmpty) return;
         if (provider.isElementCategoryLoading(query)) return;
         provider.fetchElementCategory(query, limit: limit).then((_) {
+          elementCategoriesLoaded.add(query);
           if (!sheetOpen) return;
           setState(() {});
         });
@@ -3355,6 +3364,7 @@ class _EditorViewState extends State<EditorView> {
         if (!force && provider.elementCategoryAssets(query).isNotEmpty) return;
         if (provider.isElementCategoryLoading(query)) return;
         provider.fetchElementCategory(query, limit: limit).then((_) {
+          elementCategoriesLoaded.add(query);
           if (!sheetOpen) return;
           setState(() {});
         });
@@ -3367,6 +3377,7 @@ class _EditorViewState extends State<EditorView> {
       if (provider.isElementCategoryLoading(query)) return;
 
       provider.fetchElementCategory(query, limit: limit).then((_) {
+        elementCategoriesLoaded.add(query);
         if (!sheetOpen) return;
         setState(() {});
       });
@@ -3679,6 +3690,19 @@ class _EditorViewState extends State<EditorView> {
               );
             }
 
+            // true only after this category's request finished with no items
+            bool categoryIsEmpty(String query) {
+              if (!elementCategoriesLoaded.contains(query)) return false;
+              final bool sticker = isStickerProxyCategory(query);
+              final bool loading = sticker
+                  ? (provider.isFreePikStickerCategoryLoading[query] ?? false)
+                  : provider.isElementCategoryLoading(query);
+              if (loading) return false;
+              return sticker
+                  ? provider.elementCategoryAssets(query).isEmpty
+                  : provider.assetCategoryItems(query).isEmpty;
+            }
+
             Widget categorySection(Map<String, String> category) {
               final title = category['title']!;
               final query = category['query']!;
@@ -3824,9 +3848,20 @@ class _EditorViewState extends State<EditorView> {
                   ],
                 );
               }
+              final visibleCategories = categories
+                  .where((c) => !categoryIsEmpty(c['query']!))
+                  .toList();
+              if (visibleCategories.isEmpty) {
+                return const Center(
+                  child: AppText(
+                    'No items found',
+                    style: TextStyle(color: Colors.grey, fontSize: 13),
+                  ),
+                );
+              }
               return ListView(
                 padding: const EdgeInsets.fromLTRB(4, 12, 4, 20),
-                children: categories.map(categorySection).toList(),
+                children: visibleCategories.map(categorySection).toList(),
               );
             }
 
@@ -7626,12 +7661,12 @@ class _EditorViewState extends State<EditorView> {
               'AI TOOLS',
               () => _toast('Coming soon', ToastType.info),
             ),*/
-            _bottomTool(
+          /*  _bottomTool(
               Image.asset("assets/images/music.png"),
               provider.isEditorMusicPlaying ? 'PLAYING' : 'MUSIC',
               () => _toast('Coming soon', ToastType.info),
-            ),
-            _bottomTool(
+            ),*/
+           /* _bottomTool(
               Image.asset("assets/images/brand_kit.png"),
               'BRAND KIT',
               () => _toast('Coming soon', ToastType.info),
@@ -7640,7 +7675,7 @@ class _EditorViewState extends State<EditorView> {
               Image.asset("assets/images/heart.png"),
               'FAVORITES',
               () => _toast('Coming soon', ToastType.info),
-            ),
+            ),*/
           ],
         ),
       ),
@@ -13613,685 +13648,14 @@ class _EditorViewState extends State<EditorView> {
       ? AssetSource(path.replaceFirst('assets/', ''))
       : DeviceFileSource(path);
 
-  Future<void> _toggleEditorMusic(EditorProvider provider) async {
-    final path = provider.selectedMusicPath;
-    if (path == null) return;
 
-    try {
-      // Decide from the real player state, not the provider flag, so the two
-      // can never get out of sync.
-      switch (_musicPlayer.state) {
-        case PlayerState.playing:
-          await _musicPlayer.pause();
-          break;
-        case PlayerState.paused:
-          await _musicPlayer.resume();
-          break;
-        default:
-          // stopped / completed / disposed: the source is released, so
-          // resume() does nothing. Start again from the source.
-          await _musicPlayer.stop();
-          await _musicPlayer.play(_musicSource(path));
-      }
-    } catch (e) {
-      provider.setMusicPlaying(false);
-    }
-  }
 
-  /// Selects a track in the sheet: same track -> play/pause, new track -> play.
-  Future<void> _onMusicTrackTap(
-    EditorProvider provider,
-    Map<String, String> track,
-  ) async {
-    final path = track['path'];
-    if (path == null || path.isEmpty) {
-      _toast('This track is not available yet', ToastType.info);
-      return;
-    }
-    if (provider.selectedMusicPath == path) {
-      await _toggleEditorMusic(provider);
-    } else {
-      await _playMusicPath(provider, path, track['title'] ?? 'Music');
-    }
-  }
 
-  Future<void> _pickMusicFile(EditorProvider provider) async {
-    try {
-      final result = await FilePicker.platform.pickFiles(
-        type: FileType.audio,
-        allowMultiple: false,
-        withData: false,
-      );
 
-      if (result == null || result.files.isEmpty) return;
 
-      final file = result.files.first;
-      final path = file.path;
-      if (path == null || path.isEmpty) return;
 
-      provider.setSelectedMusic(path: path, title: file.name);
 
-      await _musicPlayer.stop();
-      await _musicPlayer.play(_musicSource(path));
-    } catch (e, stackTrace) {
-      debugPrint('Music pick error: $e');
-      debugPrintStack(stackTrace: stackTrace);
-      provider.setMusicPlaying(false);
-      _toast('Unable to upload music', ToastType.error);
-    }
-  }
 
-  Future<void> _playMusicPath(
-    EditorProvider provider,
-    String path,
-    String title,
-  ) async {
-    try {
-      provider.setSelectedMusic(path: path, title: title);
-      await _musicPlayer.stop();
-      await _musicPlayer.play(_musicSource(path));
-    } catch (e) {
-      provider.setMusicPlaying(false);
-    }
-  }
-
-  void _showMusicBottomSheet(
-    BuildContext context,
-    EditorProvider provider,
-    bool isDark,
-  ) {
-    final searchController = TextEditingController();
-    final tracks = <Map<String, String>>[
-      {'title': 'Corporate 12', 'duration': '00.30'},
-      {'title': 'Corporate 12', 'duration': '00.30'},
-      {'title': 'Corporate 12', 'duration': '00.30'},
-      {'title': 'Corporate 12', 'duration': '00.30'},
-    ];
-
-    _showEditorSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (sheetContext) {
-        return StatefulBuilder(
-          builder: (context, setSheetState) {
-            final filtered = tracks.where((track) {
-              final q = searchController.text.trim().toLowerCase();
-              return q.isEmpty || track['title']!.toLowerCase().contains(q);
-            }).toList();
-
-            return SafeArea(
-              child: Container(
-                decoration: BoxDecoration(
-                  color: isDark ? const Color(0xFF171717) : Colors.white,
-                  borderRadius: const BorderRadius.vertical(
-                    top: Radius.circular(18),
-                  ),
-                ),
-                child: Column(
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(10, 10, 10, 6),
-                      child: Row(
-                        children: [
-                          IconButton(
-                            icon: const Icon(Icons.close, color: Colors.red),
-                            onPressed: () => Navigator.pop(sheetContext),
-                          ),
-                          Expanded(
-                            child: AppText(
-                              'Music',
-                              style: TextStyle(
-                                fontSize: AppFontSize.fontSize18,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ),
-                          IconButton(
-                            icon: const Icon(
-                              Icons.check_circle,
-                              color: Colors.green,
-                            ),
-                            onPressed: () => Navigator.pop(sheetContext),
-                          ),
-                        ],
-                      ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 10),
-                      child: TextField(
-                        controller: searchController,
-                        onChanged: (_) => setSheetState(() {}),
-                        decoration: InputDecoration(
-                          hintText: 'Search by tags, keywords',
-                          prefixIcon: const Icon(Icons.search, size: 18),
-                          suffixIcon: const Icon(Icons.mic, size: 18),
-                          filled: true,
-                          fillColor: isDark
-                              ? const Color(0xFF242424)
-                              : const Color(0xFFF8F8F8),
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(12),
-                            borderSide: BorderSide.none,
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    SizedBox(
-                      height: 40,
-                      child: ListView(
-                        scrollDirection: Axis.horizontal,
-                        padding: const EdgeInsets.symmetric(horizontal: 10),
-                        children: [
-                          _musicChip('Super', true),
-                          _musicChip('Greetings', false),
-                          _musicChip('Thank You', false),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Expanded(
-                      // Rebuild when the provider changes (play/pause/select),
-                      // otherwise the sheet keeps showing stale icons.
-                      child: AnimatedBuilder(
-                        animation: provider,
-                        builder: (_, __) => ListView.builder(
-                          padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
-                          itemCount: filtered.length,
-                          itemBuilder: (_, index) {
-                            final track = filtered[index];
-                            // Compare by path (titles repeat in the demo list).
-                            final selected =
-                                provider.selectedMusicPath != null &&
-                                provider.selectedMusicPath == track['path'];
-                            return GestureDetector(
-                              behavior: HitTestBehavior.opaque,
-                              onTap: () => _onMusicTrackTap(provider, track),
-                              child: Container(
-                                height: 64,
-                                margin: const EdgeInsets.only(bottom: 7),
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 10,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: isDark
-                                      ? const Color(0xFF211A1B)
-                                      : const Color(0xFFFFF9F9),
-                                  borderRadius: BorderRadius.circular(7),
-                                  border: Border.all(
-                                    color: const Color(0xFFFFCACA),
-                                  ),
-                                ),
-                                child: Row(
-                                  children: [
-                                    Container(
-                                      width: 42,
-                                      height: 42,
-                                      decoration: BoxDecoration(
-                                        color: const Color(0xFFFFE7E7),
-                                        borderRadius: BorderRadius.circular(6),
-                                      ),
-                                      child: Icon(
-                                        provider.isEditorMusicPlaying &&
-                                                selected
-                                            ? Icons.pause_rounded
-                                            : Icons.play_arrow_rounded,
-                                        color: Colors.red,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 10),
-                                    Expanded(
-                                      child: Column(
-                                        mainAxisAlignment:
-                                            MainAxisAlignment.center,
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          AppText(
-                                            track['title']!,
-                                            style: TextStyle(
-                                              fontSize: AppFontSize.fontSize12,
-                                              fontWeight: FontWeight.w700,
-                                            ),
-                                          ),
-                                          AppText(
-                                            'Duration: ${track['duration']}',
-                                            style: TextStyle(
-                                              fontSize: AppFontSize.fontSize10,
-                                              color: Colors.grey.shade600,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                    Icon(
-                                      selected
-                                          ? Icons.check_box_rounded
-                                          : Icons
-                                                .check_box_outline_blank_rounded,
-                                      color: selected
-                                          ? const Color(0xFFFF8F8F)
-                                          : Colors.grey.shade300,
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            );
-                          },
-                        ),
-                      ),
-                    ),
-                    AnimatedBuilder(
-                      animation: provider,
-                      builder: (_, __) => provider.selectedMusicPath != null
-                          ? _buildNowPlayingBar(context, provider)
-                          : const SizedBox.shrink(),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(8, 8, 8, 8),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: OutlinedButton.icon(
-                              onPressed: () => _pickMusicFile(provider),
-                              icon: const Icon(Icons.upload_file, size: 16),
-                              label: const Text('UPLOAD MUSIC'),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: ElevatedButton.icon(
-                              // TODO: TTS API ready aana _showTextToAudioBottomSheet
-                              onPressed: () =>
-                                  _toast('Coming soon', ToastType.info),
-                              icon: const Icon(Icons.graphic_eq, size: 16),
-                              label: const Text('TEXT TO AUDIO'),
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: Colors.black,
-                                foregroundColor: Colors.white,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            );
-          },
-        );
-      },
-    ).whenComplete(searchController.dispose);
-  }
-
-  Widget _musicChip(String title, bool selected) {
-    return Container(
-      margin: const EdgeInsets.only(right: 8),
-      padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 7),
-      decoration: BoxDecoration(
-        color: selected ? Colors.black87 : Colors.white,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: Colors.grey.shade400),
-      ),
-      child: AppText(
-        title,
-        style: TextStyle(
-          color: selected ? Colors.white : Colors.black87,
-          fontSize: AppFontSize.fontSize11,
-          fontWeight: FontWeight.w700,
-        ),
-      ),
-    );
-  }
-
-  Widget _buildNowPlayingBar(BuildContext context, EditorProvider provider) {
-    return Container(
-      height: 58,
-      padding: const EdgeInsets.symmetric(horizontal: 8),
-      color: const Color(0xFFFF2028),
-      child: Row(
-        children: [
-          IconButton(
-            visualDensity: VisualDensity.compact,
-            onPressed: () => _toggleEditorMusic(provider),
-            icon: Icon(
-              provider.isEditorMusicPlaying
-                  ? Icons.pause_rounded
-                  : Icons.play_arrow_rounded,
-              color: Colors.white,
-            ),
-          ),
-          Expanded(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                AppText(
-                  provider.selectedMusicTitle ?? '',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: AppFontSize.fontSize10,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(height: 5),
-                ValueListenableBuilder<Duration>(
-                  valueListenable: provider.musicPositionNotifier,
-                  builder: (_, position, __) {
-                    final duration = provider.musicDuration.inMilliseconds;
-                    final progress = duration > 0
-                        ? (position.inMilliseconds / duration).clamp(0.0, 1.0)
-                        : 0.0;
-                    return LinearProgressIndicator(
-                      value: progress,
-                      minHeight: 2,
-                      backgroundColor: Colors.white54,
-                      valueColor: const AlwaysStoppedAnimation<Color>(
-                        Colors.white,
-                      ),
-                    );
-                  },
-                ),
-              ],
-            ),
-          ),
-          IconButton(
-            visualDensity: VisualDensity.compact,
-            onPressed: () async {
-              provider.clearMusic();
-              await _musicPlayer.stop();
-            },
-            icon: const Icon(Icons.close, color: Colors.white, size: 18),
-          ),
-        ],
-      ),
-    );
-  }
-
-  void _showTextToAudioBottomSheet(
-    BuildContext context,
-    EditorProvider provider,
-    bool isDark,
-  ) {
-    final textController = TextEditingController();
-    String selectedVoice = 'Female';
-    bool isConverting = false;
-
-    _showEditorSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (sheetContext) {
-        return StatefulBuilder(
-          builder: (context, setSheetState) {
-            final keyboardHeight = MediaQuery.of(context).viewInsets.bottom;
-
-            return Padding(
-              padding: EdgeInsets.only(bottom: keyboardHeight),
-              child: Container(
-                width: double.infinity,
-                padding: const EdgeInsets.fromLTRB(12, 8, 12, 14),
-                decoration: const BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
-                ),
-                child: SafeArea(
-                  top: false,
-                  child: SingleChildScrollView(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        // Drag handle
-                        Center(
-                          child: Container(
-                            width: 48,
-                            height: 3,
-                            decoration: BoxDecoration(
-                              color: Colors.grey.shade300,
-                              borderRadius: BorderRadius.circular(5),
-                            ),
-                          ),
-                        ),
-
-                        const SizedBox(height: 10),
-
-                        // Header
-                        Row(
-                          children: [
-                            Expanded(
-                              child: AppText(
-                                'Text to Audio',
-                                style: TextStyle(
-                                  fontSize: AppFontSize.fontSize18,
-                                  fontWeight: FontWeight.w600,
-                                  color: Colors.black,
-                                ),
-                              ),
-                            ),
-                            InkWell(
-                              onTap: isConverting
-                                  ? null
-                                  : () => Navigator.pop(sheetContext),
-                              borderRadius: BorderRadius.circular(20),
-                              child: Container(
-                                width: 25,
-                                height: 25,
-                                decoration: const BoxDecoration(
-                                  color: Color(0xFFFFE7E7),
-                                  shape: BoxShape.circle,
-                                ),
-                                child: const Icon(
-                                  Icons.close,
-                                  size: 16,
-                                  color: Colors.red,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-
-                        const SizedBox(height: 12),
-
-                        // Text input
-                        TextField(
-                          controller: textController,
-                          minLines: 4,
-                          maxLines: 5,
-                          maxLength: 1000,
-                          decoration: InputDecoration(
-                            hintText: 'Type the text to convert',
-                            hintStyle: TextStyle(
-                              fontSize: AppFontSize.fontSize11,
-                              color: Colors.grey.shade600,
-                            ),
-                            counterStyle: const TextStyle(fontSize: 10),
-                            contentPadding: const EdgeInsets.all(10),
-                            filled: true,
-                            fillColor: Colors.white,
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(8),
-                              borderSide: const BorderSide(
-                                color: Color(0xFFF0F0F0),
-                              ),
-                            ),
-                            enabledBorder: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(8),
-                              borderSide: const BorderSide(
-                                color: Color(0xFFF0F0F0),
-                              ),
-                            ),
-                            focusedBorder: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(8),
-                              borderSide: const BorderSide(
-                                color: Color(0xFFFFBDBD),
-                              ),
-                            ),
-                          ),
-                        ),
-
-                        const SizedBox(height: 4),
-
-                        // Voice selection and convert button
-                        Row(
-                          children: [
-                            AppText(
-                              'Select voice',
-                              style: TextStyle(
-                                fontSize: AppFontSize.fontSize11,
-                                fontWeight: FontWeight.w700,
-                                color: Colors.black,
-                              ),
-                            ),
-
-                            const SizedBox(width: 8),
-
-                            _voiceButton(
-                              icon: Icons.record_voice_over,
-                              selected: selectedVoice == 'Female',
-                              color: const Color(0xFFFFD8ED),
-                              onTap: () {
-                                setSheetState(() {
-                                  selectedVoice = 'Female';
-                                });
-                              },
-                            ),
-
-                            const SizedBox(width: 8),
-
-                            _voiceButton(
-                              icon: Icons.face_rounded,
-                              selected: selectedVoice == 'Male',
-                              color: const Color(0xFFDCE7FF),
-                              onTap: () {
-                                setSheetState(() {
-                                  selectedVoice = 'Male';
-                                });
-                              },
-                            ),
-
-                            const Spacer(),
-
-                            SizedBox(
-                              height: 34,
-                              child: ElevatedButton(
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: Colors.black,
-                                  foregroundColor: Colors.white,
-                                  elevation: 0,
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 16,
-                                  ),
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(7),
-                                  ),
-                                ),
-                                onPressed: isConverting
-                                    ? null
-                                    : () async {
-                                        final text = textController.text.trim();
-
-                                        if (text.isEmpty) {
-                                          _toast(
-                                            'Please enter text to convert',
-                                            ToastType.info,
-                                          );
-                                          return;
-                                        }
-
-                                        setSheetState(() {
-                                          isConverting = true;
-                                        });
-
-                                        try {
-                                          // Connect your TTS API here.
-                                          // It should return an audio file or URL.
-
-                                          if (!sheetContext.mounted) return;
-
-                                          Navigator.pop(sheetContext);
-
-                                          _toast(
-                                            'Audio generated successfully',
-                                            ToastType.success,
-                                          );
-                                        } catch (e) {
-                                          if (!sheetContext.mounted) return;
-
-                                          setSheetState(() {
-                                            isConverting = false;
-                                          });
-
-                                          _toast(
-                                            'Audio generation failed. Please try again.',
-                                            ToastType.error,
-                                          );
-                                        }
-                                      },
-                                child: isConverting
-                                    ? const SizedBox(
-                                        width: 15,
-                                        height: 15,
-                                        child: CircularProgressIndicator(
-                                          strokeWidth: 2,
-                                          color: Colors.white,
-                                        ),
-                                      )
-                                    : AppText(
-                                        'CONVERT',
-                                        style: TextStyle(
-                                          fontSize: AppFontSize.fontSize11,
-                                          fontWeight: FontWeight.w600,
-                                        ),
-                                      ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            );
-          },
-        );
-      },
-    );
-  }
-
-  Widget _voiceButton({
-    required IconData icon,
-    required bool selected,
-    required Color color,
-    required VoidCallback onTap,
-  }) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(25),
-      child: Container(
-        width: 30,
-        height: 30,
-        decoration: BoxDecoration(
-          color: color,
-          shape: BoxShape.circle,
-          border: Border.all(
-            color: selected ? Colors.redAccent : Colors.transparent,
-            width: 1.2,
-          ),
-        ),
-        child: Icon(
-          icon,
-          size: 17,
-          color: selected ? Colors.redAccent : Colors.blueAccent,
-        ),
-      ),
-    );
-  }
 
   Future<File?> _renderCurrentPagePng(EditorProvider provider) async {
     final boundary = _canvasKey.currentContext?.findRenderObject();

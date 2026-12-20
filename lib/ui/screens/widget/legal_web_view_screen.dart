@@ -4,7 +4,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
 class LegalLinks {
-  static const _base = 'https://www.makemybrand.live/legal/app';
+  static const _base = 'https://makemybrand.live/app';
 
   static const privacyPolicy = '$_base/privacy-policy.html';
   static const terms = '$_base/terms-and-conditions.html';
@@ -27,11 +27,11 @@ class LegalWebViewScreen extends StatefulWidget {
   final Widget? bottomBar;
 
   static Future<void> open(
-    BuildContext context, {
-    required String title,
-    required String url,
-    Widget? bottomBar,
-  }) {
+      BuildContext context, {
+        required String title,
+        required String url,
+        Widget? bottomBar,
+      }) {
     return Navigator.of(context, rootNavigator: true).push(
       MaterialPageRoute(
         builder: (_) => LegalWebViewScreen(
@@ -194,11 +194,11 @@ class _LegalWebViewScreenState extends State<LegalWebViewScreen> {
         bottomNavigationBar: widget.bottomBar == null
             ? null
             : SafeArea(
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: widget.bottomBar,
-                ),
-              ),
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: widget.bottomBar,
+          ),
+        ),
       ),
     );
   }

@@ -76,7 +76,12 @@ class _AiHelpMeWriteViewState extends State<_AiHelpMeWriteView> {
     final provider = context.read<AiHubProvider>();
     if (provider.isHelpGenerating) return;
 
-    final text = _promptCtrl.text.trim();
+    // On the result screen (RE GENERATE / Refine) the input field is not
+    // visible, so reuse the prompt that produced the current result.
+    final typed = _promptCtrl.text.trim();
+    final text = typed.isNotEmpty
+        ? typed
+        : (_showResult ? _usedPrompt.trim() : '');
     if (text.isEmpty) {
       AppToast.show(
         context,
@@ -89,8 +94,6 @@ class _AiHelpMeWriteViewState extends State<_AiHelpMeWriteView> {
 
     // Credits finished -> top up sheet.
     if (!await ensureAiCredits(context, provider) || !mounted) return;
-    // Cleared only now, so the typed text stays if there were no credits.
-    if (refine != null) _refineCtrl.clear();
 
     setState(() {
       _usedPrompt = text;
@@ -103,8 +106,13 @@ class _AiHelpMeWriteViewState extends State<_AiHelpMeWriteView> {
       languageName: _language,
       refine: refine,
     );
+    if (!mounted) return;
+
+    // Clear the refine box only when the refine really worked.
+    if (ok && refine != null) _refineCtrl.clear();
+
     // Cancelled, or a newer request already started -> nothing to do here.
-    if (!mounted || ok || provider.isHelpGenerating) return;
+    if (ok || provider.isHelpGenerating) return;
 
     final err = provider.helpErrorMessage;
     if (err != null) {

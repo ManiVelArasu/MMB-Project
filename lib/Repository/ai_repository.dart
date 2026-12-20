@@ -46,13 +46,15 @@ class AiRepository {
     "prompt": prompt,
   });
 
-  /// POST ai/operations/text.post.whatsapp -> job id
-  /// Body: {"context": "Tone: Promotional.\n<idea>", "language": "en"}
+  /// POST ai/operations/text.content -> job id
+  /// Body: {"prompt": "...", "tone": "friendly", "language": "en"}
   Future<ApiResult<dynamic>> generateText({
-    required String context,
+    required String prompt,
+    required String tone,
     required String language,
-  }) => _operation('text.post.whatsapp', {
-    "context": context,
+  }) => _operation('text.content', {
+    "prompt": prompt,
+    "tone": tone,
     "language": language,
   });
 

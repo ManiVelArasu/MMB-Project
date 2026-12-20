@@ -378,18 +378,18 @@ class BusinessProfileView extends StatelessWidget {
                         ),
 
                         SizedBox(height: 12.h),
-                        Divider(
+                     /*   Divider(
                           height: 1,
                           color: isDark
                               ? Colors.grey.shade800
                               : Colors.grey.shade200,
                         ),
                         SizedBox(height: 16.h),
+*/
+                      /*  const _BrandKitSection(),
 
-                        const _BrandKitSection(),
-
-                        SizedBox(height: 16.h),
-                        Divider(
+                        SizedBox(height: 16.h),*/
+                      /*  Divider(
                           height: 1,
                           color: isDark
                               ? Colors.grey.shade800
@@ -406,7 +406,7 @@ class BusinessProfileView extends StatelessWidget {
                               ? Colors.grey.shade800
                               : Colors.grey.shade200,
                         ),
-                        SizedBox(height: 16.h),
+                        SizedBox(height: 16.h),*/
 
                       /*  Padding(
                           padding: EdgeInsets.symmetric(
@@ -819,14 +819,14 @@ class BusinessProfileView extends StatelessWidget {
   }
 }
 
-class _BrandKitSection extends StatefulWidget {
+/*class _BrandKitSection extends StatefulWidget {
   const _BrandKitSection();
 
   @override
   State<_BrandKitSection> createState() => _BrandKitSectionState();
-}
+}*/
 
-class _BrandKitSectionState extends State<_BrandKitSection> {
+/*class _BrandKitSectionState extends State<_BrandKitSection> {
   int selectedTab = 1;
 
   final List<_BrandPalette> palettes = [
@@ -1869,7 +1869,7 @@ class _BrandKitSectionState extends State<_BrandKitSection> {
   String _hex(Color color) {
     return "#${color.value.toRadixString(16).substring(2).toUpperCase()}";
   }
-}
+}*/
 
 class _BrandPalette {
   final String name;

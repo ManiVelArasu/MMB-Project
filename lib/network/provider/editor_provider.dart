@@ -2565,6 +2565,27 @@ class EditorProvider extends ChangeNotifier with MyNotifier {
   final Map<String, int> _elementCategoryRequestIds = {};
   final Set<String> _elementCategoryAllInProgress = <String>{};
 
+  /// Element categories loaded from the Freepik stickers proxy
+  /// (the category name is used as the search term).
+  static const List<String> stickerProxyElementCategories = <String>[
+    'stickers',
+    'social media',
+    'e-commerce',
+    'offers badges',
+    'ribbons banners',
+    'contact icons',
+    'call to action',
+    'arrows pointers',
+    'frames borders',
+    'festivals celebrations',
+    'ratings trust',
+    'speech bubbles',
+    'doodles accents',
+  ];
+
+  static bool isStickerProxyElementCategory(String query) =>
+      stickerProxyElementCategories.contains(query.trim().toLowerCase());
+
   List<String> elementCategoryAssets(String query) =>
       List.unmodifiable(_elementCategoryAssets[query] ?? const <String>[]);
 
@@ -2722,9 +2743,7 @@ class EditorProvider extends ChangeNotifier with MyNotifier {
 
     if (!append) {
       _elementCategoryLoading[normalized] = true;
-      if (normalized == 'stickers' ||
-          normalized == 'social media' ||
-          normalized == 'e-commerce') {
+      if (isStickerProxyElementCategory(normalized)) {
         _isFreePikStickerCategoryLoading[normalized] = true;
       }
       _elementCategoryAssets[normalized] = <String>[];
@@ -2798,9 +2817,7 @@ class EditorProvider extends ChangeNotifier with MyNotifier {
         // Keep View All's spinner active if its request is still running.
         if (!_elementCategoryAllInProgress.contains(normalized)) {
           _elementCategoryLoading[normalized] = false;
-          if (normalized == 'stickers' ||
-              normalized == 'social media' ||
-              normalized == 'e-commerce') {
+          if (isStickerProxyElementCategory(normalized)) {
             _isFreePikStickerCategoryLoading[normalized] = false;
           }
         }
@@ -2828,9 +2845,7 @@ class EditorProvider extends ChangeNotifier with MyNotifier {
     _elementCategoryRequestIds['${normalized}__all'] = requestId;
     _elementCategoryAllInProgress.add(normalized);
     _elementCategoryLoading[normalized] = true;
-    if (normalized == 'stickers' ||
-        normalized == 'social media' ||
-        normalized == 'e-commerce') {
+    if (isStickerProxyElementCategory(normalized)) {
       _isFreePikStickerCategoryLoading[normalized] = true;
     }
     _elementCategoryAssets[normalized] = <String>[];
@@ -2848,9 +2863,7 @@ class EditorProvider extends ChangeNotifier with MyNotifier {
         if (_elementCategoryRequestIds['${normalized}__all'] != requestId)
           return;
 
-        if (normalized == 'stickers' ||
-            normalized == 'social media' ||
-            normalized == 'e-commerce') {
+        if (isStickerProxyElementCategory(normalized)) {
           final result = await FreePikService.searchStickers(
             term: normalized == 'stickers' ? null : normalized,
             page: page,
@@ -2917,9 +2930,7 @@ class EditorProvider extends ChangeNotifier with MyNotifier {
       if (_elementCategoryRequestIds['${normalized}__all'] == requestId) {
         _elementCategoryAllInProgress.remove(normalized);
         _elementCategoryLoading[normalized] = false;
-        if (normalized == 'stickers' ||
-            normalized == 'social media' ||
-            normalized == 'e-commerce') {
+        if (isStickerProxyElementCategory(normalized)) {
           _isFreePikStickerCategoryLoading[normalized] = false;
         }
         notifyListeners();

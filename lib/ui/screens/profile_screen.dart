@@ -8,6 +8,7 @@ import 'package:mmb_app/ui/screens/widget/legal_web_view_screen.dart';
 import 'package:mmb_app/utils/theme/app.fonts.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../../component/home_appbar.dart';
 import '../../network/provider/bottom_provider.dart';
 import '../../network/provider/business_provider.dart';
@@ -670,7 +671,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                     );
                                   },
                                 ),
-                              /*  _buildSettingsTile(
+                                /*  _buildSettingsTile(
                                   title: "Add Watermark",
                                   iconAsset: "assets/images/pet.png",
                                   isDark: isDark,
@@ -799,7 +800,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                 title: "Follow Us",
                                 iconAsset: "assets/images/people.png",
                                 isDark: isDark,
-                                onTap: () {},
+                                onTap: () => _showFollowUsSheet(context, isDark),
                               ),
                               _buildSettingsTile(
                                 title: "Delete my Account",
@@ -1267,6 +1268,164 @@ Future<void> clearUserSession(BuildContext context) async {
   }
 
   debugPrint('✅ COMPLETE USER SESSION CLEARED');
+}
+
+// ============================================================
+// FOLLOW US  (social links bottom sheet)
+// ============================================================
+
+class _SocialLink {
+  final String title;
+  final String url;
+  final IconData fallbackIcon;
+  final String? iconAsset; // optional: unga pink icon assets irundha kudunga
+  const _SocialLink(this.title, this.url, this.fallbackIcon, [this.iconAsset]);
+}
+
+const List<_SocialLink> _socialLinks = [
+  _SocialLink(
+    'Instagram',
+    'https://www.instagram.com/makemybrandlive/',
+    Icons.camera_alt_rounded,
+    // "assets/images/instagram.png",
+  ),
+  _SocialLink(
+    'Facebook',
+    'https://www.facebook.com/people/Makemybrandlive/61567510457897/',
+    Icons.facebook_rounded,
+    // "assets/images/facebook.png",
+  ),
+  _SocialLink(
+    'YouTube',
+    'https://www.youtube.com/@makemybrandlive',
+    Icons.play_circle_fill_rounded,
+    // "assets/images/youtube.png",
+  ),
+  _SocialLink(
+    'Threads',
+    'https://www.threads.com/@makemybrandlive',
+    Icons.alternate_email_rounded,
+    // "assets/images/threads.png",
+  ),
+  _SocialLink(
+    'X (Twitter)',
+    'https://x.com/makemybrandlive',
+    Icons.close_rounded,
+    // "assets/images/x.png",
+  ),
+];
+
+Future<void> _openSocialLink(BuildContext context, String url) async {
+  try {
+    final ok = await launchUrl(
+      Uri.parse(url),
+      mode: LaunchMode.externalApplication, // app irundha app-la, illana browser-la
+    );
+    if (!ok && context.mounted) {
+      AppToast.show(context, 'Could not open link', type: ToastType.error);
+    }
+  } catch (e) {
+    debugPrint('Open link error: $e');
+    if (context.mounted) {
+      AppToast.show(context, 'Could not open link', type: ToastType.error);
+    }
+  }
+}
+
+void _showFollowUsSheet(BuildContext context, bool isDark) {
+  showModalBottomSheet(
+    context: context,
+    isScrollControlled: true, // default 9/16 height limit remove aagum
+    backgroundColor: Colors.transparent,
+    builder: (sheetContext) {
+      return Container(
+        padding: EdgeInsets.fromLTRB(20.w, 20.h, 20.w, 12.h),
+        decoration: BoxDecoration(
+          color: isDark ? const Color(0xFF181818) : Colors.white,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24.r)),
+        ),
+        child: SafeArea(
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                AppText(
+                  'Follow Us',
+                  style: TextStyle(
+                    fontSize: AppFontSize.fontSize18,
+                    fontWeight: FontWeight.w700,
+                    color: isDark ? Colors.white : Colors.black,
+                  ),
+                ),
+                SizedBox(height: 16.h),
+                ..._socialLinks.map((item) {
+                  return Padding(
+                    padding: EdgeInsets.only(bottom: 12.h),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(16.r),
+                      onTap: () async {
+                        Navigator.pop(sheetContext);
+                        await _openSocialLink(context, item.url);
+                      },
+                      child: Container(
+                        padding: EdgeInsets.symmetric(
+                          horizontal: 14.w,
+                          vertical: 16.h,
+                        ),
+                        decoration: BoxDecoration(
+                          color: isDark
+                              ? const Color(0xFF252525)
+                              : const Color(0xFFF8F8F8),
+                          borderRadius: BorderRadius.circular(16.r),
+                        ),
+                        child: Row(
+                          children: [
+                            item.iconAsset != null
+                                ? Image.asset(
+                              item.iconAsset!,
+                              width: 22.w,
+                              height: 22.w,
+                              errorBuilder: (_, __, ___) => Icon(
+                                item.fallbackIcon,
+                                size: 22.sp,
+                                color: const Color(0xFFF5222D),
+                              ),
+                            )
+                                : Icon(
+                              item.fallbackIcon,
+                              size: 22.sp,
+                              color: const Color(0xFFF5222D),
+                            ),
+                            SizedBox(width: 12.w),
+                            Expanded(
+                              child: AppText(
+                                item.title,
+                                style: TextStyle(
+                                  fontSize: AppFontSize.fontSize16,
+                                  fontWeight: FontWeight.w500,
+                                  color: isDark ? Colors.white : Colors.black,
+                                ),
+                              ),
+                            ),
+                            Icon(
+                              Icons.open_in_new_rounded,
+                              size: 20.sp,
+                              color: isDark ? Colors.white70 : Colors.black87,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  );
+                }),
+              ],
+            ),
+          ),
+        ),
+      );
+    },
+  );
 }
 
 void _showLanguagesBottomSheet(

@@ -68,22 +68,24 @@ class AiHubProvider extends ChangeNotifier {
     _ => 'en',
   };
 
-  /// "Tone: Promotional.\n<user prompt>"
-  String _contentContext(String idea) {
-    final t = tone == 'Tone' ? 'Promotional' : tone;
-    return 'Tone: $t.\n$idea';
+  /// API wants the tone as its own lowercase field, e.g. "friendly".
+  String _toneValue(String? value) {
+    final t = (value == null || value == 'Tone') ? 'Promotional' : value;
+    return t.toLowerCase();
   }
 
-  /// POST ai/operations/text.whatsapp -> poll ai/jobs/{id} -> text.
+  /// POST ai/operations/text.content -> poll ai/jobs/{id} -> text.
   /// Shared by the AI Hub content generator and "Help me to write".
   /// Returns null when the request is no longer needed (provider disposed).
   Future<String?> _requestText(
-      String context,
+      String prompt,
+      String tone,
       String languageCode, {
         bool Function()? isCancelled,
       }) async {
     final start = await AiRepository.instance.generateText(
-      context: context,
+      prompt: prompt,
+      tone: tone,
       language: languageCode,
     );
     if (!start.isSuccess) {
@@ -93,7 +95,7 @@ class AiHubProvider extends ChangeNotifier {
 
     final jobId = _jobId(start.data);
     if (jobId.isEmpty) {
-      // job illama API direct-a text kuduthaal
+      // no job id -> the API returned the text directly
       final direct = _findMap(start.data, (m) => _textOf(m) != null);
       final text = direct == null ? null : _textOf(direct);
       if (text == null) throw const _BgError('Job id not found.');
@@ -125,7 +127,8 @@ class AiHubProvider extends ChangeNotifier {
 
     try {
       final output = await _requestText(
-        _contentContext(idea),
+        idea,
+        _toneValue(tone),
         _languageCode(language),
       );
       if (output == null) return;
@@ -188,7 +191,7 @@ class AiHubProvider extends ChangeNotifier {
     final run = ++_helpRun;
     isHelpGenerating = true;
     helpErrorMessage = null;
-    var ctx = 'Tone: ${toneName ?? 'Promotional'}.\n$idea';
+    var ctx = idea;
     if (isRefine) {
       ctx += '\n\nPrevious result: $helpResult\nRewrite it, but: ${refine!.trim()}';
     } else {
@@ -199,6 +202,7 @@ class AiHubProvider extends ChangeNotifier {
     try {
       final output = await _requestText(
         ctx,
+        _toneValue(toneName),
         _languageCode(languageName ?? 'English'),
         isCancelled: () => _disposed || run != _helpRun,
       );
