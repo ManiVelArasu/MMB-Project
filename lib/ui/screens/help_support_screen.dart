@@ -1,154 +1,260 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:mmb_app/component/app_toast.dart';
+import 'package:mmb_app/utils/theme/app.colors.dart';
 import 'package:mmb_app/utils/theme/app.fonts.dart';
 import 'package:provider/provider.dart';
 import '../../component/appbar_widget.dart';
 import '../../component/custom_widget.dart';
 import '../../network/provider/support_provider.dart';
-
 import '../../network/provider/custom_theme_provider.dart';
-import '../../widgets/support_ticket_card.dart';
 import '../industry/widgets/scaffold_widget.dart';
-
 
 class HelpSupportScreen extends StatelessWidget {
   const HelpSupportScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
+    // SupportProvider is kept here so the submit API can be wired to it.
     return ChangeNotifierProvider(
       create: (_) => SupportProvider(),
-      child: Consumer2<SupportProvider, CustomThemeProvider>(
-        builder: (context, provider, themeProvider, child) {
-          final isDark = themeProvider.isDarkMode;
+      child: const _HelpSupportView(),
+    );
+  }
+}
 
-          return CommonScaffold(
-            isDarkMode: isDark,
-            extendBodyBehindAppBar: false,
-            appBar: CustomAppBar(
-              title: "Help & Support",
-              showRightIcon: false,
-            ),
-            body: SingleChildScrollView(
-              padding: const EdgeInsets.all(16),
+class _HelpSupportView extends StatefulWidget {
+  const _HelpSupportView();
+
+  @override
+  State<_HelpSupportView> createState() => _HelpSupportViewState();
+}
+
+class _HelpSupportViewState extends State<_HelpSupportView> {
+  final TextEditingController _titleCtrl = TextEditingController();
+  final TextEditingController _messageCtrl = TextEditingController();
+  bool _submitting = false;
+
+  @override
+  void dispose() {
+    _titleCtrl.dispose();
+    _messageCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (_submitting) return;
+
+    final title = _titleCtrl.text.trim();
+    final message = _messageCtrl.text.trim();
+
+    if (title.isEmpty) {
+      AppToast.show(context, 'Please enter a title.', type: ToastType.error);
+      return;
+    }
+    if (message.isEmpty) {
+      AppToast.show(
+        context,
+        'Please explain the problem.',
+        type: ToastType.error,
+      );
+      return;
+    }
+    FocusScope.of(context).unfocus();
+
+    setState(() => _submitting = true);
+    try {
+      // TODO: connect the grievance API here, e.g. through SupportProvider:
+      //   final ok = await context.read<SupportProvider>().submit(title, message);
+      //   if (!ok) { show error toast; return; }
+      debugPrint('Grievance -> title: $title | message: $message');
+
+      if (!mounted) return;
+      _titleCtrl.clear();
+      _messageCtrl.clear();
+      AppToast.show(
+        context,
+        'Your query has been submitted.',
+        type: ToastType.success,
+      );
+    } finally {
+      if (mounted) setState(() => _submitting = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = context.watch<CustomThemeProvider>().isDarkMode;
+    final Color textColor = isDark ? Colors.white : const Color(0xFF1F2937);
+
+    return CommonScaffold(
+      isDarkMode: isDark,
+      extendBodyBehindAppBar: false,
+      // same app bar as before: back arrow + "Help & Support"
+      appBar: CustomAppBar(
+        title: "Help & Support",
+        showRightIcon: false,
+      ),
+      body: Column(
+        children: [
+          Expanded(
+            child: SingleChildScrollView(
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+              padding: const EdgeInsets.fromLTRB(20, 24, 20, 16),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const SizedBox(height: 10),
-
-                  /// Support Text
                   Center(
                     child: AppText(
-                      "Our support team is available Monday to Saturday,\n10 AM – 7 PM to assist you with any queries.",
+                      'If you are experiencing any issues, please\n'
+                          'let us know. We will try to solve them as\n'
+                          'soon as possible.',
                       textAlign: TextAlign.center,
                       style: TextStyle(
-                        fontSize: AppFontSize.fontSize17,
-                        fontWeight: FontWeight.w500,
-                        color: isDark ? Colors.white70 : const Color(0xFF1F2937),
+                        fontSize: AppFontSize.fontSize15,
+                        fontWeight: FontWeight.w400,
                         height: 1.5,
+                        color: textColor,
                       ),
                     ),
                   ),
+                  const SizedBox(height: 26),
 
-                  const SizedBox(height: 24),
-
-                  /// Chat Support Card
-                  Container(
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      color: isDark ? const Color(0xFF2A1A1C) : const Color(0xFFFFF1F2),
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const CircleAvatar(
-                          radius: 24,
-                          backgroundColor: Colors.black54,
-                          child: Icon(
-                            Icons.chat_bubble_outline,
-                            color: Colors.white,
-                          ),
-                        ),
-                        const SizedBox(width: 16),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              AppText(
-                                "Chat Support",
-                                style: TextStyle(
-                                  fontSize: AppFontSize.fontSize18,
-                                  fontWeight: FontWeight.bold,
-                                  color: isDark ? Colors.white : const Color(0xFF1F2937),
-                                ),
-                              ),
-                              const SizedBox(height: 6),
-                              AppText(
-                                "Get instant help through live chat. Our support team is ready to assist you with your queries.",
-                                style: TextStyle(
-                                  fontSize: AppFontSize.fontSize14,
-                                  color: isDark ? Colors.grey.shade400 : const Color(0xFF6B7280),
-                                  height: 1.5,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
+                  // ── Title ──
+                  _label('Title', textColor),
+                  const SizedBox(height: 8),
+                  _field(
+                    controller: _titleCtrl,
+                    hint: 'Add you grievance title here',
+                    isDark: isDark,
+                    maxLength: 100,
+                    maxLines: 1,
+                    textInputAction: TextInputAction.next,
                   ),
 
-                  const SizedBox(height: 24),
+                  const SizedBox(height: 20),
 
-                  /// Email
-                   AppText(
-                    "Write to us",
-                    style: TextStyle(
-                      fontSize: AppFontSize.fontSize15,
-                      color: Color(0xFF9CA3AF),
-                    ),
-                  ),
-
-                  const SizedBox(height: 4),
-
-                  AppText(
-                    "support@makemybrand.com",
-                    style: TextStyle(
-                      fontSize: AppFontSize.fontSize20,
-                      fontWeight: FontWeight.bold,
-                      color: isDark ? Colors.blueAccent : const Color(0xFF1E3A8A),
-                    ),
-                  ),
-
-                  const SizedBox(height: 30),
-
-                  /// Heading
-                  AppText(
-                    "Support Tickets",
-                    style: TextStyle(
-                      fontSize: AppFontSize.fontSize13,
-                      fontWeight: FontWeight.w600,
-                      color: isDark ? Colors.white70 : Colors.black87,
-                    ),
-                  ),
-
-                  const SizedBox(height: 16),
-
-                  /// Ticket List
-                  ListView.builder(
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    itemCount: provider.tickets.length,
-                    itemBuilder: (context, index) {
-                      final ticket = provider.tickets[index];
-                      return SupportTicketCard(ticket: ticket);
-                    },
+                  // ── Explain the problem ──
+                  _label('Explain the problem', textColor),
+                  const SizedBox(height: 8),
+                  _field(
+                    controller: _messageCtrl,
+                    hint: 'Type your query here',
+                    isDark: isDark,
+                    maxLength: 1000,
+                    minLines: 7,
+                    maxLines: 7,
+                    keyboardType: TextInputType.multiline,
                   ),
                 ],
               ),
             ),
-          );
-        },
+          ),
+
+          // ── SUBMIT (pinned at the bottom) ──
+          SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
+              child: SizedBox(
+                width: double.infinity,
+                height: 52,
+                child: ElevatedButton(
+                  onPressed: _submitting ? null : _submit,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.appRed,
+                    foregroundColor: Colors.white,
+                    disabledBackgroundColor:
+                    AppColors.appRed.withValues(alpha: .6),
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                  ),
+                  child: _submitting
+                      ? const SizedBox(
+                    width: 22,
+                    height: 22,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2.4,
+                      color: Colors.white,
+                    ),
+                  )
+                      : AppText(
+                    'SUBMIT',
+                    style: TextStyle(
+                      fontSize: AppFontSize.fontSize16,
+                      fontWeight: FontWeight.w600,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _label(String text, Color color) {
+    return AppText(
+      text,
+      style: TextStyle(
+        fontSize: AppFontSize.fontSize15,
+        fontWeight: FontWeight.w500,
+        color: color,
+      ),
+    );
+  }
+
+  Widget _field({
+    required TextEditingController controller,
+    required String hint,
+    required bool isDark,
+    int? maxLength,
+    int? minLines,
+    int maxLines = 1,
+    TextInputType? keyboardType,
+    TextInputAction? textInputAction,
+  }) {
+    // red outer line
+    final OutlineInputBorder border = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(8),
+      borderSide: BorderSide(color: AppColors.appRed, width: 1),
+    );
+
+    return TextField(
+      controller: controller,
+      minLines: minLines,
+      maxLines: maxLines,
+      maxLength: maxLength,
+      keyboardType: keyboardType,
+      textInputAction: textInputAction,
+      textAlignVertical: TextAlignVertical.top,
+      inputFormatters: [LengthLimitingTextInputFormatter(maxLength)],
+      style: TextStyle(
+        fontSize: AppFontSize.fontSize15,
+        color: isDark ? Colors.white : const Color(0xFF1F2937),
+      ),
+      decoration: InputDecoration(
+        counterText: '',
+        hintText: hint,
+        hintStyle: TextStyle(
+          fontSize: AppFontSize.fontSize15,
+          color: isDark ? Colors.white38 : const Color(0xFFBDBDBD),
+        ),
+        filled: true,
+        fillColor: isDark ? const Color(0xFF252525) : const Color(0xFFF5F5F5),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 14,
+          vertical: 16,
+        ),
+        border: border,
+        enabledBorder: border,
+        focusedBorder: border.copyWith(
+          borderSide: BorderSide(color: AppColors.appRed, width: 1.6),
+        ),
       ),
     );
   }
