@@ -1,5 +1,6 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import 'package:mmb_app/ui/screens/widget/ai_color_theme.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:mmb_app/component/ai_app_bar.dart';
 import 'package:mmb_app/component/custom_widget.dart';
@@ -42,7 +43,7 @@ class _CreateLogoView extends StatefulWidget {
   State<_CreateLogoView> createState() => _CreateLogoViewState();
 }
 
-class _CreateLogoViewState extends State<_CreateLogoView> {
+class _CreateLogoViewState extends State<_CreateLogoView> with AiThemeColors<_CreateLogoView> {
   final ScrollController _scrollController = ScrollController();
 
   @override
@@ -228,10 +229,11 @@ class _CreateLogoViewState extends State<_CreateLogoView> {
 
   @override
   Widget build(BuildContext context) {
+    syncTheme();
     final p = context.watch<AiHubProvider>();
 
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: dkBg,
       appBar: BackAppBar(
         title: 'Create Your Logo',
         onBack: () {
@@ -251,14 +253,14 @@ class _CreateLogoViewState extends State<_CreateLogoView> {
               SizedBox(height: 18.h),
               AppText(
                 'Create Your Logo',
-                style: TextStyle(fontSize: 22.sp, fontWeight: FontWeight.w700),
+                style: TextStyle(color: dkB87, fontSize: 22.sp, fontWeight: FontWeight.w700),
               ),
               SizedBox(height: 8.h),
               AppText(
                 "We'll generate logo concepts based on your business and style preferences.",
                 style: TextStyle(
                   fontSize: 16.sp,
-                  color: Colors.grey.shade600,
+                  color: dk ? Colors.white60 : Colors.grey.shade600,
                   height: 1.3,
                 ),
               ),
@@ -366,7 +368,7 @@ class _CreateLogoViewState extends State<_CreateLogoView> {
       width: double.infinity,
       padding: EdgeInsets.all(10.r),
       decoration: BoxDecoration(
-        color: const Color(0xFFF3F3F3),
+        color: dkF(const Color(0xFFF3F3F3)),
         borderRadius: BorderRadius.circular(12.r),
       ),
       child: Column(
@@ -374,7 +376,7 @@ class _CreateLogoViewState extends State<_CreateLogoView> {
         children: [
           AppText(
             'Business Info',
-            style: TextStyle(fontSize: 13.sp, color: Colors.black87),
+            style: TextStyle(fontSize: 13.sp, color: dkB87),
           ),
           SizedBox(height: 6.h),
           _infoTile('BUSINESS NAME', p.logoBusinessName),
@@ -390,7 +392,7 @@ class _CreateLogoViewState extends State<_CreateLogoView> {
       width: double.infinity,
       padding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 8.h),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: dkSurface,
         borderRadius: BorderRadius.circular(10.r),
       ),
       child: Column(
@@ -402,7 +404,7 @@ class _CreateLogoViewState extends State<_CreateLogoView> {
             value.isEmpty ? '-' : value,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: 15.sp, fontWeight: FontWeight.w600),
+            style: TextStyle(color: dkB87, fontSize: 15.sp, fontWeight: FontWeight.w600),
           ),
         ],
       ),
@@ -412,14 +414,14 @@ class _CreateLogoViewState extends State<_CreateLogoView> {
   Widget _taglineField(AiHubProvider p) {
     return TextField(
       controller: p.logoTaglineController,
-      style: TextStyle(fontSize: 14.sp),
+      style: TextStyle(color: dkB87, fontSize: 14.sp),
       decoration: InputDecoration(
         hintText: 'Enter your tagline (Optional)',
-        hintStyle: TextStyle(fontSize: 13.sp, color: Colors.black87),
+        hintStyle: TextStyle(fontSize: 13.sp, color: dkB87),
         contentPadding: EdgeInsets.symmetric(horizontal: 14.w, vertical: 16.h),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12.r),
-          borderSide: BorderSide(color: Colors.grey.shade300),
+          borderSide: BorderSide(color: dk ? Colors.white24 : Colors.grey.shade300),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12.r),
@@ -443,7 +445,7 @@ class _CreateLogoViewState extends State<_CreateLogoView> {
               onChanged: p.setGenerateTaglineWithAi,
             ),
           ),
-          AppText('Generate using AI', style: TextStyle(fontSize: 14.sp)),
+          AppText('Generate using AI', style: TextStyle(color: dkB87, fontSize: 14.sp)),
         ],
       ),
     );
@@ -455,11 +457,11 @@ class _CreateLogoViewState extends State<_CreateLogoView> {
         children: [
           TextSpan(
             text: '$bold ',
-            style: TextStyle(fontSize: 15.sp, fontWeight: FontWeight.w600),
+            style: TextStyle(color: dkB87, fontSize: 15.sp, fontWeight: FontWeight.w600),
           ),
           TextSpan(
             text: light,
-            style: TextStyle(fontSize: 14.sp, color: Colors.black87),
+            style: TextStyle(fontSize: 14.sp, color: dkB87),
           ),
         ],
       ),
@@ -482,7 +484,7 @@ class _CreateLogoViewState extends State<_CreateLogoView> {
       child: Container(
         padding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 6.h),
         decoration: BoxDecoration(
-          color: selected ? _kPink : const Color(0xFFEDEDED),
+          color: selected ? dkPinkFill(_kPink) : dkF(const Color(0xFFEDEDED)),
           borderRadius: BorderRadius.circular(8.r),
         ),
         child: Row(
@@ -504,7 +506,7 @@ class _CreateLogoViewState extends State<_CreateLogoView> {
               label,
               style: TextStyle(
                 fontSize: 14.sp,
-                color: selected ? _kRed : Colors.black87,
+                color: selected ? _kRed : dkB87,
                 fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
               ),
             ),

@@ -12,11 +12,27 @@ import '../../utils/height_measure.dart';
 import '../../widgets/button_widget.dart';
 import '../../widgets/title_value_widget.dart';
 
-class LoginScreen extends StatelessWidget {
+class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
 
   /// Max width of the form on wide screens (landscape / tablet).
   static const double _maxFormWidth = 480;
+
+  @override
+  State<LoginScreen> createState() => _LoginScreenState();
+}
+
+class _LoginScreenState extends State<LoginScreen> {
+  static const double _maxFormWidth = LoginScreen._maxFormWidth;
+
+  /// Lets a tap anywhere on the mobile-number box open the keyboard.
+  final FocusNode _mobileFocus = FocusNode();
+
+  @override
+  void dispose() {
+    _mobileFocus.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -56,56 +72,62 @@ class LoginScreen extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: 10),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        vertical: 8,
-                        horizontal: 12,
-                      ),
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(color: customColor.borderColor),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          AppText(
-                            "Mobile number",
-                            style: theme.bodySmall!.copyWith(
-                              fontWeight: FontWeight.w600,
-                              color: customColor.baseColor,
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-
-                          TextFormField(
-                            keyboardType: TextInputType.number,
-                            onChanged: authProvider.updateMobile,
-                            maxLength: 10,
-                            decoration: const InputDecoration(
-                              counterText: "",
-                              border: InputBorder.none,
-                              isDense: true,
-                              contentPadding: EdgeInsets.zero,
-                            ),
-                            style: theme.bodyMedium!.copyWith(
-                              fontWeight: FontWeight.w600,
-                              color: customColor.baseColor,
-                            ),
-                          ),
-
-                          // Validation error
-                          if (authProvider.mobileError != null)
-                            Padding(
-                              padding: const EdgeInsets.only(top: 4),
-                              child: Text(
-                                authProvider.mobileError!,
-                                style: TextStyle(
-                                  color: Colors.red,
-                                  fontSize: AppFontSize.fontSize12,
-                                ),
+                    GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () => _mobileFocus.requestFocus(),
+                      child: Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.symmetric(
+                          vertical: 8,
+                          horizontal: 12,
+                        ),
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: customColor.borderColor),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            AppText(
+                              "Mobile number",
+                              style: theme.bodySmall!.copyWith(
+                                fontWeight: FontWeight.w600,
+                                color: customColor.baseColor,
                               ),
                             ),
-                        ],
+                            const SizedBox(height: 6),
+
+                            TextFormField(
+                              focusNode: _mobileFocus,
+                              keyboardType: TextInputType.number,
+                              onChanged: authProvider.updateMobile,
+                              maxLength: 10,
+                              decoration: const InputDecoration(
+                                counterText: "",
+                                border: InputBorder.none,
+                                isDense: true,
+                                contentPadding: EdgeInsets.zero,
+                              ),
+                              style: theme.bodyMedium!.copyWith(
+                                fontWeight: FontWeight.w600,
+                                color: customColor.baseColor,
+                              ),
+                            ),
+
+                            // Validation error
+                            if (authProvider.mobileError != null)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 4),
+                                child: Text(
+                                  authProvider.mobileError!,
+                                  style: TextStyle(
+                                    color: Colors.red,
+                                    fontSize: AppFontSize.fontSize12,
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
                       ),
                     ),
                     height12,

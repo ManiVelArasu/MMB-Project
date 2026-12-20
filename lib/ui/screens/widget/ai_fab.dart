@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:mmb_app/component/custom_widget.dart';
+import 'package:mmb_app/network/provider/custom_theme_provider.dart';
 import 'package:mmb_app/utils/theme/app.fonts.dart';
+import 'package:provider/provider.dart';
 
 const Color _red = Color(0xFFEE1F25);
 const Color _redFaded = Color(0xFFF9A6A9);
@@ -36,15 +38,19 @@ class AiFab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = context.watch<CustomThemeProvider>().isDarkMode;
+    final neutralText = isDark ? Colors.white : Colors.black87;
     final active = enabled && !loading;
     final color = (enabled || loading) ? _red : _redFaded;
     final useNeutral = outlined && neutral;
-    final borderColor = useNeutral ? const Color(0xFF8A8A8A) : color;
-    final fg = outlined ? (useNeutral ? Colors.black87 : color) : Colors.white;
+    final borderColor = useNeutral
+        ? (isDark ? Colors.white54 : const Color(0xFF8A8A8A))
+        : color;
+    final fg = outlined ? (useNeutral ? neutralText : color) : Colors.white;
 
     return Material(
       elevation: outlined ? 0 : 2,
-      color: outlined ? Colors.white : color,
+      color: outlined ? (isDark ? const Color(0xFF1E1E1E) : Colors.white) : color,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(6),
         side: outlined ? BorderSide(color: borderColor) : BorderSide.none,
@@ -64,7 +70,7 @@ class AiFab extends StatelessWidget {
                   height: 18,
                   child: CircularProgressIndicator(
                     strokeWidth: 2,
-                    color: outlined ? (useNeutral ? Colors.black87 : _red) : Colors.white,
+                    color: outlined ? (useNeutral ? neutralText : _red) : Colors.white,
                   ),
                 ),
                 if ((loadingText ?? '').isNotEmpty) ...[

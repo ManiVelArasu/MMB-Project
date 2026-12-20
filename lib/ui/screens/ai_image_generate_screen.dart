@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:mmb_app/ui/screens/widget/ai_color_theme.dart';
 import 'package:mmb_app/component/ai_app_bar.dart';
 import 'package:mmb_app/component/app_toast.dart';
 import 'package:mmb_app/component/custom_widget.dart';
@@ -34,10 +35,10 @@ class AiImageGeneratorScreen extends StatefulWidget {
   State<AiImageGeneratorScreen> createState() => _AiImageGeneratorScreenState();
 }
 
-class _AiImageGeneratorScreenState extends State<AiImageGeneratorScreen> {
+class _AiImageGeneratorScreenState extends State<AiImageGeneratorScreen> with AiThemeColors<AiImageGeneratorScreen> {
   static const Color accent = Color(0xFFF51F25);
-  static const Color borderColor = Color(0xFFFFE4E6);
-  static const Color chipBg = Color(0xFFF5F5F5);
+  Color get borderColor => dkPinkLine(const Color(0xFFFFE4E6));
+  Color get chipBg => dkF(const Color(0xFFF5F5F5));
 
   static const List<String> _suggestions = [
     'Handmade leather wallet on a rustic wooden table, soft daylight',
@@ -52,10 +53,11 @@ class _AiImageGeneratorScreenState extends State<AiImageGeneratorScreen> {
 
   @override
   Widget build(BuildContext context) {
+    syncTheme();
     return Consumer<AiHubProvider>(
       builder: (context, provider, _) {
         return Scaffold(
-          backgroundColor: Colors.white,
+          backgroundColor: dkBg,
           appBar: BackAppBar(
             title: 'AI IMAGE',
             onBack: () => Navigator.pop(context),
@@ -71,7 +73,7 @@ class _AiImageGeneratorScreenState extends State<AiImageGeneratorScreen> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   _header(),
-                  const Divider(height: 32, color: Color(0xFFEEEEEE)),
+                  Divider(height: 32, color: dkF(const Color(0xFFEEEEEE))),
                   _promptSection(context, provider),
                   const SizedBox(height: 22),
                   _resultSection(context, provider),
@@ -201,7 +203,7 @@ class _AiImageGeneratorScreenState extends State<AiImageGeneratorScreen> {
                 style: TextStyle(
                   fontSize: AppFontSize.fontSize12,
                   fontWeight: FontWeight.w500,
-                  color: Colors.black,
+                  color: dkBlack,
                 ),
               ),
             ),
@@ -213,7 +215,7 @@ class _AiImageGeneratorScreenState extends State<AiImageGeneratorScreen> {
           style: TextStyle(
             fontSize: AppFontSize.fontSize16,
             fontWeight: FontWeight.w700,
-            color: Colors.black,
+            color: dkBlack,
           ),
         ),
         const SizedBox(height: 6),
@@ -222,7 +224,7 @@ class _AiImageGeneratorScreenState extends State<AiImageGeneratorScreen> {
               'social media images tailored to your business.',
           style: TextStyle(
             fontSize: AppFontSize.fontSize12,
-            color: Colors.black87,
+            color: dkB87,
             height: 1.4,
           ),
         ),
@@ -241,7 +243,7 @@ class _AiImageGeneratorScreenState extends State<AiImageGeneratorScreen> {
           style: TextStyle(
             fontSize: AppFontSize.fontSize14,
             fontWeight: FontWeight.w600,
-            color: Colors.black,
+            color: dkBlack,
           ),
         ),
         const SizedBox(height: 10),
@@ -280,7 +282,7 @@ class _AiImageGeneratorScreenState extends State<AiImageGeneratorScreen> {
               text,
               style: TextStyle(
                 fontSize: AppFontSize.fontSize11,
-                color: Colors.black54,
+                color: dkB54,
               ),
             ),
           ),
@@ -303,7 +305,7 @@ class _AiImageGeneratorScreenState extends State<AiImageGeneratorScreen> {
             controller: provider.promptImageController,
             minLines: 4,
             maxLines: 6,
-            style: TextStyle(fontSize: AppFontSize.fontSize12),
+            style: TextStyle(color: dkB87, fontSize: AppFontSize.fontSize12),
             decoration: InputDecoration(
               isDense: true,
               border: InputBorder.none,
@@ -312,11 +314,11 @@ class _AiImageGeneratorScreenState extends State<AiImageGeneratorScreen> {
               hintMaxLines: 4,
               hintStyle: TextStyle(
                 fontSize: AppFontSize.fontSize12,
-                color: Colors.black38,
+                color: dkB38,
               ),
             ),
           ),
-          const Divider(height: 18, color: Color(0xFFEEEEEE)),
+          Divider(height: 18, color: dkF(const Color(0xFFEEEEEE))),
           Container(
             padding: const EdgeInsets.all(3),
             decoration: BoxDecoration(
@@ -342,7 +344,7 @@ class _AiImageGeneratorScreenState extends State<AiImageGeneratorScreen> {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
         decoration: BoxDecoration(
-          color: selected ? Colors.white : Colors.transparent,
+          color: selected ? dkChipOn : Colors.transparent,
           borderRadius: BorderRadius.circular(8),
         ),
         child: Text(
@@ -350,7 +352,7 @@ class _AiImageGeneratorScreenState extends State<AiImageGeneratorScreen> {
           style: TextStyle(
             fontSize: AppFontSize.fontSize11,
             fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-            color: selected ? accent : Colors.black54,
+            color: selected ? accent : dkB54,
           ),
         ),
       ),
@@ -360,7 +362,7 @@ class _AiImageGeneratorScreenState extends State<AiImageGeneratorScreen> {
   Widget _disclaimer() {
     final style = TextStyle(
       fontSize: AppFontSize.fontSize11,
-      color: Colors.black54,
+      color: dkB54,
     );
     return Wrap(
       alignment: WrapAlignment.center,
@@ -377,7 +379,7 @@ class _AiImageGeneratorScreenState extends State<AiImageGeneratorScreen> {
             'Share feedback',
             style: style.copyWith(
               fontWeight: FontWeight.w700,
-              color: Colors.black87,
+              color: dkB87,
               decoration: TextDecoration.underline,
             ),
           ),
@@ -431,7 +433,7 @@ class _AiImageGeneratorScreenState extends State<AiImageGeneratorScreen> {
           textAlign: TextAlign.center,
           style: TextStyle(
             fontSize: AppFontSize.fontSize12,
-            color: Colors.black26,
+            color: dkB26,
           ),
         ),
       ),

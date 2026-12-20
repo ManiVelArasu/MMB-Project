@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:mmb_app/ui/screens/widget/ai_color_theme.dart';
 import 'package:mmb_app/component/ai_app_bar.dart';
 import 'package:mmb_app/component/app_toast.dart';
 import 'package:mmb_app/component/custom_widget.dart';
@@ -51,12 +52,12 @@ class AiRemoveBgScreen extends StatefulWidget {
   State<AiRemoveBgScreen> createState() => _AiRemoveBgScreenState();
 }
 
-class _AiRemoveBgScreenState extends State<AiRemoveBgScreen> {
+class _AiRemoveBgScreenState extends State<AiRemoveBgScreen> with AiThemeColors<AiRemoveBgScreen> {
   static const Color accent = Color(0xFFEE1F25);
-  static const Color borderColor = Color(0xFFE9E9E9);
-  static const Color pinkBorder = Color(0xFFFFDDE0);
-  static const Color pinkBg = Color(0xFFFFF1F2);
-  static const Color pinkPill = Color(0xFFFFD9DC);
+  Color get borderColor => dkLine(const Color(0xFFE9E9E9));
+  Color get pinkBorder => dkPinkLine(const Color(0xFFFFDDE0));
+  Color get pinkBg => dkPinkFill(const Color(0xFFFFF1F2));
+  Color get pinkPill => dkPinkFill(const Color(0xFFFFD9DC));
 
   // Credits shown on the "CHANGE BACKGROUND" button of the result screen.
   static const int _changeBgCredits = AiHubProvider.changeBgCredits;
@@ -127,6 +128,7 @@ class _AiRemoveBgScreenState extends State<AiRemoveBgScreen> {
 
   @override
   Widget build(BuildContext context) {
+    syncTheme();
     return Consumer<AiHubProvider>(
       builder: (context, provider, _) {
         return PopScope(
@@ -135,7 +137,7 @@ class _AiRemoveBgScreenState extends State<AiRemoveBgScreen> {
             if (!didPop) _onBack();
           },
           child: Scaffold(
-            backgroundColor: Colors.white,
+            backgroundColor: dkBg,
             appBar: BackAppBar(
               title: widget.startWithChangeForm ? 'MAGIC MEDIA' : 'REMOVE BG',
               onBack: _onBack,
@@ -361,14 +363,14 @@ class _AiRemoveBgScreenState extends State<AiRemoveBgScreen> {
                       vertical: 3,
                     ),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFF3F3F3),
+                      color: dkF(const Color(0xFFF3F3F3)),
                       borderRadius: BorderRadius.circular(10),
                     ),
                     child: AppText(
                       badge,
                       style: TextStyle(
                         fontSize: AppFontSize.fontSize10,
-                        color: Colors.black87,
+                        color: dkB87,
                       ),
                     ),
                   ),
@@ -378,7 +380,7 @@ class _AiRemoveBgScreenState extends State<AiRemoveBgScreen> {
                     style: TextStyle(
                       fontSize: AppFontSize.fontSize12,
                       fontWeight: FontWeight.w600,
-                      color: Colors.black,
+                      color: dkBlack,
                       height: 1.25,
                     ),
                   ),
@@ -388,7 +390,7 @@ class _AiRemoveBgScreenState extends State<AiRemoveBgScreen> {
           ],
         ),
         const SizedBox(height: 12),
-        const Divider(height: 1, color: Color(0xFFF1F1F1)),
+        Divider(height: 1, color: dkF(const Color(0xFFF1F1F1))),
         const SizedBox(height: 16),
       ],
     );
@@ -470,7 +472,7 @@ class _AiRemoveBgScreenState extends State<AiRemoveBgScreen> {
               style: TextStyle(
                 fontSize: AppFontSize.fontSize10,
                 fontWeight: FontWeight.w700,
-                color: Colors.black87,
+                color: dkB87,
               ),
             ),
             TextSpan(
@@ -479,7 +481,7 @@ class _AiRemoveBgScreenState extends State<AiRemoveBgScreen> {
                   'give cleaner edges.',
               style: TextStyle(
                 fontSize: AppFontSize.fontSize10,
-                color: Colors.black54,
+                color: dkB54,
               ),
             ),
           ],
@@ -500,7 +502,7 @@ class _AiRemoveBgScreenState extends State<AiRemoveBgScreen> {
       child: Container(
         height: height,
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: dkSurface,
           border: Border.all(color: pinkBorder),
           borderRadius: BorderRadius.circular(14),
         ),
@@ -518,7 +520,7 @@ class _AiRemoveBgScreenState extends State<AiRemoveBgScreen> {
               style: TextStyle(
                 fontSize: AppFontSize.fontSize13,
                 fontWeight: FontWeight.w600,
-                color: Colors.black,
+                color: dkBlack,
               ),
             ),
             const SizedBox(height: 6),
@@ -526,7 +528,7 @@ class _AiRemoveBgScreenState extends State<AiRemoveBgScreen> {
               'or click to Upload Image · JPG, PNG,\nWEBP up to 10MB',
               textAlign: TextAlign.center,
               style: TextStyle(
-                color: Colors.black26,
+                color: dkB26,
                 fontSize: AppFontSize.fontSize11,
                 height: 1.4,
               ),
@@ -543,7 +545,7 @@ class _AiRemoveBgScreenState extends State<AiRemoveBgScreen> {
       width: double.infinity,
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: dkSurface,
         border: Border.all(color: pinkBorder),
         borderRadius: BorderRadius.circular(14),
       ),
@@ -616,7 +618,7 @@ class _AiRemoveBgScreenState extends State<AiRemoveBgScreen> {
             height: 30,
             alignment: Alignment.center,
             decoration: BoxDecoration(
-              color: selected ? Colors.white : Colors.transparent,
+              color: selected ? dkChipOn : Colors.transparent,
               borderRadius: BorderRadius.circular(6),
               boxShadow: selected
                   ? const [
@@ -633,7 +635,7 @@ class _AiRemoveBgScreenState extends State<AiRemoveBgScreen> {
               style: TextStyle(
                 fontSize: AppFontSize.fontSize10,
                 fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
-                color: selected ? accent : Colors.black54,
+                color: selected ? accent : dkB54,
               ),
             ),
           ),
@@ -644,7 +646,7 @@ class _AiRemoveBgScreenState extends State<AiRemoveBgScreen> {
     return Container(
       padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(
-        color: const Color(0xFFF1F1F1),
+        color: dkF(const Color(0xFFF1F1F1)),
         borderRadius: BorderRadius.circular(8),
       ),
       child: Row(
@@ -704,7 +706,7 @@ class _AiRemoveBgScreenState extends State<AiRemoveBgScreen> {
         Container(
           padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: dkSurface,
             border: Border.all(color: pinkBorder),
             borderRadius: BorderRadius.circular(12),
           ),
@@ -716,7 +718,7 @@ class _AiRemoveBgScreenState extends State<AiRemoveBgScreen> {
                 minLines: 3,
                 style: TextStyle(
                   fontSize: AppFontSize.fontSize13,
-                  color: Colors.black87,
+                  color: dkB87,
                   height: 1.4,
                 ),
                 decoration: InputDecoration(
@@ -728,12 +730,12 @@ class _AiRemoveBgScreenState extends State<AiRemoveBgScreen> {
                       'modern furniture and a cup of cappuccino on the table',
                   hintStyle: TextStyle(
                     fontSize: AppFontSize.fontSize13,
-                    color: Colors.black26,
+                    color: dkB26,
                     height: 1.4,
                   ),
                 ),
               ),
-              const Divider(height: 22, color: borderColor),
+              Divider(height: 22, color: borderColor),
               Row(
                 children: [
                   _styleDropdown(),
@@ -799,7 +801,7 @@ class _AiRemoveBgScreenState extends State<AiRemoveBgScreen> {
     return Container(
       padding: const EdgeInsets.fromLTRB(12, 9, 14, 9),
       decoration: BoxDecoration(
-        color: const Color(0xFFFFE4E6),
+        color: dkPinkFill(const Color(0xFFFFE4E6)),
         borderRadius: BorderRadius.circular(22),
       ),
       child: Row(
@@ -821,7 +823,7 @@ class _AiRemoveBgScreenState extends State<AiRemoveBgScreen> {
               style: TextStyle(
                 fontSize: AppFontSize.fontSize13,
                 fontWeight: FontWeight.w500,
-                color: Colors.black87,
+                color: dkB87,
               ),
             ),
           ),
@@ -848,10 +850,11 @@ class _AiRemoveBgScreenState extends State<AiRemoveBgScreen> {
         child: DropdownButton<String>(
           value: _style,
           isDense: true,
+          dropdownColor: dkSurface,
           icon: const Icon(Icons.keyboard_arrow_down, size: 16),
           style: TextStyle(
             fontSize: AppFontSize.fontSize11,
-            color: Colors.black87,
+            color: dkB87,
           ),
           items: _styles
               .map((s) => DropdownMenuItem(value: s, child: Text(s)))
@@ -867,7 +870,7 @@ class _AiRemoveBgScreenState extends State<AiRemoveBgScreen> {
     return Container(
       padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(
-        color: const Color(0xFFF5F5F5),
+        color: dkF(const Color(0xFFF5F5F5)),
         borderRadius: BorderRadius.circular(8),
       ),
       child: Row(
@@ -885,7 +888,7 @@ class _AiRemoveBgScreenState extends State<AiRemoveBgScreen> {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
         decoration: BoxDecoration(
-          color: selected ? Colors.white : Colors.transparent,
+          color: selected ? dkChipOn : Colors.transparent,
           borderRadius: BorderRadius.circular(6),
           boxShadow: selected
               ? const [
@@ -902,7 +905,7 @@ class _AiRemoveBgScreenState extends State<AiRemoveBgScreen> {
           style: TextStyle(
             fontSize: AppFontSize.fontSize10,
             fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
-            color: selected ? accent : Colors.black54,
+            color: selected ? accent : dkB54,
           ),
         ),
       ),
@@ -927,7 +930,7 @@ class _AiRemoveBgScreenState extends State<AiRemoveBgScreen> {
             _usedPrompt,
             style: TextStyle(
               fontSize: AppFontSize.fontSize12,
-              color: Colors.black87,
+              color: dkB87,
               height: 1.4,
             ),
           ),
@@ -936,7 +939,7 @@ class _AiRemoveBgScreenState extends State<AiRemoveBgScreen> {
         Container(
           padding: const EdgeInsets.all(8),
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: dkSurface,
             border: Border.all(color: pinkBorder),
             borderRadius: BorderRadius.circular(12),
           ),
@@ -962,7 +965,7 @@ class _AiRemoveBgScreenState extends State<AiRemoveBgScreen> {
               style: TextStyle(
                 fontSize: AppFontSize.fontSize11,
                 fontWeight: FontWeight.w500,
-                color: Colors.black87,
+                color: dkB87,
               ),
             ),
           ),

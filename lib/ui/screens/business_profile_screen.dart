@@ -17,6 +17,7 @@ import '../../network/provider/business_provider.dart';
 import '../../network/provider/businessprofile_provider.dart';
 
 import '../../network/provider/custom_theme_provider.dart';
+import '../industry/widgets/category_refresh.dart';
 import '../industry/widgets/frame_helpers.dart'; // frameUid
 import '../industry/widgets/frame_images.dart'; // frameThumbUrl
 import '../industry/widgets/image_viewer.dart';
@@ -242,11 +243,23 @@ class BusinessProfileView extends StatelessWidget {
                                         ?.parent
                                         ?.name ??
                                     '',
-                                onEditTap: () {
-                                  Navigator.pushNamed(
+                                onEditTap: () async {
+                                  final common = provider.commonProvider;
+                                  String key() {
+                                    final c = common.business?.businessCategory;
+                                    return '${c?.parent?.slug ?? ''}/${c?.slug ?? ''}';
+                                  }
+
+                                  final before = key();
+                                  await Navigator.pushNamed(
                                     context,
                                     "/BusinessCategorySearchScreen",
                                   );
+                                  // Category changed -> HomeScreenProvider
+                                  // reloads business + every home API.
+                                  if (key() != before) {
+                                    CategoryRefresh.instance.notifyChanged();
+                                  }
                                 },
                               ),
                               SizedBox(height: 8.h),
@@ -378,7 +391,7 @@ class BusinessProfileView extends StatelessWidget {
                         ),
 
                         SizedBox(height: 12.h),
-                     /*   Divider(
+                        /*   Divider(
                           height: 1,
                           color: isDark
                               ? Colors.grey.shade800
@@ -386,10 +399,10 @@ class BusinessProfileView extends StatelessWidget {
                         ),
                         SizedBox(height: 16.h),
 */
-                      /*  const _BrandKitSection(),
+                        /*  const _BrandKitSection(),
 
                         SizedBox(height: 16.h),*/
-                      /*  Divider(
+                        /*  Divider(
                           height: 1,
                           color: isDark
                               ? Colors.grey.shade800
@@ -408,7 +421,7 @@ class BusinessProfileView extends StatelessWidget {
                         ),
                         SizedBox(height: 16.h),*/
 
-                      /*  Padding(
+                        /*  Padding(
                           padding: EdgeInsets.symmetric(
                             horizontal: size.width * 0.04,
                           ),
@@ -464,9 +477,21 @@ class BusinessProfileView extends StatelessWidget {
   }
 
   /// Back / close -> always the Profile tab (bottom nav index 3).
+  ///
+  /// popUntil(first): if this screen was opened again on top of an older copy
+  /// (e.g. after Edit Profile), one pop would land on that old copy and not on
+  /// the Profile tab. Going back to the root shows the Profile tab every time.
   void _goToProfileTab(BuildContext context) {
     context.read<BottomNavProvider>().updateIndex(3);
-    Navigator.of(context).pop();
+    // rootNavigator: also works when this screen sits in a nested Navigator.
+    // The log shows which routes are in the stack (check "BACK STACK").
+    Navigator.of(context, rootNavigator: true).popUntil((route) {
+      debugPrint(
+        'BACK STACK -> ${route.settings.name ?? route.runtimeType} '
+            'first=${route.isFirst}',
+      );
+      return route.isFirst;
+    });
   }
 
   /// "+" -> browse Static / Animated frames and add / buy one.
@@ -1871,6 +1896,7 @@ class BusinessProfileView extends StatelessWidget {
   }
 }*/
 
+// ignore: unused_element
 class _BrandPalette {
   final String name;
   final List<Color> colors;
@@ -1883,6 +1909,7 @@ class _BrandPalette {
   });
 }
 
+// ignore: unused_element
 class _BrandFont {
   final String title;
   final String family;
@@ -1955,46 +1982,9 @@ Widget _buildActionCard({
   );
 }
 
-Widget _buildPresenceTile({
-  required String title,
-  required String iconAsset,
-  required Color bgColor,
-  required bool isDark,
-}) {
-  return Container(
-    height: 90.h,
-    padding: EdgeInsets.all(4.r),
-    decoration: BoxDecoration(
-      color: bgColor,
-      borderRadius: BorderRadius.circular(16.r),
-    ),
-    child: Column(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        Image.asset(
-          iconAsset,
-          height: 28.h,
-          width: 28.w,
-          errorBuilder: (_, __, ___) =>
-              Icon(Icons.badge_outlined, size: 24.sp, color: Colors.blueAccent),
-        ),
-        SizedBox(width: 8.w),
-        Flexible(
-          child: AppText(
-            title,
-            style: TextStyle(
-              color: isDark ? Colors.white : Colors.black,
-              fontSize: AppFontSize.fontSize16,
-              fontWeight: FontWeight.w500,
-            ),
-          ),
-        ),
-      ],
-    ),
-  );
-}
 
 /// Colours for the Brand Kit dialogs so they follow the app's dark mode.
+// ignore: unused_element
 class _DialogColors {
   const _DialogColors(this.isDark);
 

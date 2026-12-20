@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:gal/gal.dart';
 import 'package:mmb_app/Repository/get_me_repository.dart';
+import 'package:mmb_app/ui/industry/widgets/category_refresh.dart';
 import 'package:mmb_app/ui/industry/widgets/frame_refresh.dart';
 import 'package:mmb_app/ui/industry/widgets/zone_frame.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -96,6 +97,8 @@ class HomeScreenProvider extends ChangeNotifier {
     SubscriptionRefresh.instance.addListener(_onSubscriptionChanged);
     // Frame bought / added -> refresh My Zone + My Brand Posts + zone frame.
     FramesRefresh.instance.addListener(_onFramesChanged);
+    // Business category changed (Profile -> Edit) -> reload the home data.
+    CategoryRefresh.instance.addListener(_onCategoryChanged);
     initialize(loadSpecialDaysOnInit: loadSpecialDaysOnInit);
   }
 
@@ -110,6 +113,26 @@ class HomeScreenProvider extends ChangeNotifier {
       // A refresh already running may hold the old locked data: run after it.
       final running = _refreshing;
       if (running != null) await running;
+      await refreshHomeScreen();
+    }());
+  }
+
+  void _onCategoryChanged() {
+    if (_isDisposed) return;
+    debugPrint('🏷️ HOME: business category changed -> refreshing all APIs');
+    unawaited(() async {
+      // A refresh already running may hold the old category: run after it.
+      final running = _refreshing;
+      if (running != null) await running;
+
+      // New category must be in CommonProvider.business before the calls,
+      // the home APIs build their industry slug from it.
+      try {
+        await _loadBusiness();
+      } catch (e) {
+        debugPrint('⚠️ business reload after category change: $e');
+      }
+      if (_isDisposed) return;
       await refreshHomeScreen();
     }());
   }
@@ -1727,6 +1750,7 @@ class HomeScreenProvider extends ChangeNotifier {
     _isDisposed = true;
     SubscriptionRefresh.instance.removeListener(_onSubscriptionChanged);
     FramesRefresh.instance.removeListener(_onFramesChanged);
+    CategoryRefresh.instance.removeListener(_onCategoryChanged);
     zonePageController.dispose();
     leadPageController.dispose();
     super.dispose();

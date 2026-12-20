@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:mmb_app/ui/screens/widget/ai_color_theme.dart';
 import 'package:flutter/services.dart';
 import 'package:mmb_app/utils/theme/app.colors.dart';
 import 'package:provider/provider.dart';
@@ -39,7 +40,7 @@ class _AiHelpMeWriteView extends StatefulWidget {
   State<_AiHelpMeWriteView> createState() => _AiHelpMeWriteViewState();
 }
 
-class _AiHelpMeWriteViewState extends State<_AiHelpMeWriteView> {
+class _AiHelpMeWriteViewState extends State<_AiHelpMeWriteView> with AiThemeColors<_AiHelpMeWriteView> {
   /// Must match the API: friendly, professional, festive, bold, funny.
   static const List<String> _tones = [
     'Professional',
@@ -152,6 +153,7 @@ class _AiHelpMeWriteViewState extends State<_AiHelpMeWriteView> {
 
   @override
   Widget build(BuildContext context) {
+    syncTheme();
     final provider = context.watch<AiHubProvider>();
 
     return PopScope(
@@ -160,7 +162,7 @@ class _AiHelpMeWriteViewState extends State<_AiHelpMeWriteView> {
         if (!didPop) _onBack();
       },
       child: Scaffold(
-        backgroundColor: Colors.white,
+        backgroundColor: dkBg,
         appBar: BackAppBar(
           title: 'HELP ME TO WRITE',
           onBack: _onBack,
@@ -324,21 +326,21 @@ class _AiHelpMeWriteViewState extends State<_AiHelpMeWriteView> {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFF5F5F5),
+                  color: dkF(const Color(0xFFF5F5F5)),
                   borderRadius: BorderRadius.circular(20),
                 ),
                 child: AppText(
                   'AI Content Generator',
                   style: TextStyle(
                     fontSize: AppFontSize.fontSize10,
-                    color: Colors.black54,
+                    color: dkB54,
                   ),
                 ),
               ),
               const SizedBox(height: 4),
               AppText(
                 'CREATE SOCIAL MEDIA CONTENT IN SECONDS',
-                style: TextStyle(
+                style: TextStyle(color: dkB87,
                   fontSize: AppFontSize.fontSize13,
                   fontWeight: FontWeight.w600,
                 ),
@@ -361,7 +363,7 @@ class _AiHelpMeWriteViewState extends State<_AiHelpMeWriteView> {
             Expanded(
               child: AppText(
                 'What should we write?',
-                style: TextStyle(
+                style: TextStyle(color: dkB87,
                   fontSize: AppFontSize.fontSize16,
                   fontWeight: FontWeight.w500,
                 ),
@@ -373,7 +375,7 @@ class _AiHelpMeWriteViewState extends State<_AiHelpMeWriteView> {
                 '${value.text.length}/300',
                 style: TextStyle(
                   fontSize: AppFontSize.fontSize16,
-                  color: Colors.black54,
+                  color: dkB54,
                 ),
               ),
             ),
@@ -384,9 +386,9 @@ class _AiHelpMeWriteViewState extends State<_AiHelpMeWriteView> {
           height: 200,
           padding: const EdgeInsets.fromLTRB(16, 14, 12, 12),
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: dkSurface,
             borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: AiColors.pinkBorder),
+            border: Border.all(color: dkPinkLine(AiColors.pinkBorder)),
           ),
           child: Column(
             children: [
@@ -397,7 +399,7 @@ class _AiHelpMeWriteViewState extends State<_AiHelpMeWriteView> {
                   maxLines: null,
                   expands: true,
                   textAlignVertical: TextAlignVertical.top,
-                  style: TextStyle(fontSize: AppFontSize.fontSize16),
+                  style: TextStyle(color: dkB87, fontSize: AppFontSize.fontSize16),
                   decoration: InputDecoration(
                     counterText: '',
                     isDense: true,
@@ -407,7 +409,7 @@ class _AiHelpMeWriteViewState extends State<_AiHelpMeWriteView> {
                     "e.g. A catchy headline for my coffee shop's weekend offer",
                     hintStyle: TextStyle(
                       fontSize: AppFontSize.fontSize16,
-                      color: Colors.black45,
+                      color: dkB45,
                     ),
                   ),
                 ),
@@ -422,13 +424,13 @@ class _AiHelpMeWriteViewState extends State<_AiHelpMeWriteView> {
                       height: 36,
                       width: 36,
                       decoration: const BoxDecoration(
-                        color: Color(0xFFE3E3E3),
+                        color: dkF(const Color(0xFFE3E3E3)),
                         shape: BoxShape.circle,
                       ),
                       child: const Icon(
                         Icons.arrow_forward,
                         size: 18,
-                        color: Colors.black54,
+                        color: dkB54,
                       ),
                     ),
                   ),
@@ -462,7 +464,7 @@ class _AiHelpMeWriteViewState extends State<_AiHelpMeWriteView> {
         const SizedBox(height: 22),
         AppText(
           'Need ideas?',
-          style: TextStyle(
+          style: TextStyle(color: dkB87,
             fontSize: AppFontSize.fontSize14,
             fontWeight: FontWeight.w500,
           ),
@@ -475,7 +477,7 @@ class _AiHelpMeWriteViewState extends State<_AiHelpMeWriteView> {
             for (final idea in _ideas)
               AiPill(
                 label: idea,
-                borderColor: AiColors.pinkBorder,
+                borderColor: dkPinkLine(AiColors.pinkBorder),
                 onTap: () {
                   _promptCtrl.text = idea;
                   _promptCtrl.selection = TextSelection.collapsed(
@@ -493,7 +495,7 @@ class _AiHelpMeWriteViewState extends State<_AiHelpMeWriteView> {
 
   Widget _plusMenu() {
     return PopupMenuButton<String>(
-      color: Colors.white,
+      color: dkSurface,
       elevation: 6,
       offset: const Offset(0, -96),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
@@ -510,7 +512,7 @@ class _AiHelpMeWriteViewState extends State<_AiHelpMeWriteView> {
               const SizedBox(width: 8),
               AppText(
                 'USE THE TEMPLATE',
-                style: TextStyle(fontSize: AppFontSize.fontSize12),
+                style: TextStyle(color: dkB87, fontSize: AppFontSize.fontSize12),
               ),
             ],
           ),
@@ -524,7 +526,7 @@ class _AiHelpMeWriteViewState extends State<_AiHelpMeWriteView> {
               const SizedBox(width: 8),
               AppText(
                 'UPLOAD',
-                style: TextStyle(fontSize: AppFontSize.fontSize12),
+                style: TextStyle(color: dkB87, fontSize: AppFontSize.fontSize12),
               ),
             ],
           ),
@@ -534,10 +536,10 @@ class _AiHelpMeWriteViewState extends State<_AiHelpMeWriteView> {
         height: 36,
         width: 36,
         decoration: BoxDecoration(
-          color: const Color(0xFFE3E3E3),
+          color: dkF(const Color(0xFFE3E3E3)),
           borderRadius: BorderRadius.circular(8),
         ),
-        child: const Icon(Icons.add, size: 20, color: Colors.black54),
+        child: Icon(Icons.add, size: 20, color: dkB54),
       ),
     );
   }
@@ -558,12 +560,12 @@ class _AiHelpMeWriteViewState extends State<_AiHelpMeWriteView> {
           border: Border.all(color: const Color(0xFFBDBDBD)),
         ),
         alignment: Alignment.center,
-        child: const SizedBox(
+        child: SizedBox(
           width: 16,
           height: 16,
           child: CircularProgressIndicator(
             strokeWidth: 2,
-            color: Colors.black87,
+            color: dkB87,
           ),
         ),
       );
@@ -575,7 +577,7 @@ class _AiHelpMeWriteViewState extends State<_AiHelpMeWriteView> {
         label: 'Refine',
         upperCase: false,
         height: 36,
-        color: Colors.black87,
+        color: dkB87,
         borderColor: const Color(0xFFBDBDBD),
         fontSize: AppFontSize.fontSize14,
         onTap: () {
@@ -614,9 +616,9 @@ class _AiHelpMeWriteViewState extends State<_AiHelpMeWriteView> {
         Container(
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: dkSurface,
             borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: AiColors.pinkBorder),
+            border: Border.all(color: dkPinkLine(AiColors.pinkBorder)),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -625,7 +627,7 @@ class _AiHelpMeWriteViewState extends State<_AiHelpMeWriteView> {
                 result,
                 style: TextStyle(
                   fontSize: AppFontSize.fontSize16,
-                  color: Colors.black54,
+                  color: dkB54,
                   height: 1.4,
                 ),
               ),
@@ -648,13 +650,13 @@ class _AiHelpMeWriteViewState extends State<_AiHelpMeWriteView> {
                     height: 36,
                     width: 36,
                     decoration: BoxDecoration(
-                      color: const Color(0xFFE3E3E3),
+                      color: dkF(const Color(0xFFE3E3E3)),
                       borderRadius: BorderRadius.circular(8),
                     ),
-                    child: const Icon(
+                    child: Icon(
                       Icons.copy_rounded,
                       size: 18,
-                      color: Colors.black54,
+                      color: dkB54,
                     ),
                   ),
                 ),
@@ -663,20 +665,20 @@ class _AiHelpMeWriteViewState extends State<_AiHelpMeWriteView> {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 12),
                 decoration: BoxDecoration(
-                  color: AiColors.fieldBg,
+                  color: dkF(AiColors.fieldBg),
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: TextField(
                   controller: _refineCtrl,
                   minLines: 2,
                   maxLines: 3,
-                  style: TextStyle(fontSize: AppFontSize.fontSize14),
+                  style: TextStyle(color: dkB87, fontSize: AppFontSize.fontSize14),
                   decoration: InputDecoration(
                     border: InputBorder.none,
                     hintText: 'This but...',
                     hintStyle: TextStyle(
                       fontSize: AppFontSize.fontSize14,
-                      color: Colors.black45,
+                      color: dkB45,
                     ),
                   ),
                 ),
@@ -700,13 +702,13 @@ class _AiHelpMeWriteViewState extends State<_AiHelpMeWriteView> {
           children: [
             AiPill(
               label: _language ?? 'English',
-              background: AiColors.pinkBg,
-              borderColor: AiColors.pinkBorder,
+              background: dkPinkFill(AiColors.pinkBg),
+              borderColor: dkPinkLine(AiColors.pinkBorder),
             ),
             AiPill(
               label: _toneLabel,
-              background: AiColors.pinkBg,
-              borderColor: AiColors.pinkBorder,
+              background: dkPinkFill(AiColors.pinkBg),
+              borderColor: dkPinkLine(AiColors.pinkBorder),
             ),
           ],
         ),
@@ -726,7 +728,7 @@ class _AiHelpMeWriteViewState extends State<_AiHelpMeWriteView> {
             _usedPrompt,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: TextStyle(
+            style: TextStyle(color: dkB87,
               fontSize: AppFontSize.fontSize16,
               fontWeight: FontWeight.w400,
             ),
@@ -756,7 +758,7 @@ class _AiHelpMeWriteViewState extends State<_AiHelpMeWriteView> {
       child: Container(
         height: 8,
         decoration: BoxDecoration(
-          color: const Color(0xFFEDEDED),
+          color: dkF(const Color(0xFFEDEDED)),
           borderRadius: BorderRadius.circular(4),
         ),
       ),
@@ -770,9 +772,9 @@ class _AiHelpMeWriteViewState extends State<_AiHelpMeWriteView> {
         Container(
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: dkSurface,
             borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: AiColors.pinkBorder),
+            border: Border.all(color: dkPinkLine(AiColors.pinkBorder)),
           ),
           child: Column(
             children: [
@@ -801,14 +803,14 @@ class _AiHelpMeWriteViewState extends State<_AiHelpMeWriteView> {
             style: TextStyle(
               fontSize: AppFontSize.fontSize12,
               fontWeight: FontWeight.w500,
-              color: Colors.black87,
+              color: dkB87,
             ),
           ),
           TextSpan(
             text: 'This takes a few seconds.',
             style: TextStyle(
               fontSize: AppFontSize.fontSize12,
-              color: Colors.black54,
+              color: dkB54,
             ),
           ),
         ],
@@ -847,7 +849,7 @@ class _AiHelpMeWriteViewState extends State<_AiHelpMeWriteView> {
                 children: [
                   AppText(
                     'You are out of credits',
-                    style: TextStyle(
+                    style: TextStyle(color: Colors.black87,
                       fontSize: AppFontSize.fontSize12,
                       fontWeight: FontWeight.w600,
                     ),

@@ -1,11 +1,13 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:mmb_app/component/ai_app_bar.dart' show BackAppBar;
 import 'package:mmb_app/component/custom_widget.dart';
 import 'package:mmb_app/component/home_appbar.dart' show getS3ImageUrl;
 import 'package:mmb_app/network/provider/ai_hub_provider.dart';
 import 'package:mmb_app/network/provider/common_provider.dart';
+import 'package:mmb_app/network/provider/custom_theme_provider.dart';
 import 'package:mmb_app/utils/theme/app.colors.dart';
 import 'package:mmb_app/utils/theme/app.fonts.dart';
 import 'package:provider/provider.dart';
@@ -68,17 +70,19 @@ class _Body extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final credits = context.watch<AiHubProvider>().creditsLabel;
+    final isDark = context.watch<CustomThemeProvider>().isDarkMode;
+    final ink = isDark ? Colors.white : _ink;
 
     final PreferredSizeWidget bar = showProfile
-        ? _profileBar(credits)
+        ? _profileBar(credits, isDark)
         : BackAppBar(
-            title: title,
-            onBack: () => Navigator.maybePop(context),
-            trailing: _creditsBadge(credits),
-          );
+      title: title,
+      onBack: () => Navigator.maybePop(context),
+      trailing: _creditsBadge(credits, isDark),
+    );
 
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: isDark ? const Color(0xFF121212) : Colors.white,
       appBar: bar,
       body: SafeArea(
         child: Padding(
@@ -99,7 +103,7 @@ class _Body extends StatelessWidget {
                             vertical: 8.h,
                           ),
                           decoration: BoxDecoration(
-                            color: _pink,
+                            color: isDark ? const Color(0xFF3A2224) : _pink,
                             borderRadius: BorderRadius.circular(30.r),
                           ),
                           child: AppText(
@@ -107,7 +111,7 @@ class _Body extends StatelessWidget {
                             style: TextStyle(
                               fontSize: 20.sp,
                               fontWeight: FontWeight.w600,
-                              color: _ink,
+                              color: ink,
                             ),
                           ),
                         ),
@@ -119,7 +123,7 @@ class _Body extends StatelessWidget {
                           fontSize: 40.sp,
                           height: 1.2,
                           fontWeight: FontWeight.w500,
-                          color: _ink,
+                          color: ink,
                         ),
                       ),
                       SizedBox(height: 10.h),
@@ -128,11 +132,11 @@ class _Body extends StatelessWidget {
                         style: TextStyle(
                           fontSize: 16.sp,
                           height: 1.35,
-                          color: _ink,
+                          color: ink,
                         ),
                       ),
                       SizedBox(height: 22.h),
-                      for (final p in points) _Point(p),
+                      for (final p in points) _Point(p, isDark),
                       SizedBox(height: 16.h),
                     ],
                   ),
@@ -141,7 +145,7 @@ class _Body extends StatelessWidget {
               Center(
                 child: AppText(
                   'One message, no spam.',
-                  style: TextStyle(fontSize: 16.sp, color: _ink),
+                  style: TextStyle(fontSize: 16.sp, color: ink),
                 ),
               ),
               SizedBox(height: 12.h),
@@ -150,7 +154,9 @@ class _Body extends StatelessWidget {
                 height: 50.h,
                 child: OutlinedButton(
                   style: OutlinedButton.styleFrom(
-                    backgroundColor: const Color(0xFFF3F3F5),
+                    backgroundColor: isDark
+                        ? const Color(0xFF1E1E1E)
+                        : const Color(0xFFF3F3F5),
                     side: const BorderSide(color: _red),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(10.r),
@@ -177,12 +183,13 @@ class _Body extends StatelessWidget {
     );
   }
 
-  Widget _creditsBadge(String credits) {
+  Widget _creditsBadge(String credits, bool isDark) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       decoration: BoxDecoration(
         color: Colors.black,
         borderRadius: BorderRadius.circular(20),
+        border: isDark ? Border.all(color: Colors.white24) : null,
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -203,9 +210,14 @@ class _Body extends StatelessWidget {
   }
 
   /// Same look as the back app bar, but the leading icon is the profile.
-  PreferredSizeWidget _profileBar(String credits) {
+  PreferredSizeWidget _profileBar(String credits, bool isDark) {
     return AppBar(
-      backgroundColor: Colors.white,
+      backgroundColor: isDark ? const Color(0xFF121212) : Colors.white,
+      systemOverlayStyle: SystemUiOverlayStyle(
+        statusBarColor: Colors.transparent,
+        statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
+        statusBarBrightness: isDark ? Brightness.dark : Brightness.light,
+      ),
       surfaceTintColor: Colors.transparent,
       elevation: 0,
       scrolledUnderElevation: 0,
@@ -220,7 +232,7 @@ class _Body extends StatelessWidget {
       title: AppText(
         title,
         style: TextStyle(
-          color: _ink,
+          color: isDark ? Colors.white : _ink,
           fontSize: AppFontSize.fontSize18,
           fontWeight: FontWeight.w600,
         ),
@@ -228,7 +240,7 @@ class _Body extends StatelessWidget {
       actions: [
         Padding(
           padding: const EdgeInsets.only(right: 16),
-          child: Center(child: _creditsBadge(credits)),
+          child: Center(child: _creditsBadge(credits, isDark)),
         ),
       ],
     );
@@ -241,6 +253,7 @@ class _ProfileAvatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = context.watch<CustomThemeProvider>().isDarkMode;
     return ListenableBuilder(
       listenable: CommonProvider.instance,
       builder: (context, _) {
@@ -251,10 +264,10 @@ class _ProfileAvatar extends StatelessWidget {
             ? common.me?.data.profilePhotoS3Key
             : common.business?.logoS3Key;
         final String name =
-            (isPersonal
-                    ? (common.me?.data.name ?? '')
-                    : (common.business?.name ?? ''))
-                .trim();
+        (isPersonal
+            ? (common.me?.data.name ?? '')
+            : (common.business?.name ?? ''))
+            .trim();
         final letter = name.isNotEmpty ? name[0].toUpperCase() : 'U';
 
         Widget fallback() => Container(
@@ -276,18 +289,21 @@ class _ProfileAvatar extends StatelessWidget {
           padding: const EdgeInsets.all(1.2),
           decoration: BoxDecoration(
             shape: BoxShape.circle,
-            color: Colors.white,
-            border: Border.all(color: const Color(0xFFE0E0E0), width: 1.2),
+            color: isDark ? const Color(0xFF1E1E1E) : Colors.white,
+            border: Border.all(
+              color: isDark ? Colors.white24 : const Color(0xFFE0E0E0),
+              width: 1.2,
+            ),
           ),
           child: ClipOval(
             child: key != null && key.isNotEmpty
                 ? CachedNetworkImage(
-                    imageUrl: getS3ImageUrl(key),
-                    cacheKey: key,
-                    fit: BoxFit.contain,
-                    placeholder: (_, __) => fallback(),
-                    errorWidget: (_, __, ___) => fallback(),
-                  )
+              imageUrl: getS3ImageUrl(key),
+              cacheKey: key,
+              fit: BoxFit.contain,
+              placeholder: (_, __) => fallback(),
+              errorWidget: (_, __, ___) => fallback(),
+            )
                 : fallback(),
           ),
         );
@@ -297,9 +313,10 @@ class _ProfileAvatar extends StatelessWidget {
 }
 
 class _Point extends StatelessWidget {
-  const _Point(this.text);
+  const _Point(this.text, this.isDark);
 
   final String text;
+  final bool isDark;
 
   @override
   Widget build(BuildContext context) {
@@ -326,7 +343,7 @@ class _Point extends StatelessWidget {
               style: TextStyle(
                 fontSize: 16.sp,
                 height: 1.3,
-                color: const Color(0xFF1A1A1A),
+                color: isDark ? Colors.white : const Color(0xFF1A1A1A),
               ),
             ),
           ),

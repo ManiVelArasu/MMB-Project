@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:mmb_app/global/native_picker.dart';
 import 'package:mmb_app/network/provider/common_provider.dart';
+import 'package:mmb_app/ui/industry/widgets/category_refresh.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -15,7 +16,6 @@ import '../../core/api/api_endpoints.dart';
 import '../../core/api/api_repository.dart';
 import '../../core/api/enums/api_method.dart';
 import '../../core/api/models/api_request_config.dart';
-import '../../core/api/models/api_result.dart';
 import '../../Repository/business_repository.dart';
 import '../../Repository/get_me_repository.dart';
 import '../../Repository/image_upload_repository.dart';
@@ -23,6 +23,7 @@ import '../../ui/industry/edit_photo_screen.dart';
 import '../../ui/industry/widgets/bg_remove_sheet.dart';
 import '../../ui/industry/widgets/crop_sheet.dart';
 import 'ai_hub_provider.dart';
+
 
 class BusinessProvider extends ChangeNotifier {
   BusinessProvider() {
@@ -663,6 +664,60 @@ class BusinessProvider extends ChangeNotifier {
   // BUSINESS UPDATE API
   // ------------------------------------------------------------
 
+  // ------------------------------------------------------------
+  // HELPERS FOR BUSINESS UPDATE / SKIP
+  // ------------------------------------------------------------
+
+  /// Mobile number: saved one first, then the form field, then the profile.
+  /// (Profile -> Edit opens this flow when the saved number may be missing.)
+  String _resolveMobile(SharedPreferences prefs) {
+    final saved = (prefs.getString('saved_mobile_number') ?? '').trim();
+    if (saved.isNotEmpty) return saved;
+
+    final field = _mobileNumber.trim();
+    if (field.isNotEmpty) return field;
+
+    return (provider.me?.data.phone ?? '').toString().trim();
+  }
+
+  /// uid from the usual response shapes:
+  /// {uid}, {business_uid}, {data: {uid}}, {data: [{uid}]}, {business: {uid}}
+  String? _uidFromResponse(dynamic data) {
+    String? pick(dynamic m) {
+      if (m is! Map) return null;
+      final v = (m['uid'] ?? m['business_uid'])?.toString().trim();
+      return (v == null || v.isEmpty) ? null : v;
+    }
+
+    final direct = pick(data);
+    if (direct != null) return direct;
+
+    if (data is Map) {
+      var inner = data['data'] ?? data['business'];
+      if (inner is Map && inner['items'] is List) inner = inner['items'];
+      if (inner is List) inner = inner.isNotEmpty ? inner.first : null;
+      return pick(inner);
+    }
+    return null;
+  }
+
+  /// Business uid after update / skip. The update response can come without
+  /// a uid (editing an existing business), so: response -> GET /businesses
+  /// -> uid saved earlier.
+  Future<String?> _resolveBusinessUid(
+      dynamic data,
+      SharedPreferences prefs,
+      ) async {
+    final fromResponse = _uidFromResponse(data);
+    if (fromResponse != null) return fromResponse;
+
+    final fetched = await fetchBusinessUid();
+    if (fetched != null && fetched.isNotEmpty) return fetched;
+
+    final saved = (prefs.getString('business_uid') ?? '').trim();
+    return saved.isEmpty ? null : saved;
+  }
+
   Future<Map<String, dynamic>?> businessUpdateApi(
       BuildContext context,
       String subIndustry,
@@ -678,7 +733,7 @@ class BusinessProvider extends ChangeNotifier {
 
       _savedCategorySlug = prefs.getString('saved_category_slug') ?? '';
 
-      final mobileNumber = prefs.getString('saved_mobile_number') ?? '';
+      final mobileNumber = _resolveMobile(prefs);
 
       if (mobileNumber.isEmpty) {
         _isUploading = false;
@@ -706,7 +761,7 @@ class BusinessProvider extends ChangeNotifier {
 
       return await result.when(
         success: (data) async {
-          final uid = data['uid']?.toString();
+          final uid = await _resolveBusinessUid(data, prefs);
 
           if (uid == null || uid.isEmpty) {
             _errorMessage = "Business UID not found";
@@ -718,6 +773,9 @@ class BusinessProvider extends ChangeNotifier {
           }
 
           await prefs.setString('business_uid', uid);
+
+          // Category saved -> Home screen reloads its data in the background.
+          CategoryRefresh.instance.notifyChanged();
 
           _isUploading = false;
           notifyListeners();
@@ -781,12 +839,12 @@ class BusinessProvider extends ChangeNotifier {
 
       final result = await BusinessRepository.instance.skipBusinessUpdate(
         _savedCategorySlug,
-        mobileNumber,
+        _resolveMobile(prefs),
       );
 
       return await result.when(
         success: (data) async {
-          final uid = data['uid']?.toString();
+          final uid = await _resolveBusinessUid(data, prefs);
 
           if (uid == null || uid.isEmpty) {
             _errorMessage = "Business UID not found";
@@ -798,6 +856,9 @@ class BusinessProvider extends ChangeNotifier {
           }
 
           await prefs.setString('business_uid', uid);
+
+          // Category saved -> Home screen reloads its data in the background.
+          CategoryRefresh.instance.notifyChanged();
 
           _isUploading = false;
           notifyListeners();
