@@ -220,7 +220,7 @@ class ProfileScreenProvider extends ChangeNotifier {
       },
     ),
     QuickActionModel(
-      title: "Sm Calender",
+      title: "SM\nCalender",
       iconPath: "assets/images/festival_post.png",
       gradientColors: [Color(0xFFFFFAF2), Color(0xFFFFE8C6)],
       onTap: (context) {

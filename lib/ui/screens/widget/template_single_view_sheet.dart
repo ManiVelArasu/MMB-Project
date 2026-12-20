@@ -455,8 +455,16 @@ class _SheetBodyState extends State<_SheetBody> {
 
   Widget _info(TemplateDetailProvider p, TemplateModel t, bool isDark) {
     final name = (t.name ?? '').toString().trim();
-    final w = (t.templateSize?.width ?? 0).toInt();
-    final h = (t.templateSize?.height ?? 0).toInt();
+
+    // Selected size chip-oda width / height (illana template-oda own size).
+    // Size maathina heading-um (Portrait / Story / Square · w × h) maarum.
+    var w = (t.templateSize?.width ?? 0).toInt();
+    var h = (t.templateSize?.height ?? 0).toInt();
+    if (p.selectedResizeSize.isNotEmpty) {
+      final sel = _parseKey(p.selectedResizeSize);
+      w = sel.width.toInt();
+      h = sel.height.toInt();
+    }
 
     var details = '';
     if (w > 0 && h > 0) {
@@ -694,10 +702,9 @@ class _SheetBodyState extends State<_SheetBody> {
       // Instagram / Facebook: caption dialog -> system share (image + text)
       onInstagram: () => _shareImage(context, t, p),
       onFacebook: () => _shareImage(context, t, p),
-      onWhatsApp: () =>_shareImage(context, t, p),
+      onWhatsApp: () => _shareImage(context, t, p),
     );
   }
-
 
   Future<void> _download(
       BuildContext context,

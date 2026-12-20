@@ -2079,7 +2079,23 @@ class _HomeScreenView extends StatelessWidget {
   Widget _buildMyFrameHeader(bool isDark, BuildContext context) {
     return Row(
       children: [
-        ZoneFrameBar(isDark: isDark),
+        ListenableBuilder(
+          listenable: ZoneFrame.instance,
+          builder: (context, _) {
+            final hasFrame = ZoneFrame.instance.isVisible;
+            final bar = ZoneFrameBar(isDark: isDark);
+
+            // Frame irundha: pill apdiye work aagum (previous / next)
+            if (hasFrame) return bar;
+
+            // Frame illana: pill-la enga tap pannaalum Brand Frames-ku
+            return GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => Navigator.pushNamed(context, '/BusinessFrameScreen'),
+              child: AbsorbPointer(child: bar),
+            );
+          },
+        ),
 
         const Spacer(),
         _circleAction(

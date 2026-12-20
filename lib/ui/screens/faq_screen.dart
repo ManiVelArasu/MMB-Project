@@ -1,5 +1,7 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../component/appbar_widget.dart';
 import '../../component/custom_widget.dart';
@@ -9,10 +11,53 @@ import '../../network/provider/custom_theme_provider.dart';
 import '../../utils/theme/app.fonts.dart';
 import '../industry/widgets/scaffold_widget.dart';
 
-class FaqScreen extends StatelessWidget {
+class FaqScreen extends StatefulWidget {
   const FaqScreen({super.key});
 
+  @override
+  State<FaqScreen> createState() => _FaqScreenState();
+}
+
+class _FaqScreenState extends State<FaqScreen> {
   static const String _supportEmail = 'support@makemybrand.com';
+
+  late final TapGestureRecognizer _emailTap;
+
+  @override
+  void initState() {
+    super.initState();
+    _emailTap = TapGestureRecognizer()..onTap = _launchEmail;
+  }
+
+  @override
+  void dispose() {
+    _emailTap.dispose();
+    super.dispose();
+  }
+
+  Future<void> _launchEmail() async {
+    final Uri emailUri = Uri(
+      scheme: 'mailto',
+      path: _supportEmail,
+      queryParameters: {'subject': 'Support request'},
+    );
+
+    try {
+      final launched = await launchUrl(emailUri);
+      if (!launched) {
+        _showMailError();
+      }
+    } catch (_) {
+      _showMailError();
+    }
+  }
+
+  void _showMailError() {
+    if (!mounted) return;
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(const SnackBar(content: Text('Could not open mail app')));
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -23,9 +68,7 @@ class FaqScreen extends StatelessWidget {
           final isDark = themeProvider.isDarkMode;
 
           final cardBg = isDark ? const Color(0xFF1E1E1E) : Colors.white;
-          final cardBorder = isDark
-              ? Colors.white12
-              : const Color(0xFFE6E6E6);
+          final cardBorder = isDark ? Colors.white12 : const Color(0xFFE6E6E6);
           final tileBg = isDark
               ? const Color(0xFF2A2A2A)
               : const Color(0xFFF7F7F7);
@@ -82,16 +125,16 @@ class FaqScreen extends StatelessWidget {
                           alignment: Alignment.topCenter,
                           child: expanded
                               ? Padding(
-                            padding: const EdgeInsets.only(top: 12),
-                            child: AppText(
-                              faq.answer ?? '',
-                              style: TextStyle(
-                                fontSize: AppFontSize.fontSize13,
-                                height: 1.6,
-                                color: mutedColor,
-                              ),
-                            ),
-                          )
+                                  padding: const EdgeInsets.only(top: 12),
+                                  child: AppText(
+                                    faq.answer ?? '',
+                                    style: TextStyle(
+                                      fontSize: AppFontSize.fontSize13,
+                                      height: 1.6,
+                                      color: mutedColor,
+                                    ),
+                                  ),
+                                )
                               : const SizedBox(width: double.infinity),
                         ),
                       ],
@@ -185,6 +228,7 @@ class FaqScreen extends StatelessWidget {
                                 decoration: TextDecoration.underline,
                                 color: titleColor,
                               ),
+                              recognizer: _emailTap,
                             ),
                           ],
                         ),

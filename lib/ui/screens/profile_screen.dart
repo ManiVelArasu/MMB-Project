@@ -655,7 +655,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               children: [
                                 _buildSettingsTile(
                                   title: "Preferred Languages",
-                                  subtitle: "English, தமிழ், हिंदी",
+                                  subtitle: "English, தமிழ்",
                                   iconAsset:
                                   "assets/images/message_favorite.png",
                                   isDark: isDark,

@@ -341,22 +341,23 @@ class _BusinessDetailsScreenState
                                       ),
                                     ),
 
-                                    Padding(
-                                      padding:
-                                      EdgeInsets.symmetric(
-                                        horizontal: 12.0.h,
-                                      ),
-                                      child: AppText(
-                                        "OR",
-                                        style: theme.bodyMedium!
-                                            .copyWith(
-                                          color: customColor.blackColor,
-                                          fontSize:
-                                          AppFontSize.fontSize13,
-                                          fontWeight: FontWeight.w600,
+                                    if (isPersonal)
+                                      Padding(
+                                        padding:
+                                        EdgeInsets.symmetric(
+                                          horizontal: 12.0.h,
+                                        ),
+                                        child: AppText(
+                                          "OR",
+                                          style: theme.bodyMedium!
+                                              .copyWith(
+                                            color: customColor.blackColor,
+                                            fontSize:
+                                            AppFontSize.fontSize13,
+                                            fontWeight: FontWeight.w600,
+                                          ),
                                         ),
                                       ),
-                                    ),
 
                                     if (isPersonal)
                                       InkWell(
@@ -406,51 +407,6 @@ class _BusinessDetailsScreenState
                                         ),
                                       ),
 
-                                    if (isBusiness)
-                                      InkWell(
-                                        onTap: () {
-                                          debugPrint(
-                                            "Create with AI clicked",
-                                          );
-                                        },
-                                        child: Container(
-                                          height: 120.h,
-                                          width: 120.w,
-                                          padding:
-                                          const EdgeInsets.all(12),
-                                          decoration: BoxDecoration(
-                                            borderRadius:
-                                            BorderRadius.circular(16),
-                                            color: customColor.redColor
-                                                .withAlpha(25),
-                                            border: Border.all(
-                                              color:
-                                              customColor.redColor,
-                                            ),
-                                          ),
-                                          child: Column(
-                                            mainAxisAlignment:
-                                            MainAxisAlignment.center,
-                                            children: [
-                                              SvgPicture.asset(
-                                                "assets/icons/create_logo_ic.svg",
-                                              ),
-                                              height8,
-                                              AppText(
-                                                "Create with AI",
-                                                style: TextStyle(
-                                                  color: customColor
-                                                      .blackColor,
-                                                  fontSize: AppFontSize
-                                                      .fontSize13,
-                                                  fontWeight:
-                                                  FontWeight.w600,
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                      ),
                                   ],
                                 ),
 
