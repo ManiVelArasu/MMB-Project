@@ -694,39 +694,10 @@ class _SheetBodyState extends State<_SheetBody> {
       // Instagram / Facebook: caption dialog -> system share (image + text)
       onInstagram: () => _shareImage(context, t, p),
       onFacebook: () => _shareImage(context, t, p),
-      onWhatsApp: () => _openSocialApp(
-        context,
-        name: 'WhatsApp',
-        appUrl: 'whatsapp://send',
-        webUrl: 'https://web.whatsapp.com',
-      ),
+      onWhatsApp: () =>_shareImage(context, t, p),
     );
   }
 
-  Future<void> _openSocialApp(
-      BuildContext context, {
-        required String name,
-        required String appUrl,
-        required String webUrl,
-      }) async {
-    final overlay = Overlay.of(context, rootOverlay: true);
-
-    Future<bool> open(String url) async {
-      try {
-        return await launchUrl(
-          Uri.parse(url),
-          mode: LaunchMode.externalApplication,
-        );
-      } catch (_) {
-        return false;
-      }
-    }
-
-    if (await open(appUrl)) return; // app opened
-    if (await open(webUrl)) return; // not installed -> website
-
-    AppToast.showOn(overlay, 'Unable to open $name', type: ToastType.error);
-  }
 
   Future<void> _download(
       BuildContext context,

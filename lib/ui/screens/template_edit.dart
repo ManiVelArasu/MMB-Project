@@ -19,6 +19,7 @@ import 'package:mmb_app/network/provider/custom_screen_provider.dart';
 import 'package:mmb_app/ui/industry/widgets/frame_images.dart';
 // NOTE: path-a unga project-la ai_help_write.dart irukkura idathukku maathunga
 import 'package:mmb_app/ui/screens/ai_help_write.dart';
+import 'package:mmb_app/ui/screens/widget/caption_dialog.dart';
 import 'package:url_launcher/url_launcher.dart';
 // NOTE: path-a unga project-ku match pannunga (ai_hub_provider.dart irukkura idam)
 import '../../network/provider/ai_hub_provider.dart';
@@ -6652,23 +6653,13 @@ class _EditorViewState extends State<EditorView> {
                 context: context,
                 isDark: isDark,
                 onDownload: () => _showExportSheet(context, provider),
-                onInstagram: () => _openSocialApp(
-                  context,
-                  name: 'Instagram',
-                  appUrl: 'instagram://app',
-                  webUrl: 'https://www.instagram.com',
-                ),
-                onFacebook: () => _openSocialApp(
-                  context,
-                  name: 'Facebook',
-                  appUrl: 'fb://feed',
-                  webUrl: 'https://www.facebook.com',
-                ),
+                onInstagram: () => _shareDesign(context),
+                onFacebook: () => _shareDesign(context),
                 onX: () => (),
                 onLinkedIn: () => (),
                 onPinterest: () => (),
                 onBoost: () => (),
-                onWhatsApp: () => (),
+                onWhatsApp: () => _shareDesign(context),
                 onMessenger: () => (),
                 onDrive: () => (),
                 onCopyLink: () => (),
@@ -7846,7 +7837,50 @@ class _EditorViewState extends State<EditorView> {
       },
     );
   }
+  /// Instagram / Facebook: current design-a PNG-a share panrom
+  /// (caption clipboard-la copy aagum, template detail screen maari).
+  Future<void> _shareDesign(BuildContext context) async {
+    final provider = context.read<EditorProvider>();
+    try {
+      final caption = await showCaptionDialog(context);
+      if (caption == null || !mounted) return; // cancelled
 
+      if (caption.isNotEmpty) {
+        await Clipboard.setData(ClipboardData(text: caption));
+      }
+
+      // User plan vaangi irundha watermark remove aaganum, so latest lock
+      // state-a eduthukkurom. Lock irundha canvas-la watermark irukkum.
+      if (_isDownloadLocked(provider)) {
+        await _refreshLockNow();
+        if (!mounted) return;
+      }
+
+      // Canvas PNG-a render panrom. Locked template-na watermark-um
+      // sernthu varum (RepaintBoundary-kulla irukku).
+      final file = await _renderCurrentPagePng(provider);
+      if (file == null) {
+        _toast('Canvas is not ready', ToastType.info);
+        return;
+      }
+
+      await SharePlus.instance.share(
+        ShareParams(
+          text: caption.isEmpty ? null : caption,
+          files: [
+            XFile(
+              file.path,
+              mimeType: 'image/png',
+              name: 'MMB_${DateTime.now().millisecondsSinceEpoch}.png',
+            ),
+          ],
+        ),
+      );
+    } catch (e) {
+      debugPrint('Share failed: $e');
+      _toast('Unable to share image', ToastType.error);
+    }
+  }
   Future<void> _showTextColorPicker(
     BuildContext context,
     EditorProvider provider,
