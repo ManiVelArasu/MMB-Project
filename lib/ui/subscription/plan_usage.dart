@@ -129,12 +129,10 @@ class _PlanUsageView extends StatelessWidget {
 
     return Scaffold(
       backgroundColor: const Color(0xFFFAF9F6),
-
       appBar: CustomAppBar(title: "Plan Usage", showRightIcon: false),
-
-      body: provider.isLoadingPlanUsage &&
-          provider.planUsageData == null
-          ? const CommonPlanUsageShimmer(): provider.planUsageError != null && provider.planUsageData == null
+      body: provider.isLoadingPlanUsage && provider.planUsageData == null
+          ? const CommonPlanUsageShimmer()
+          : provider.planUsageError != null && provider.planUsageData == null
           ? Center(
         child: Padding(
           padding: const EdgeInsets.all(20),
@@ -155,17 +153,11 @@ class _PlanUsageView extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(8, 8, 8, 20),
           children: [
             if (period?.end != null) _buildResetText(period!.end!),
-
             ..._buildFeatureCards(features),
-
             const SizedBox(height: 12),
-
             _buildCalculationText(context, features),
-
             const SizedBox(height: 28),
-
             _buildTopUpButton(context),
-
             const SizedBox(height: 12),
           ],
         ),
@@ -272,14 +264,13 @@ class _PlanUsageView extends StatelessWidget {
                   style: TextStyle(
                     fontSize: AppFontSize.fontSize10,
                     fontWeight: FontWeight.w700,
-                    color: Color(0xFF171A2B),
+                    color: const Color(0xFF171A2B),
                   ),
                 )
               // Limit available
               else if (hasLimit)
                 AppText(
-                  "${_formatNumber(used)} / "
-                      "${_formatNumber(limit)}",
+                  "${_formatNumber(used)} / ${_formatNumber(limit)}",
                   style: TextStyle(
                     fontSize: AppFontSize.fontSize15,
                     fontWeight: FontWeight.w600,
@@ -292,7 +283,6 @@ class _PlanUsageView extends StatelessWidget {
           // Progress line ONLY when limit exists
           if (hasLimit) ...[
             const SizedBox(height: 6),
-
             _buildProgressLine(progress),
           ],
         ],
@@ -306,13 +296,9 @@ class _PlanUsageView extends StatelessWidget {
 
   Widget _buildAiCreditsCard(Feature feature) {
     final double used = _toDouble(feature.used);
-
     final double limit = _toDouble(feature.effectiveLimit ?? feature.limit);
-
     final double remaining = _toDouble(feature.remaining);
-
     final double topupGranted = _toDouble(feature.topupGranted);
-
     final double progress = _calculateProgress(used, limit);
 
     return Container(
@@ -340,7 +326,6 @@ class _PlanUsageView extends StatelessWidget {
                   ),
                 ),
               ),
-
               AppText(
                 "Remaining ${_formatNumber(remaining)}",
                 style: TextStyle(
@@ -370,12 +355,9 @@ class _PlanUsageView extends StatelessWidget {
                   color: AppColors.lightedShadedGrey,
                 ),
               ),
-
               const Spacer(),
-
               AppText(
-                "${_formatNumber(used)} / "
-                    "${_formatNumber(limit)}",
+                "${_formatNumber(used)} / ${_formatNumber(limit)}",
                 style: TextStyle(
                   fontSize: AppFontSize.fontSize13,
                   fontWeight: FontWeight.w600,
@@ -388,7 +370,6 @@ class _PlanUsageView extends StatelessWidget {
           // TOP UP
           if (topupGranted > 0) ...[
             const SizedBox(height: 6),
-
             Container(
               width: double.infinity,
               padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 5),
@@ -399,7 +380,10 @@ class _PlanUsageView extends StatelessWidget {
               child: AppText(
                 "Additional Credits Purchased "
                     "+${_formatNumber(topupGranted)}",
-                style:  TextStyle( fontSize: AppFontSize.fontSize10, color: Color(0xFF555555)),
+                style: TextStyle(
+                  fontSize: AppFontSize.fontSize10,
+                  color: const Color(0xFF555555),
+                ),
               ),
             ),
           ],
@@ -407,7 +391,6 @@ class _PlanUsageView extends StatelessWidget {
           // BREAKDOWN
           if (feature.breakdown != null && feature.breakdown!.isNotEmpty) ...[
             const SizedBox(height: 8),
-
             _buildBreakdown(feature.breakdown!),
           ],
         ],
@@ -468,19 +451,20 @@ class _PlanUsageView extends StatelessWidget {
             textAlign: TextAlign.center,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
-            style:  TextStyle(
+            style: TextStyle(
               fontSize: AppFontSize.fontSize10,
               fontWeight: FontWeight.w600,
-              color: Color(0xFF171A2B),
+              color: const Color(0xFF171A2B),
             ),
           ),
-
           const SizedBox(height: 3),
-
           AppText(
             credits.isEmpty ? "Credits" : "$credits Credits",
             textAlign: TextAlign.center,
-            style:  TextStyle( fontSize: AppFontSize.fontSize10, color: Color(0xFF333333)),
+            style: TextStyle(
+              fontSize: AppFontSize.fontSize10,
+              color: const Color(0xFF333333),
+            ),
           ),
         ],
       ),
@@ -517,7 +501,7 @@ class _PlanUsageView extends StatelessWidget {
           "AI Credits Usage Calculation",
           style: TextStyle(
             fontSize: AppFontSize.fontSize12,
-            color: Color(0xFF555555),
+            color: const Color(0xFF555555),
             decoration: TextDecoration.underline,
           ),
         ),
@@ -888,31 +872,39 @@ class _PlanUsageView extends StatelessWidget {
                               children: [
                                 Padding(
                                   padding: const EdgeInsets.all(8.0),
-                                  child: Row(
-                                    children: [
-                                      AppText(
-                                        '₹${plan.totalPrice ?? '0'}',
-                                        style: TextStyle(
-                                          fontSize: AppFontSize.fontSize16,
-                                          fontWeight: FontWeight.w700,
-                                          color: const Color(0xFF171A2B),
-                                        ),
-                                      ),
-                                      AppText(
-                                        '₹${plan.strikePrice ?? '0'}',
-                                        style: TextStyle(
-                                          fontSize: AppFontSize.fontSize14,
-                                          fontWeight: FontWeight.w500,
-                                          color: const Color(0xFF9A9CA8),
-                                          decoration:
-                                          TextDecoration.lineThrough,
-                                          decorationColor: const Color(
-                                            0xFF9A9CA8,
+                                  // Big price vandhalum card ulla fit aagum
+                                  child: FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        AppText(
+                                          '₹${plan.totalPrice ?? '0'}',
+                                          style: TextStyle(
+                                            fontSize: AppFontSize.fontSize16,
+                                            fontWeight: FontWeight.w700,
+                                            color: const Color(0xFF171A2B),
                                           ),
-                                          decorationThickness: 2,
                                         ),
-                                      ),
-                                    ],
+                                        if (_hasStrikePrice(
+                                            plan.strikePrice)) ...[
+                                          const SizedBox(width: 4),
+                                          AppText(
+                                            '₹${plan.strikePrice}',
+                                            style: TextStyle(
+                                              fontSize: AppFontSize.fontSize14,
+                                              fontWeight: FontWeight.w500,
+                                              color: const Color(0xFF9A9CA8),
+                                              decoration:
+                                              TextDecoration.lineThrough,
+                                              decorationColor:
+                                              const Color(0xFF9A9CA8),
+                                              decorationThickness: 2,
+                                            ),
+                                          ),
+                                        ],
+                                      ],
+                                    ),
                                   ),
                                 ),
                                 const SizedBox(height: 8),
@@ -922,7 +914,7 @@ class _PlanUsageView extends StatelessWidget {
                                   style: TextStyle(
                                     fontSize: AppFontSize.fontSize14,
                                     fontWeight: FontWeight.w400,
-                                    color: Color(0xFF171A2B),
+                                    color: const Color(0xFF171A2B),
                                   ),
                                 ),
                               ],
@@ -1009,11 +1001,10 @@ class _PlanUsageView extends StatelessWidget {
                         style: TextStyle(
                           fontSize: AppFontSize.fontSize16,
                           fontWeight: FontWeight.w700,
-                          color: Color(0xFF171A2B),
+                          color: const Color(0xFF171A2B),
                         ),
                       ),
                     ),
-
                     IconButton(
                       onPressed: () {
                         Navigator.pop(context);
@@ -1073,7 +1064,7 @@ class _PlanUsageView extends StatelessWidget {
                         style: TextStyle(
                           fontSize: AppFontSize.fontSize16,
                           fontWeight: FontWeight.w700,
-                          color: Color(0xFF171A2B),
+                          color: const Color(0xFF171A2B),
                         ),
                       ),
 
@@ -1087,7 +1078,7 @@ class _PlanUsageView extends StatelessWidget {
                           style: TextStyle(
                             fontSize: AppFontSize.fontSize12,
                             fontWeight: FontWeight.w600,
-                            color: Color(0xFF666666),
+                            color: const Color(0xFF666666),
                           ),
                         ),
 
@@ -1115,33 +1106,33 @@ class _PlanUsageView extends StatelessWidget {
                       const SizedBox(height: 18),
 
                       // =================================================
-                      // ORIGINAL PRICE
+                      // ORIGINAL PRICE (0 / null na hide)
                       // =================================================
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          AppText(
-                            "Original Price",
-                            style: TextStyle(
-                              fontSize: AppFontSize.fontSize16,
-                              fontWeight: FontWeight.w700,
-                              color: Color(0xFF777777),
+                      if (_hasStrikePrice(topUp.strikePrice)) ...[
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            AppText(
+                              "Original Price",
+                              style: TextStyle(
+                                fontSize: AppFontSize.fontSize16,
+                                fontWeight: FontWeight.w700,
+                                color: const Color(0xFF777777),
+                              ),
                             ),
-                          ),
-
-                          AppText(
-                            "₹${topUp.strikePrice ?? "0"}",
-                            style: TextStyle(
-                              fontSize: AppFontSize.fontSize16,
-                              fontWeight: FontWeight.w700,
-                              color: Color(0xFF888888),
-                              decoration: TextDecoration.lineThrough,
+                            AppText(
+                              "₹${topUp.strikePrice}",
+                              style: TextStyle(
+                                fontSize: AppFontSize.fontSize16,
+                                fontWeight: FontWeight.w700,
+                                color: const Color(0xFF888888),
+                                decoration: TextDecoration.lineThrough,
+                              ),
                             ),
-                          ),
-                        ],
-                      ),
-
-                      const SizedBox(height: 9),
+                          ],
+                        ),
+                        const SizedBox(height: 9),
+                      ],
 
                       // =================================================
                       // ACTUAL PRICE
@@ -1154,16 +1145,15 @@ class _PlanUsageView extends StatelessWidget {
                             style: TextStyle(
                               fontSize: AppFontSize.fontSize16,
                               fontWeight: FontWeight.w700,
-                              color: Color(0xFF171A2B),
+                              color: const Color(0xFF171A2B),
                             ),
                           ),
-
                           AppText(
                             "₹${topUp.price ?? "0"}",
                             style: TextStyle(
                               fontSize: AppFontSize.fontSize16,
                               fontWeight: FontWeight.w700,
-                              color: Color(0xFFFF2027),
+                              color: const Color(0xFFFF2027),
                             ),
                           ),
                         ],
@@ -1187,7 +1177,7 @@ class _PlanUsageView extends StatelessWidget {
                             style: TextStyle(
                               fontSize: AppFontSize.fontSize10,
                               fontWeight: FontWeight.w700,
-                              color: Color(0xFF555555),
+                              color: const Color(0xFF555555),
                             ),
                           ),
                         ],
@@ -1215,7 +1205,7 @@ class _PlanUsageView extends StatelessWidget {
                             style: TextStyle(
                               fontSize: AppFontSize.fontSize18,
                               fontWeight: FontWeight.w700,
-                              color: Color(0xFFFF2027),
+                              color: const Color(0xFFFF2027),
                             ),
                           ),
                         ],
@@ -1292,6 +1282,7 @@ class _PlanUsageView extends StatelessWidget {
       },
     );
   }
+
   // ------------------------------------------------------------
   // AI CREDIT CHECK
   // ------------------------------------------------------------
@@ -1309,6 +1300,11 @@ class _PlanUsageView extends StatelessWidget {
   // ------------------------------------------------------------
   // HELPERS
   // ------------------------------------------------------------
+
+  bool _hasStrikePrice(Object? value) {
+    final price = num.tryParse('${value ?? ''}'.replaceAll(',', '')) ?? 0;
+    return price > 0;
+  }
 
   double _toDouble(String? value) {
     if (value == null || value.trim().isEmpty) {

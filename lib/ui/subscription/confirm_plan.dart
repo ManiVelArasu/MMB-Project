@@ -48,8 +48,8 @@ class _ConfirmPlanContent extends StatelessWidget {
             "0";
     final double price = double.tryParse(priceText) ?? 0;
 
-    final double gst = price * 0.18;
-    final double total = price + gst;
+    // Price already includes 18% GST, so total = price.
+    final double total = price;
 
     // "1 Month" / "3 Months" / "12 Months" (from the API)
     final String cycle = billing?.durationLabel?.isNotEmpty == true
@@ -271,7 +271,7 @@ class _ConfirmPlanContent extends StatelessWidget {
                           ),
                         ),
                         AppText(
-                          "₹${formatAmount(price)}",
+                          "₹${formatAmount(total)}",
                           style: TextStyle(
                             color: Colors.black,
                             fontSize: AppFontSize.fontSize16,
