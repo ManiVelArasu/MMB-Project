@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
@@ -63,28 +64,28 @@ class AssetCategoryItem {
       id: json['id'] is num ? (json['id'] as num).toInt() : null,
       name: json['name']?.toString() ?? '',
       s3Key:
-          (json['s3_key'] ??
-                  json['key'] ??
-                  json['path'] ??
-                  json['url'] ??
-                  json['asset_url'] ??
-                  json['preview_url'] ??
-                  '')
-              .toString(),
+      (json['s3_key'] ??
+          json['key'] ??
+          json['path'] ??
+          json['url'] ??
+          json['asset_url'] ??
+          json['preview_url'] ??
+          '')
+          .toString(),
       thumbnailS3Key:
-          (json['thumbnail_s3_key'] ??
-                  json['thumbnail_url'] ??
-                  json['thumbnailUrl'] ??
-                  json['preview_url'] ??
-                  json['previewUrl'])
-              ?.toString(),
+      (json['thumbnail_s3_key'] ??
+          json['thumbnail_url'] ??
+          json['thumbnailUrl'] ??
+          json['preview_url'] ??
+          json['previewUrl'])
+          ?.toString(),
       assetType: (json['asset_type'] ?? json['type'] ?? '').toString(),
       isPremium:
-          json['is_premium'] == 1 ||
+      json['is_premium'] == 1 ||
           json['is_premium'] == true ||
           json['is_premium']?.toString().toLowerCase() == 'true',
       isLocked:
-          json['is_locked'] == true ||
+      json['is_locked'] == true ||
           json['is_locked'] == 1 ||
           json['is_locked']?.toString().toLowerCase() == 'true',
     );
@@ -118,7 +119,89 @@ class FreePikService {
   static String? svgForThumbnail(String thumbnailUrl) =>
       _svgByThumbnail[thumbnailUrl];
   static const String proxyBaseUrl =
-      'https://mmb-v3.vercel.app/api/freepik/stickers';
+      'https://www.makemybrand.live/api/freepik/stickers';
+
+  /// Search terms the backend does not know (it answers 404 "Failed to fetch
+  /// stickers") -> the terms the web app sends for the same categories.
+  static const Map<String, String> _termAliases = {
+    'contact icons': 'contact',
+    'arrows pointers': 'arrow',
+    'ratings trust': 'rating',
+  };
+
+  static String _normalizeTerm(String term) {
+    final t = term.trim();
+    return _termAliases[t.toLowerCase()] ?? t;
+  }
+
+  // ---------------------------------------------------------------
+  // Requests to the stickers proxy: max 3 at a time + retry.
+  // The sticker screen asks for ~10 categories together; when they all go at
+  // once some fail (429 / timeout) and those categories stayed empty.
+  // ---------------------------------------------------------------
+  static const int _maxConcurrent = 3;
+  static int _active = 0;
+  static final List<Completer<void>> _waiters = <Completer<void>>[];
+
+  static Future<void> _acquire() async {
+    if (_active < _maxConcurrent) {
+      _active++;
+      return;
+    }
+    final waiter = Completer<void>();
+    _waiters.add(waiter);
+    await waiter.future; // the slot is handed over by _release()
+  }
+
+  static void _release() {
+    if (_waiters.isNotEmpty) {
+      _waiters.removeAt(0).complete();
+    } else {
+      _active--;
+    }
+  }
+
+  /// GET with a concurrency limit and up to 2 retries (429 / 5xx / timeout).
+  /// Returns null when every attempt failed.
+  static Future<http.Response?> _getWithRetry(
+      Uri uri, {
+        Duration timeout = const Duration(seconds: 20),
+        int retries = 2,
+      }) async {
+    await _acquire();
+    try {
+      for (var attempt = 0; attempt <= retries; attempt++) {
+        if (attempt > 0) {
+          await Future.delayed(Duration(milliseconds: 800 * attempt));
+        }
+        try {
+          final response = await http
+              .get(uri, headers: const {'Accept': 'application/json'})
+              .timeout(timeout);
+
+          final code = response.statusCode;
+          if (code == 200) return response;
+
+          debugPrint(
+            'Freepik ${attempt + 1}/${retries + 1} failed: $code '
+                '${uri.queryParameters['term'] ?? ''}',
+          );
+          // 4xx (except 429) will not change by retrying.
+          if (code != 429 && code < 500) return response;
+          if (attempt == retries) return response;
+        } catch (e) {
+          debugPrint(
+            'Freepik ${attempt + 1}/${retries + 1} error: $e '
+                '${uri.queryParameters['term'] ?? ''}',
+          );
+          if (attempt == retries) return null;
+        }
+      }
+      return null;
+    } finally {
+      _release();
+    }
+  }
   static const String assetCdnBaseUrl = ApiEndpoints.cdnImageUrl;
 
   /// Fetches sticker assets from the backend proxy.
@@ -126,10 +209,10 @@ class FreePikService {
   /// The backend response shape is:
   /// { data: [{ thumbnails: [{ url: "..." }] }], meta: {...} }
   static Future<List<AssetCategoryItem>> fetchAssetsByCategory(
-    String category, {
-    int page = 1,
-    int perPage = 30,
-  }) async {
+      String category, {
+        int page = 1,
+        int perPage = 30,
+      }) async {
     final slug = category.trim().toLowerCase();
     if (slug.isEmpty) return <AssetCategoryItem>[];
 
@@ -148,12 +231,12 @@ class FreePikService {
       // correct `is_locked` value for this user.
       final result = await ApiRepository.instance
           .request<Map<String, dynamic>>(
-            config: ApiRequestConfig(
-              endpoint: uri.toString(),
-              method: ApiMethod.get,
-            ),
-            fromJson: (json) => Map<String, dynamic>.from(json as Map),
-          )
+        config: ApiRequestConfig(
+          endpoint: uri.toString(),
+          method: ApiMethod.get,
+        ),
+        fromJson: (json) => Map<String, dynamic>.from(json as Map),
+      )
           .timeout(const Duration(seconds: 20));
 
       Map<String, dynamic>? decoded;
@@ -177,9 +260,9 @@ class FreePikService {
         if (data is Map) {
           data =
               data['items'] ??
-              data['assets'] ??
-              data['results'] ??
-              data['data'];
+                  data['assets'] ??
+                  data['results'] ??
+                  data['data'];
         }
       }
       if (data is! List) {
@@ -194,22 +277,22 @@ class FreePikService {
         // Accept backend naming variants. If a direct URL is supplied, keep
         // it as s3Key so previewKey returns the URL unchanged.
         final directUrl =
-            (item['url'] ??
-                    item['asset_url'] ??
-                    item['preview_url'] ??
-                    item['previewUrl'] ??
-                    item['thumbnail_url'] ??
-                    item['thumbnailUrl'])
-                ?.toString()
-                .trim();
+        (item['url'] ??
+            item['asset_url'] ??
+            item['preview_url'] ??
+            item['previewUrl'] ??
+            item['thumbnail_url'] ??
+            item['thumbnailUrl'])
+            ?.toString()
+            .trim();
         if ((item['s3_key'] == null ||
-                item['s3_key'].toString().trim().isEmpty) &&
+            item['s3_key'].toString().trim().isEmpty) &&
             directUrl != null &&
             directUrl.isNotEmpty) {
           item['s3_key'] = directUrl;
         }
         if ((item['thumbnail_s3_key'] == null ||
-                item['thumbnail_s3_key'].toString().trim().isEmpty) &&
+            item['thumbnail_s3_key'].toString().trim().isEmpty) &&
             directUrl != null &&
             directUrl.isNotEmpty) {
           item['thumbnail_s3_key'] = directUrl;
@@ -225,28 +308,27 @@ class FreePikService {
   }
 
   static Future<List<String>> searchAssets(
-    String query, {
-    int page = 1,
-    int limit = 4,
-  }) async {
+      String query, {
+        int page = 1,
+        int limit = 4,
+      }) async {
     try {
       final uri = Uri.parse(proxyBaseUrl).replace(
         queryParameters: {
           'page': '$page',
           'per_page': '$limit',
-          if (query.trim().isNotEmpty) 'term': query.trim(),
+          if (query.trim().isNotEmpty) 'term': _normalizeTerm(query),
         },
       );
 
-      final response = await http
-          .get(
-            uri,
-            headers: const {
-              'Accept': 'application/json',
-              'Cache-Control': 'no-cache',
-            },
-          )
-          .timeout(const Duration(seconds: 15));
+      // No "no-cache" header: the server answers with
+      // `Cache-Control: public, max-age=300`, so the cached answer is reused.
+      final response = await _getWithRetry(
+        uri,
+        timeout: const Duration(seconds: 15),
+      );
+      debugPrint('Freepik assets URL: $uri');
+      if (response == null) return <String>[];
 
       if (response.statusCode != 200) {
         debugPrint(
@@ -299,24 +381,18 @@ class FreePikService {
         queryParameters: {
           'page': '$page',
           'per_page': '$perPage',
-          if (term != null && term.trim().isNotEmpty) 'term': term.trim(),
+          if (term != null && term.trim().isNotEmpty)
+            'term': _normalizeTerm(term),
         },
       );
 
-      final response = await http
-          .get(
-            uri,
-            headers: const {
-              'Accept': 'application/json',
-              'Cache-Control': 'no-cache, no-store',
-              'Pragma': 'no-cache',
-            },
-          )
-          .timeout(const Duration(seconds: 20));
+      final response = await _getWithRetry(uri);
+      if (response == null) return <String>[];
 
+      debugPrint('Freepik stickers URL: $uri');
       debugPrint(
         'Freepik stickers status: ${response.statusCode}, '
-        'page=$page, per_page=$perPage, term=${term ?? ""}',
+            'page=$page, per_page=$perPage, term=${term ?? ""}',
       );
 
       if (response.statusCode != 200) {
@@ -360,11 +436,12 @@ class FreePikService {
     }
   }
 
+  // Live server (same host as the stickers proxy above).
   static const String pexelsPhotosProxyUrl =
-      'https://mmb-v3.vercel.app/api/pexels/photos';
+      'https://www.makemybrand.live/api/pexels/photos';
 
   static const String pexelsVideosProxyUrl =
-      'https://mmb-v3.vercel.app/api/pexels/videos';
+      'https://www.makemybrand.live/api/pexels/videos';
 
   /// Category terms used by the Media > Images section.
   /// Each category is searched against Pexels through the backend proxy.
@@ -398,10 +475,10 @@ class FreePikService {
   /// calls:
   ///   /api/pexels/photos?page=1&per_page=24&term=nature+landscape
   static Future<List<String>> searchPexelsImagesByCategory(
-    String category, {
-    int page = 1,
-    int limit = 24,
-  }) {
+      String category, {
+        int page = 1,
+        int limit = 24,
+      }) {
     return searchPexelsPhotos(
       pexelsTermForCategory(category),
       page: page,
@@ -412,10 +489,10 @@ class FreePikService {
   /// Pexels background images. The backend can return a normal Pexels
   /// response (`photos`), or a wrapped response (`data` / `results`).
   static Future<List<String>> searchPexelsPhotos(
-    String query, {
-    int page = 1,
-    int limit = 24,
-  }) async {
+      String query, {
+        int page = 1,
+        int limit = 24,
+      }) async {
     try {
       final uri = Uri.parse(pexelsPhotosProxyUrl).replace(
         queryParameters: {
@@ -427,15 +504,16 @@ class FreePikService {
 
       final response = await http
           .get(
-            uri,
-            headers: const {
-              'Accept': 'application/json',
-              'Cache-Control': 'no-cache, no-store',
-              'Pragma': 'no-cache',
-            },
-          )
+        uri,
+        headers: const {
+          'Accept': 'application/json',
+          'Cache-Control': 'no-cache, no-store',
+          'Pragma': 'no-cache',
+        },
+      )
           .timeout(const Duration(seconds: 20));
 
+      debugPrint('Pexels photos URL: $uri');
       debugPrint('Pexels photos status: ${response.statusCode}');
       debugPrint('Pexels photos response length: ${response.body.length}');
 
@@ -518,10 +596,10 @@ class FreePikService {
   /// It may return a normal Pexels `videos` response, a wrapped `data`
   /// response, or a list containing `video_files` / `videos`.
   static Future<List<PexelsVideoAsset>> searchPexelsVideoAssets(
-    String query, {
-    int page = 1,
-    int limit = 24,
-  }) async {
+      String query, {
+        int page = 1,
+        int limit = 24,
+      }) async {
     try {
       final uri = Uri.parse(pexelsVideosProxyUrl).replace(
         queryParameters: {
@@ -533,16 +611,16 @@ class FreePikService {
 
       final response = await http
           .get(
-            uri,
-            headers: const {
-              'Accept': 'application/json',
-              'Cache-Control': 'no-cache, no-store',
-              'Pragma': 'no-cache',
-            },
-          )
+        uri,
+        headers: const {
+          'Accept': 'application/json',
+          'Cache-Control': 'no-cache, no-store',
+          'Pragma': 'no-cache',
+        },
+      )
           .timeout(const Duration(seconds: 20));
 
-      debugPrint('Pexels videos endpoint: $pexelsVideosProxyUrl');
+      debugPrint('Pexels videos URL: $uri');
       debugPrint('Pexels videos status: ${response.statusCode}');
       debugPrint('Pexels videos response length: ${response.body.length}');
 
@@ -566,9 +644,9 @@ class FreePikService {
         double fileW = 0, fileH = 0;
         final files =
             item['video_files'] ??
-            item['videoFiles'] ??
-            item['files'] ??
-            item['videos'];
+                item['videoFiles'] ??
+                item['files'] ??
+                item['videos'];
 
         if (files is List) {
           final candidates = files.whereType<Map>().toList();
@@ -581,12 +659,12 @@ class FreePikService {
           // Prefer a real mp4/webm URL. Avoid thumbnail/image URLs.
           for (final file in candidates.reversed) {
             final value =
-                (file['link'] ??
-                        file['url'] ??
-                        file['video_url'] ??
-                        file['videoUrl'])
-                    ?.toString()
-                    .trim();
+            (file['link'] ??
+                file['url'] ??
+                file['video_url'] ??
+                file['videoUrl'])
+                ?.toString()
+                .trim();
             if (_isHttpUrl(value) && _looksLikeVideoUrl(value!)) {
               videoUrl = value;
               fileW = double.tryParse('${file['width'] ?? 0}') ?? 0;
@@ -597,13 +675,13 @@ class FreePikService {
         }
 
         final direct =
-            (item['video'] ??
-                    item['video_url'] ??
-                    item['videoUrl'] ??
-                    item['link'] ??
-                    item['url'])
-                ?.toString()
-                .trim();
+        (item['video'] ??
+            item['video_url'] ??
+            item['videoUrl'] ??
+            item['link'] ??
+            item['url'])
+            ?.toString()
+            .trim();
         if (videoUrl == null &&
             _isHttpUrl(direct) &&
             _looksLikeVideoUrl(direct!)) {
@@ -637,15 +715,15 @@ class FreePikService {
         if (thumbnail == null) {
           final pictures =
               item['video_pictures'] ??
-              item['videoPictures'] ??
-              item['pictures'];
+                  item['videoPictures'] ??
+                  item['pictures'];
           if (pictures is List) {
             for (final picture in pictures) {
               if (picture is Map) {
                 final value =
-                    (picture['picture'] ?? picture['url'] ?? picture['image'])
-                        ?.toString()
-                        .trim();
+                (picture['picture'] ?? picture['url'] ?? picture['image'])
+                    ?.toString()
+                    .trim();
                 if (_isHttpUrl(value)) {
                   thumbnail = value;
                   break;
@@ -765,9 +843,9 @@ class FreePikService {
   static bool _looksLikeVideoItem(Map item) {
     final files =
         item['video_files'] ??
-        item['videoFiles'] ??
-        item['files'] ??
-        item['videos'];
+            item['videoFiles'] ??
+            item['files'] ??
+            item['videos'];
     if (files is List && files.isNotEmpty) return true;
 
     for (final key in const ['video', 'video_url', 'videoUrl']) {
@@ -786,10 +864,10 @@ class FreePikService {
   }
 
   static Future<List<String>> searchPexelsVideos(
-    String query, {
-    int page = 1,
-    int limit = 24,
-  }) async {
+      String query, {
+        int page = 1,
+        int limit = 24,
+      }) async {
     final assets = await searchPexelsVideoAssets(
       query,
       page: page,

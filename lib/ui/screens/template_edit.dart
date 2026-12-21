@@ -4717,6 +4717,16 @@ class _EditorViewState extends State<EditorView> {
 
     bool isInitialBackgroundLoading = true;
     bool isInitialVideoLoading = true;
+    bool videoRequestStarted = false;
+
+    const videoChips = <String>[
+      'Abstract',
+      'Loop',
+      'Animation',
+      'Nature',
+      'Technology',
+      'Texture',
+    ];
 
     void fetchImages(String query, void Function(void Function()) setState) {
       final value = query.trim().isEmpty ? 'background' : query.trim();
@@ -4744,6 +4754,28 @@ class _EditorViewState extends State<EditorView> {
       });
     }
 
+    // First time the VIDEOS tab opens: load the default search. When it
+    // returns nothing, select the first chip and load that instead.
+    Future<void> loadInitialVideos(
+      void Function(void Function()) setState,
+    ) async {
+      isInitialVideoLoading = true;
+      await provider.fetchFreePikVideos(videoSearchQuery);
+      if (!sheetOpen) return;
+
+      if (provider.pexelsVideoAssets.isEmpty) {
+        final first = videoChips.first;
+        videoSearchQuery = first;
+        videoSearchController.text = first;
+        setState(() {});
+        await provider.fetchFreePikVideos(first);
+        if (!sheetOpen) return;
+      }
+
+      isInitialVideoLoading = false;
+      setState(() {});
+    }
+
     _showEditorSheet(
       context: context,
       heightFactor: _kBigSheetHeightFactor,
@@ -4761,6 +4793,11 @@ class _EditorViewState extends State<EditorView> {
                   setSheetState(() {});
                 }
               });
+            }
+
+            if (selectedTab == 1 && !videoRequestStarted) {
+              videoRequestStarted = true;
+              Future.microtask(() => loadInitialVideos(setSheetState));
             }
 
             Widget searchBox({required bool forVideos}) {
@@ -5017,12 +5054,6 @@ class _EditorViewState extends State<EditorView> {
             }
 
             Widget videosView() {
-              if (!provider.isVideosLoading &&
-                  provider.pexelsVideoAssets.isEmpty) {
-                Future.microtask(
-                  () => provider.fetchFreePikVideos(videoSearchQuery),
-                );
-              }
               if (provider.isVideosLoading || isInitialVideoLoading) {
                 return const Center(
                   child: CircularProgressIndicator(strokeWidth: 2),
@@ -5237,14 +5268,7 @@ class _EditorViewState extends State<EditorView> {
                         child: ListView(
                           padding: const EdgeInsets.symmetric(horizontal: 6),
                           scrollDirection: Axis.horizontal,
-                          children: [
-                            'Abstract',
-                            'Loop',
-                            'Animation',
-                            'Nature',
-                            'Technology',
-                            'Texture',
-                          ].map(videoChip).toList(),
+                          children: videoChips.map(videoChip).toList(),
                         ),
                       ),
                     ],
