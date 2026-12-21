@@ -223,16 +223,29 @@ class _ConfirmPlanContent extends StatelessWidget {
                     ),
 
                     SizedBox(height: 5),
+                    SizedBox(height: 5),
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        AppText(
-                          "Price",
-                          style: TextStyle(
-                            color: Colors.grey,
-                            fontSize: AppFontSize.fontSize16,
-                            fontWeight: FontWeight.w600,
-                          ),
+                        Row(
+                          children: [
+                            AppText(
+                              "Price ",
+                              style: TextStyle(
+                                color: Colors.grey,
+                                fontSize: AppFontSize.fontSize16,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            AppText(
+                              "(incl. 18% GST)",
+                              style: TextStyle(
+                                color: Colors.grey,
+                                fontSize: AppFontSize.fontSize11,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ],
                         ),
                         AppText(
                           "₹${formatAmount(price)}",
@@ -244,30 +257,6 @@ class _ConfirmPlanContent extends StatelessWidget {
                         ),
                       ],
                     ),
-
-                    SizedBox(height: 5),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        AppText(
-                          "GST (18%)",
-                          style: TextStyle(
-                            color: Colors.grey,
-                            fontSize: AppFontSize.fontSize16,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        AppText(
-                          "₹${formatAmount(gst)}",
-                          style: TextStyle(
-                            color: Colors.black,
-                            fontSize: AppFontSize.fontSize16,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ],
-                    ),
-
                     const Divider(height: 20),
 
                     Row(
@@ -282,7 +271,7 @@ class _ConfirmPlanContent extends StatelessWidget {
                           ),
                         ),
                         AppText(
-                          "₹${formatAmount(total)}",
+                          "₹${formatAmount(price)}",
                           style: TextStyle(
                             color: Colors.black,
                             fontSize: AppFontSize.fontSize16,

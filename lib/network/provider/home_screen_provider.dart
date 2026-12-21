@@ -856,12 +856,36 @@ class HomeScreenProvider extends ChangeNotifier {
     if (!_isSilentRefresh) notifyListeners();
 
     try {
-      final result = await HomeRepository.instance.specialDaysApi(
+      debugPrint('📅 SpecialDays request | range=$range from=$from to=$to');
+
+      var result = await HomeRepository.instance.specialDaysApi(
         range: range,
         from: from,
         to: to,
       );
+
+      // One retry (rate limit 429 / connection reset on the first load).
+      if (!(result.isSuccess && result.data != null) &&
+          request == _specialDaysRequest) {
+        debugPrint(
+          '⚠️ SpecialDays failed, retrying: ${result.error?.message}',
+        );
+        await Future.delayed(const Duration(milliseconds: 1500));
+        if (request != _specialDaysRequest) return;
+        result = await HomeRepository.instance.specialDaysApi(
+          range: range,
+          from: from,
+          to: to,
+        );
+      }
       if (request != _specialDaysRequest) return;
+
+      debugPrint(
+        '📅 SpecialDays result | ok=${result.isSuccess} '
+            'apiSuccess=${result.data?.success} '
+            'events=${result.data?.data.length} '
+            'error=${result.error?.message}',
+      );
 
       if (result.isSuccess && result.data != null) {
         final response = result.data!;
@@ -872,6 +896,11 @@ class HomeScreenProvider extends ChangeNotifier {
             _selectedDates = null;
             _updateAvailableDates();
           }
+          debugPrint(
+            '📅 SpecialDays parsed | events=${_specialDays.length} '
+                'withTemplates=${_specialDays.where((e) => e.templates.isNotEmpty).length} '
+                'availableDates=${_availableDates.length}',
+          );
         } else {
           _specialDays = [];
           if (!preserveCalendarRange) {

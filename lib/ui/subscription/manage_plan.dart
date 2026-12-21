@@ -10,7 +10,7 @@ import '../../network/provider/plan_provider.dart';
 import '../../utils/theme/app.colors.dart';
 import '../../utils/theme/app.fonts.dart';
 import '../shimmer/subscription_shimmer.dart';
-import 'invoice_screen.dart';
+
 
 class ManagePlanScreen extends StatelessWidget {
   final bool openCancelSheet;
@@ -57,6 +57,36 @@ class _ManagePlanViewState extends State<_ManagePlanView> {
   }
 
   // ============================================================
+  // FIRST NON-EMPTY / NON-ZERO VALUE FROM A MAP
+  // ============================================================
+
+  String _firstValid(Map? m, List<String> keys) {
+    if (m == null) return "";
+    for (final k in keys) {
+      final v = m[k]?.toString().trim() ?? "";
+      if (v.isNotEmpty && v != "0" && v != "0.0" && v != "0.00") return v;
+    }
+    return "";
+  }
+
+  String _formatPrice(String v) {
+    final d = double.tryParse(v);
+    if (d == null) return v;
+    return d % 1 == 0 ? d.toStringAsFixed(0) : d.toStringAsFixed(2);
+  }
+
+  int? _planDays(Map? sub) {
+    try {
+      final start = DateTime.parse(sub?["starts_at"].toString() ?? "");
+      final end = DateTime.parse(sub?["ends_at"].toString() ?? "");
+      final days = (end.difference(start).inHours / 24).round();
+      return days > 0 ? days : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  // ============================================================
   // DATE FORMAT
   // ============================================================
 
@@ -66,7 +96,7 @@ class _ManagePlanViewState extends State<_ManagePlanView> {
     }
 
     try {
-      final parsed = DateTime.parse(date);
+      final parsed = DateTime.parse(date).toLocal();
 
       return "${parsed.day.toString().padLeft(2, '0')} "
           "${_monthName(parsed.month)} "
@@ -420,21 +450,44 @@ class _ManagePlanViewState extends State<_ManagePlanView> {
         ? plan["name"]?.toString() ?? "Premium"
         : "Premium";
 
-    final billingPrice = billing is Map
-        ? billing["price"]?.toString() ?? "0"
-        : "0";
+    final Map? billingMap = billing is Map ? billing : null;
+    final Map? subMap = subscription is Map ? subscription : null;
 
-    final billingCycle = billing is Map
-        ? billing["cycle"]?.toString() ?? "monthly"
-        : "monthly";
+    // Access pass has no "billing" object (billing: null) - use the
+    // subscription data (amount_paid, starts_at, ends_at) instead.
+    final String billingPriceValue = billingMap != null
+        ? _firstValid(billingMap, ["discounted_price", "price", "amount"])
+        : _firstValid(subMap, ["amount_paid"]);
+    final billingPrice = billingPriceValue.isEmpty
+        ? "0"
+        : _formatPrice(billingPriceValue);
 
-    final currency = billing is Map
+    String billingCycle = "monthly";
+    if (billingMap != null) {
+      final c = _firstValid(billingMap, [
+        "duration_label",
+        "durationLabel",
+        "cycle",
+        "billing_cycle",
+      ]);
+      if (c.isNotEmpty) billingCycle = c;
+    } else {
+      final days = _planDays(subMap);
+      if (days != null) billingCycle = days == 1 ? "1 Day" : "$days Days";
+    }
+
+    billing is Map
         ? billing["currency"]?.toString() ?? "INR"
         : "INR";
 
-    final renewalDate = period is Map ? period["end"]?.toString() : null;
+    // Access pass: real end date is subscription.ends_at
+    // (period.end is the 1-month default and is wrong for it).
+    final String? subEndsAt = subMap?["ends_at"]?.toString();
+    final renewalDate = (subEndsAt != null && subEndsAt.isNotEmpty)
+        ? subEndsAt
+        : (period is Map ? period["end"]?.toString() : null);
 
-    final subscriptionStatus = subscription is Map
+    subscription is Map
         ? subscription["status"]?.toString() ?? "active"
         : "active";
 
@@ -490,9 +543,9 @@ class _ManagePlanViewState extends State<_ManagePlanView> {
                           ),
                         ),
                         AppText(
-                          "₹$currency $billingPrice/$billingCycle"
-                              .replaceAll("nthly", "")
-                              .replaceAll("INR", ""),
+                          "₹$billingPrice/$billingCycle"
+                              .replaceAll("monthly", "mo")
+                              .replaceAll("annual", "yr"),
                           style: TextStyle(
                             fontSize: AppFontSize.fontSize18,
                             fontWeight: FontWeight.w700,
@@ -504,7 +557,7 @@ class _ManagePlanViewState extends State<_ManagePlanView> {
                     const SizedBox(height: 2),
                     AppText(
                       "${billingCycle[0].toUpperCase()}${billingCycle.substring(1)} "
-                          "Plan - Renewal on ${_formatDate(renewalDate)}",
+                          "Plan - ${autoRenew ? "Renewal on" : "Expires on"} ${_formatDate(renewalDate)}",
                       style: TextStyle(
                           fontSize: AppFontSize.fontSize13,
                           fontWeight: FontWeight.w400,

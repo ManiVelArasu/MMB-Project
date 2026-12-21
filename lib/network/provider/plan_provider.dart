@@ -499,7 +499,7 @@ class PlanProvider extends ChangeNotifier {
       }
 
       final data = response["data"];
-
+      debugPrint("MY SUBSCRIPTION RESPONSE: $subscriptionData");
       if (data is! Map<String, dynamic>) {
         _subscriptionError = "Subscription data not available";
         return false;

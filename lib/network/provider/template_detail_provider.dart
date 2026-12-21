@@ -30,7 +30,8 @@ class TemplateDetailProvider extends ChangeNotifier {
   }
 
   // ---------------- BOTTOM TAB ----------------
-  int _selectedIndex = 0;
+  // 0 = image, 1 = video, 2 = all (default: show everything)
+  int _selectedIndex = 2;
   int get selectedIndex => _selectedIndex;
   void setSelectedIndex(int index) {
     _selectedIndex = index;
