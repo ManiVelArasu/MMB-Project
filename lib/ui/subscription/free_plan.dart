@@ -658,6 +658,8 @@ class _ReviewOrderDialogState extends State<ReviewOrderDialog> {
 
   @override
   Widget build(BuildContext context) {
+    const double totalAmount = 10.0; // 18% GST included
+
     // Loading-la irukkumpothu back button / outside tap work aagadhu.
     return PopScope(
       canPop: !_isLoading,
@@ -733,17 +735,22 @@ class _ReviewOrderDialogState extends State<ReviewOrderDialog> {
                 SizedBox(height: 16.h),
 
                 _sectionTitle('PAYMENT SUMMARY'),
-                _summaryRow('Subtotal', '₹10.00'),
-                _summaryRow('GST (18%)', '₹1.80'),
-                _summaryRow('Total Payable', '₹11.80', isBold: true),
-
+                _summaryRow(
+                  'Subtotal (incl. 18% GST)',
+                  '₹${totalAmount.toStringAsFixed(2)}', // ₹10.00
+                ),
+                _summaryRow(
+                  'Total Payable',
+                  '₹${totalAmount.toStringAsFixed(2)}', // ₹10.00
+                  isBold: true,
+                ),
                 SizedBox(height: 14.h),
 
                 /*_sectionTitle('BILLING DETAILS'),
-                _summaryRow('Business Name', 'testing'),
-                _summaryRow('Mobile', '+919789575284'),
+              _summaryRow('Business Name', 'testing'),
+              _summaryRow('Mobile', '+919789575284'),
 
-                SizedBox(height: 14.h),*/
+              SizedBox(height: 14.h),*/
                 SizedBox(
                   width: double.infinity,
                   height: 38.h,
@@ -797,7 +804,6 @@ class _ReviewOrderDialogState extends State<ReviewOrderDialog> {
       ),
     );
   }
-
   Future<void> _startPayment() async {
     if (_isLoading) return;
     _setLoading(true);
