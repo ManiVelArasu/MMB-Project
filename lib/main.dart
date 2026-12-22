@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:mmb_app/component/app_update_service.dart';
+import 'package:mmb_app/component/bottom_navigation.dart';
 import 'package:mmb_app/network/provider/search_provider.dart';
 import 'package:mmb_app/theme/app_theme.dart';
 import 'package:mmb_app/utils/routes.dart';
@@ -184,6 +185,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
             builder: (context, themeProvider, child) {
               return MaterialApp(
                 navigatorKey: AppToast.navigatorKey,
+                navigatorObservers: [routeObserver],
                 debugShowCheckedModeBanner: false,
                 title: 'MMB',
                 theme: AppTheme.lightTheme,

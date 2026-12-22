@@ -18,6 +18,10 @@ import '../ui/screens/nearme_screen.dart';
 import '../ui/screens/profile_screen.dart';
 import '../ui/screens/theme_screen.dart';
 
+/// Add this to MaterialApp.navigatorObservers.
+final RouteObserver<PageRoute<dynamic>> routeObserver =
+RouteObserver<PageRoute<dynamic>>();
+
 class CustomBottomNavScreen extends StatelessWidget {
   const CustomBottomNavScreen({super.key});
 
@@ -282,7 +286,7 @@ class RunningRing extends StatefulWidget {
 }
 
 class _RunningRingState extends State<RunningRing>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, RouteAware {
   late final AnimationController _controller = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 1500), // speed
@@ -295,6 +299,19 @@ class _RunningRingState extends State<RunningRing>
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final route = ModalRoute.of(context);
+    if (route is PageRoute) routeObserver.subscribe(this, route);
+  }
+
+  /// Called when the screen above is closed and this one is visible again.
+  @override
+  void didPopNext() {
+    if (widget.active) _controller.forward(from: 0);
+  }
+
+  @override
   void didUpdateWidget(RunningRing oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.active == oldWidget.active) return;
@@ -303,6 +320,7 @@ class _RunningRingState extends State<RunningRing>
 
   @override
   void dispose() {
+    routeObserver.unsubscribe(this);
     _controller.dispose();
     super.dispose();
   }
