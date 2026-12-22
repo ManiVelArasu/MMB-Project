@@ -54,7 +54,10 @@ class BusinessCategoryChooseViewScreen extends StatelessWidget {
               const SizedBox(height: 8),
               AppText(
                 "Find the category that best matches your business.",
-                style: TextStyle(fontSize: AppFontSize.fontSize18, color: Colors.grey.shade600),
+                style: TextStyle(
+                  fontSize: AppFontSize.fontSize18,
+                  color: Colors.grey.shade600,
+                ),
               ),
 
               const SizedBox(height: 20),
@@ -191,7 +194,7 @@ class BusinessCategoryChooseViewScreen extends StatelessWidget {
     return Column(
       children: [
         const SizedBox(height: 4),
-         AppText(
+        AppText(
           "Can't find your business type?",
           textAlign: TextAlign.center,
           style: TextStyle(
@@ -201,7 +204,7 @@ class BusinessCategoryChooseViewScreen extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 8),
-        AppText(
+        /*  AppText(
           "Choose Other and enter your business type. We'll review new "
           "requests and continuously expand our industry database to "
           "improve template recommendations.",
@@ -246,7 +249,7 @@ class BusinessCategoryChooseViewScreen extends StatelessWidget {
               ),
             ),
           ),
-        ],
+        ],*/
       ],
     );
   }

@@ -6732,7 +6732,14 @@ class _EditorViewState extends State<EditorView> {
             ),
             canvas: RepaintBoundary(
               key: _canvasKey,
-              child: AspectRatio(
+              // Phone font size / display size settings must not change the
+              // poster text. Text is measured at scale 1.0, so render at 1.0.
+              child: MediaQuery(
+                data: MediaQuery.of(context).copyWith(
+                  textScaler: TextScaler.noScaling,
+                  boldText: false,
+                ),
+                child: AspectRatio(
                 aspectRatio: aspectRatio,
                 child: Container(
                   decoration: BoxDecoration(color: provider.backgroundColor),
@@ -7003,6 +7010,7 @@ class _EditorViewState extends State<EditorView> {
                     },
                   ),
                 ),
+              ),
               ),
             ),
           ),

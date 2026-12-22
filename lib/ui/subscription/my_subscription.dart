@@ -214,7 +214,7 @@ class _MySubscriptionView extends StatelessWidget {
 
             final plan =
                 data["plan"] as Map<String, dynamic>? ??
-                (passedPlan is Map<String, dynamic> ? passedPlan : {});
+                    (passedPlan is Map<String, dynamic> ? passedPlan : {});
 
             final billing = data["billing"] as Map<String, dynamic>? ?? {};
 
@@ -241,13 +241,19 @@ class _MySubscriptionView extends StatelessWidget {
             final paymentMethodDetail =
                 subscription["payment_method_detail"]?.toString() ?? "";
 
-            final renewsOn =
-                subscription["renews_on"]?.toString() ??
-                period["end"]?.toString();
-
             final endDate =
                 subscription["ends_at"]?.toString() ??
-                period["end"]?.toString();
+                    period["end"]?.toString();
+
+            // renews_on is null for access pass -> use ends_at
+            // (period.end is the 1-month default and is wrong for it).
+            final String? renewsOnRaw = subscription["renews_on"]?.toString();
+            final String? renewsOn =
+            (renewsOnRaw != null &&
+                renewsOnRaw.trim().isNotEmpty &&
+                renewsOnRaw.toLowerCase() != "null")
+                ? renewsOnRaw
+                : endDate;
 
             final daysRemaining = _daysRemaining(endDate);
 
@@ -261,8 +267,14 @@ class _MySubscriptionView extends StatelessWidget {
 
             final bool isSubscriptionCancelled =
                 renewalCancelledAt != null &&
-                renewalCancelledAt.toString().trim().isNotEmpty &&
-                renewalCancelledAt.toString().toLowerCase() != "null";
+                    renewalCancelledAt.toString().trim().isNotEmpty &&
+                    renewalCancelledAt.toString().toLowerCase() != "null";
+
+            debugPrint(
+              '🧾 SUB STATE | status=$status auto_renew=${subscription["auto_renew"]} '
+                  'renewal_cancelled_at=$renewalCancelledAt cancelled=$isSubscriptionCancelled '
+                  'ends_at=${subscription["ends_at"]} renews_on=${subscription["renews_on"]}',
+            );
 
             // ==================================================
             // PROGRESS
@@ -301,32 +313,34 @@ class _MySubscriptionView extends StatelessWidget {
                 _buildHeader(context, hideBackButton: hideBackButton),
 
                 Expanded(
+                  // Plan cancelled (renewal_cancelled_at set) -> cancelled
+                  // design. Auto-pay simply OFF -> normal design.
                   child: isSubscriptionCancelled
                       ? _buildCancelledSubscriptionView(
-                          context: context,
-                          planName: planName,
-                          endDate: endDate,
-                          features: features,
-                          passedPlan: passedPlan,
-                        )
+                    context: context,
+                    planName: planName,
+                    endDate: endDate,
+                    features: features,
+                    passedPlan: passedPlan,
+                  )
                       : _buildActiveSubscriptionView(
-                          context: context,
-                          provider: provider,
-                          planName: planName,
-                          status: status,
-                          autoRenew: autoRenew,
-                          paymentGateway: paymentGateway,
-                          paymentMethod: paymentMethod,
-                          paymentMethodDetail: paymentMethodDetail,
-                          renewsOn: renewsOn,
-                          endDate: endDate,
-                          daysRemaining: daysRemaining,
-                          featuresText: featuresText,
-                          progress: progress,
-                          billing: billing,
-                          subscription: subscription,
-                          passedPlan: passedPlan,
-                        ),
+                    context: context,
+                    provider: provider,
+                    planName: planName,
+                    status: status,
+                    autoRenew: autoRenew,
+                    paymentGateway: paymentGateway,
+                    paymentMethod: paymentMethod,
+                    paymentMethodDetail: paymentMethodDetail,
+                    renewsOn: renewsOn,
+                    endDate: endDate,
+                    daysRemaining: daysRemaining,
+                    featuresText: featuresText,
+                    progress: progress,
+                    billing: billing,
+                    subscription: subscription,
+                    passedPlan: passedPlan,
+                  ),
                 ),
               ],
             );
@@ -386,7 +400,7 @@ class _MySubscriptionView extends StatelessWidget {
                 Navigator.pushNamedAndRemoveUntil(
                   context,
                   "/CustomBottomNavScreen",
-                  (route) => false,
+                      (route) => false,
                 );
               },
               child: Container(
@@ -470,7 +484,7 @@ class _MySubscriptionView extends StatelessWidget {
                 // END DATE
                 AppText(
                   "$planName access ends "
-                  "$formattedEndDate",
+                      "$formattedEndDate",
                   style:  TextStyle(
                     color: Colors.white,
                     fontSize: AppFontSize.fontSize17,
@@ -482,10 +496,10 @@ class _MySubscriptionView extends StatelessWidget {
 
                 AppText(
                   "You won't be charged again. "
-                  "$planName features stay active "
-                  "until your current cycle ends, "
-                  "then your account moves to "
-                  "the Free plan.",
+                      "$planName features stay active "
+                      "until your current cycle ends, "
+                      "then your account moves to "
+                      "the Free plan.",
                   style:  TextStyle(
                     color: Colors.white,
                     fontSize: AppFontSize.fontSize12,
@@ -513,7 +527,7 @@ class _MySubscriptionView extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                 AppText(
+                AppText(
                   "What's included",
                   style: TextStyle(
                     color: Color(0xFF171A2B),
@@ -564,11 +578,8 @@ class _MySubscriptionView extends StatelessWidget {
             height: 53,
             child: ElevatedButton(
               onPressed: () {
-                Navigator.pushNamed(
-                  context,
-                  "/PlanDetailScreen",
-                  arguments: {"reactivate": true, "planName": planName},
-                );
+                // Reactivate -> plans screen (no arguments needed).
+                Navigator.pushNamed(context, "/FreePlanScreen");
               },
               style: ElevatedButton.styleFrom(
                 backgroundColor: const Color(0xFFFF2027),
@@ -741,7 +752,8 @@ class _MySubscriptionView extends StatelessWidget {
                 AppText(
                   autoRenew
                       ? "Your plan will automatically renew next month."
-                      : "Automatic renewal is turned off.",
+                      : "Auto-pay is off. Your plan stays active until "
+                      "${_formatDate(endDate)}, then moves to the Free plan.",
                   style: TextStyle(
                     color: Color(0xFF59545D),
                     fontSize: AppFontSize.fontSize14,
@@ -835,7 +847,7 @@ class _MySubscriptionView extends StatelessWidget {
                     const SizedBox(height: 1),
 
                     AppText(
-                      "TILL RENEWAL",
+                      autoRenew ? "TILL RENEWAL" : "TILL EXPIRY",
                       style: TextStyle(
                         color: Color(0xFF666666),
                         fontSize: AppFontSize.fontSize10,
@@ -864,7 +876,10 @@ class _MySubscriptionView extends StatelessWidget {
             ),
             child: Column(
               children: [
-                _detailRow(title: "Renews on", value: _formatDate(renewsOn)),
+                _detailRow(
+                  title: autoRenew ? "Renews on" : "Expires on",
+                  value: _formatDate(autoRenew ? renewsOn : endDate),
+                ),
 
                 const SizedBox(height: 16),
 
@@ -881,7 +896,7 @@ class _MySubscriptionView extends StatelessWidget {
                   value: paymentGateway.isEmpty
                       ? paymentMethod
                       : "${_capitalize(paymentGateway)} • "
-                            "${paymentMethod.toUpperCase()}",
+                      "${paymentMethod.toUpperCase()}",
                 ),
 
                 /*if (paymentMethodDetail.isNotEmpty) ...[
@@ -948,24 +963,27 @@ class _MySubscriptionView extends StatelessWidget {
             },
           ),
 
-          const SizedBox(height: 10),
+          // Nothing to cancel when auto-pay is already off.
+          if (autoRenew) ...[
+            const SizedBox(height: 10),
 
-          // ==================================================
-          // CANCEL RENEWAL
-          // ==================================================
-          _buildActionButton(
-            title: "CANCEL RENEWAL",
-            backgroundColor: Colors.white,
-            borderColor: const Color(0xFF171A2B),
-            textColor: const Color(0xFF171A2B),
-            onTap: () {
-              Navigator.pushNamed(
-                context,
-                "/ManagePlanScreen",
-                arguments: {"openCancelSheet": true},
-              );
-            },
-          ),
+            // ==================================================
+            // CANCEL RENEWAL
+            // ==================================================
+            _buildActionButton(
+              title: "CANCEL RENEWAL",
+              backgroundColor: Colors.white,
+              borderColor: const Color(0xFF171A2B),
+              textColor: const Color(0xFF171A2B),
+              onTap: () {
+                Navigator.pushNamed(
+                  context,
+                  "/ManagePlanScreen",
+                  arguments: {"openCancelSheet": true},
+                );
+              },
+            ),
+          ],
         ],
       ),
     );

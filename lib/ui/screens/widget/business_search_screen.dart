@@ -207,7 +207,7 @@ class BusinessCategoryChooseSearchViewScreen extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 8),
-        AppText(
+       /* AppText(
           "Choose Other and enter your business type. We'll review new "
           "requests and continuously expand our industry database to "
           "improve template recommendations.",
@@ -252,7 +252,7 @@ class BusinessCategoryChooseSearchViewScreen extends StatelessWidget {
               ),
             ),
           ),
-        ],
+        ],*/
       ],
     );
   }

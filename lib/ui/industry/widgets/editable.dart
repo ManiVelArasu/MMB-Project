@@ -67,7 +67,7 @@ class EditableItemWidget extends StatelessWidget {
     return Selector<EditorProvider, _ItemViewState>(
       selector: (_, provider) {
         final currentItem = provider.items.firstWhere(
-          (e) => e.id == item.id,
+              (e) => e.id == item.id,
           orElse: () => item,
         );
         return _ItemViewState(
@@ -135,9 +135,9 @@ class EditableItemWidget extends StatelessWidget {
             .toLowerCase();
         final isTextItem =
             normalizedItemType == 'text' ||
-            normalizedItemType == 'textbox' ||
-            normalizedItemType == 'i-text' ||
-            normalizedItemType == 'itext';
+                normalizedItemType == 'textbox' ||
+                normalizedItemType == 'i-text' ||
+                normalizedItemType == 'itext';
 
         // Text is sized from its real measured layout (same helper the
         // selection overlay uses) so the rotation pivot, the blue box and the
@@ -170,7 +170,7 @@ class EditableItemWidget extends StatelessWidget {
         // Hit-test scale: visibleAt receives PRE-scale layout coordinates,
         // while isVisibleAt expects POST-scale ones (it divides by scale).
         final hitScale =
-            currentItem.scale.isFinite && currentItem.scale.abs() > 0
+        currentItem.scale.isFinite && currentItem.scale.abs() > 0
             ? currentItem.scale.clamp(0.01, 10.0).toDouble()
             : 1.0;
 
@@ -187,10 +187,10 @@ class EditableItemWidget extends StatelessWidget {
             visibleAt: isBackground
                 ? null
                 : (p) => EditableItemWidget.isVisibleAt(
-                    currentItem,
-                    provider,
-                    p * hitScale,
-                  ),
+              currentItem,
+              provider,
+              p * hitScale,
+            ),
             child: RawGestureDetector(
               behavior: HitTestBehavior.opaque,
               // Press-and-drag moves the item directly (selects it first), so
@@ -199,47 +199,47 @@ class EditableItemWidget extends StatelessWidget {
               gestures: (isBackground || (softBackground && !isSelected))
                   ? const <Type, GestureRecognizerFactory>{}
                   : <Type, GestureRecognizerFactory>{
-                      EagerPanRecognizer:
-                          GestureRecognizerFactoryWithHandlers<
-                            EagerPanRecognizer
-                          >(() => EagerPanRecognizer(), (r) {
-                            r
-                              ..onStart = (down) {
-                                if (!isSelected) {
-                                  onItemSelected(
-                                    currentItem.type ?? '',
-                                    currentItem.id!,
-                                  );
-                                }
-                                final id = currentItem.id ?? '';
-                                final idx = provider.items.indexWhere(
-                                  (e) => e.id == id,
-                                );
-                                if (idx < 0) return;
-                                r.anchor = provider.items[idx].position;
-                                final box = context.findRenderObject();
-                                double k = 1.0;
-                                if (box is RenderBox && box.attached) {
-                                  k = box
-                                      .getTransformTo(null)
-                                      .getMaxScaleOnAxis();
-                                }
-                                if (!k.isFinite || k <= 0) k = 1.0;
-                                r.scale = k;
-                              }
-                              ..onUpdate = (position) {
-                                final id = currentItem.id ?? '';
-                                provider.updateItemTransform(
-                                  id,
-                                  position:
-                                      r.anchor +
-                                      (position - r.downPosition) / r.scale,
-                                  clampToFrame: false,
-                                );
-                              }
-                              ..onEnd = () => provider.commitTransform();
-                          }),
-                    },
+                EagerPanRecognizer:
+                GestureRecognizerFactoryWithHandlers<
+                    EagerPanRecognizer
+                >(() => EagerPanRecognizer(), (r) {
+                  r
+                    ..onStart = (down) {
+                      if (!isSelected) {
+                        onItemSelected(
+                          currentItem.type ?? '',
+                          currentItem.id!,
+                        );
+                      }
+                      final id = currentItem.id ?? '';
+                      final idx = provider.items.indexWhere(
+                            (e) => e.id == id,
+                      );
+                      if (idx < 0) return;
+                      r.anchor = provider.items[idx].position;
+                      final box = context.findRenderObject();
+                      double k = 1.0;
+                      if (box is RenderBox && box.attached) {
+                        k = box
+                            .getTransformTo(null)
+                            .getMaxScaleOnAxis();
+                      }
+                      if (!k.isFinite || k <= 0) k = 1.0;
+                      r.scale = k;
+                    }
+                    ..onUpdate = (position) {
+                      final id = currentItem.id ?? '';
+                      provider.updateItemTransform(
+                        id,
+                        position:
+                        r.anchor +
+                            (position - r.downPosition) / r.scale,
+                        clampToFrame: false,
+                      );
+                    }
+                    ..onEnd = () => provider.commitTransform();
+                }),
+              },
               child: GestureDetector(
                 // Whole text box is tappable (not only the glyph pixels).
                 behavior: HitTestBehavior.opaque,
@@ -255,8 +255,8 @@ class EditableItemWidget extends StatelessWidget {
                   }
                   debugPrint(
                     'TAP item id=${currentItem.id} type=${currentItem.type} '
-                    'bg=$isBackground pos=${currentItem.position} '
-                    'size=${currentItem.width}x${currentItem.height}',
+                        'bg=$isBackground pos=${currentItem.position} '
+                        'size=${currentItem.width}x${currentItem.height}',
                   );
                   if (!isSelected) {
                     onItemSelected(currentItem.type ?? '', currentItem.id!);
@@ -351,11 +351,11 @@ class EditableItemWidget extends StatelessWidget {
                 children: [
                   state.clipEditing
                       ? Opacity(
-                          opacity: 0.35,
-                          child: IgnorePointer(
-                            child: buildItemWidget(ghost: true),
-                          ),
-                        )
+                    opacity: 0.35,
+                    child: IgnorePointer(
+                      child: buildItemWidget(ghost: true),
+                    ),
+                  )
                       : const SizedBox.shrink(),
                   itemWidget,
                 ],
@@ -378,11 +378,11 @@ class EditableItemWidget extends StatelessWidget {
               children: [
                 state.clipEditing
                     ? Opacity(
-                        opacity: 0.35,
-                        child: IgnorePointer(
-                          child: buildItemWidget(ghost: true),
-                        ),
-                      )
+                  opacity: 0.35,
+                  child: IgnorePointer(
+                    child: buildItemWidget(ghost: true),
+                  ),
+                )
                     : const SizedBox.shrink(),
                 clipped,
               ],
@@ -399,10 +399,10 @@ class EditableItemWidget extends StatelessWidget {
   /// Items that are not plain images, are still loading, are clipped or masked
   /// answer true (bounding-box behaviour), so nothing becomes unselectable.
   static bool isVisibleAt(
-    EditorItem item,
-    EditorProvider provider,
-    Offset relToPosition,
-  ) {
+      EditorItem item,
+      EditorProvider provider,
+      Offset relToPosition,
+      ) {
     if ((item.type ?? '') != 'image') return true;
     final id = item.id ?? '';
     // Stand-alone mask layer: the whole box is easy to grab.
@@ -475,10 +475,10 @@ class EditableItemWidget extends StatelessWidget {
   /// tight to the web font's metrics, so with Flutter's font a word can be a
   /// few px wider than the box and would be split mid-word ("0 / 3").
   static double effectiveWrapWidth(
-    EditorItem item,
-    EditorProvider provider,
-    double boxWidth,
-  ) {
+      EditorItem item,
+      EditorProvider provider,
+      double boxWidth,
+      ) {
     final style = buildTextStyle(item, provider);
     double longest = 0;
     for (final w in (item.text ?? '').split(RegExp(r'\s+'))) {
@@ -490,6 +490,48 @@ class EditableItemWidget extends StatelessWidget {
       )..layout();
       if (p.width > longest) longest = p.width;
     }
+
+    // A line that fitted in ONE line on the web editor must stay one line.
+    // Fabric's box width is tight to the web font; Flutter's glyphs can be a
+    // few % wider, which pushed the last word onto a 2nd line. If the widest
+    // line is only slightly wider than the box (font metric difference, not a
+    // real wrap), widen the box to that line instead of wrapping.
+    double naturalLine = 0;
+    for (final line in (item.text ?? '').split(RegExp(r'\r\n|\n|\r'))) {
+      if (line.isEmpty) continue;
+      final p = TextPainter(
+        text: TextSpan(text: line, style: style),
+        textDirection: TextDirection.ltr,
+        maxLines: 1,
+      )..layout();
+      if (p.width > naturalLine) naturalLine = p.width;
+    }
+    // The web editor tells us how many lines it really drew: Fabric's saved
+    // height = lines * fontSize * lineHeight * 1.13. One line there means one
+    // line here, even if Flutter's font is noticeably wider (up to 25%).
+    var webSingleLine = false;
+    try {
+      final raw = provider.templateRawObject(item.id ?? '');
+      final text = item.text ?? '';
+      if (raw != null &&
+          !provider.isTextWrapped(item.id ?? '') &&
+          !text.contains('\n') &&
+          !text.contains('\r')) {
+        double n(dynamic v, double d) =>
+            v is num ? v.toDouble() : double.tryParse('$v') ?? d;
+        final rawH = n(raw['height'], 0);
+        final rawFs = n(raw['fontSize'], 0);
+        final rawLh = n(raw['lineHeight'], 1.16);
+        if (rawH > 0 && rawFs > 0 && rawLh > 0) {
+          final lines = rawH / (rawFs * rawLh * 1.13);
+          webSingleLine = lines < 1.5;
+        }
+      }
+    } catch (_) {}
+    final tolerance = webSingleLine ? 1.25 : 1.06;
+    if (naturalLine > 0 && naturalLine <= boxWidth * tolerance + 2.0) {
+      return math.max(boxWidth, naturalLine + 1.0);
+    }
     return math.max(boxWidth, longest + 1.0);
   }
 
@@ -498,11 +540,11 @@ class EditableItemWidget extends StatelessWidget {
   /// [widthOverride] lets a resize gesture ask "how tall would it be at this
   /// wrap width?" before committing it.
   static Size measureTextBox(
-    EditorItem item,
-    EditorProvider provider, {
-    double? widthOverride,
-    bool forceWrap = false,
-  }) {
+      EditorItem item,
+      EditorProvider provider, {
+        double? widthOverride,
+        bool forceWrap = false,
+      }) {
     // Curved text: the box must wrap the whole arc, not the flat text.
     final fx = provider.textEffect(item.id ?? '');
     if (fx.type == TextEffectType.curve) {
@@ -535,19 +577,19 @@ class EditableItemWidget extends StatelessWidget {
   }
 
   static Widget buildStandaloneMediaContent(
-    BuildContext context,
-    EditorItem item,
-  ) {
+      BuildContext context,
+      EditorItem item,
+      ) {
     final widget = EditableItemWidget(item: item, onItemSelected: (_, __) {});
     return widget._buildItemContent(item, context, isBackground: true);
   }
 
   static Future<void> showTextEditor(
-    BuildContext context,
-    EditorProvider provider,
-    String itemId,
-    String initialText,
-  ) async {
+      BuildContext context,
+      EditorProvider provider,
+      String itemId,
+      String initialText,
+      ) async {
     final matchingItems = provider.items.where((e) => e.id == itemId);
 
     if (itemId.isEmpty || matchingItems.isEmpty) {
@@ -753,7 +795,7 @@ class EditableItemWidget extends StatelessWidget {
   List<double> _mixMatrices(List<double> a, List<double> b, double amount) {
     return List<double>.generate(
       20,
-      (i) => a[i] + (b[i] - a[i]) * amount,
+          (i) => a[i] + (b[i] - a[i]) * amount,
       growable: false,
     );
   }
@@ -1040,11 +1082,11 @@ class EditableItemWidget extends StatelessWidget {
   }
 
   Widget _buildItemContent(
-    EditorItem item,
-    BuildContext context, {
-    bool isBackground = false,
-    bool skipMask = false,
-  }) {
+      EditorItem item,
+      BuildContext context, {
+        bool isBackground = false,
+        bool skipMask = false,
+      }) {
     if (item.type == 'video') {
       // EDIT MASK ghost: NEVER start a second video player (two decoders of
       // the same clip exhausted the Java heap -> app closed). A plain faded
@@ -1131,51 +1173,51 @@ class EditableItemWidget extends StatelessWidget {
           cleanSource.endsWith('.svg') || cleanSource.endsWith('.svgz');
       final image = isHttp && isSvgUrl
           ? _FallbackNetworkImage(
-              url: source,
-              fit: isBackground ? BoxFit.cover : BoxFit.fill,
-            )
+        url: source,
+        fit: isBackground ? BoxFit.cover : BoxFit.fill,
+      )
           : isHttp
           ? Image.network(
-              source,
-              // Per-image loader while this image downloads.
-              loadingBuilder: (context, child, progress) {
-                if (progress == null) return child;
-                final total = progress.expectedTotalBytes;
-                return _ItemImageLoader(
-                  progress: total != null && total > 0
-                      ? progress.cumulativeBytesLoaded / total
-                      : null,
-                );
-              },
-              fit: isBackground ? BoxFit.cover : BoxFit.fill,
-              width: double.infinity,
-              height: double.infinity,
-              // Native decoder failed (SVG / AVIF / HEIC / odd encoding):
-              // fetch the bytes ourselves and render them another way.
-              errorBuilder: (_, error, stackTrace) {
-                return _FallbackNetworkImage(
-                  url: source,
-                  fit: isBackground ? BoxFit.cover : BoxFit.fill,
-                );
-              },
-            )
+        source,
+        // Per-image loader while this image downloads.
+        loadingBuilder: (context, child, progress) {
+          if (progress == null) return child;
+          final total = progress.expectedTotalBytes;
+          return _ItemImageLoader(
+            progress: total != null && total > 0
+                ? progress.cumulativeBytesLoaded / total
+                : null,
+          );
+        },
+        fit: isBackground ? BoxFit.cover : BoxFit.fill,
+        width: double.infinity,
+        height: double.infinity,
+        // Native decoder failed (SVG / AVIF / HEIC / odd encoding):
+        // fetch the bytes ourselves and render them another way.
+        errorBuilder: (_, error, stackTrace) {
+          return _FallbackNetworkImage(
+            url: source,
+            fit: isBackground ? BoxFit.cover : BoxFit.fill,
+          );
+        },
+      )
           : Image.file(
-              File(
-                source.startsWith('file://')
-                    ? source.replaceFirst('file://', '')
-                    : source,
-              ),
-              frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
-                if (wasSynchronouslyLoaded || frame != null) return child;
-                return const _ItemImageLoader();
-              },
-              fit: isBackground ? BoxFit.cover : BoxFit.fill,
-              width: double.infinity,
-              height: double.infinity,
-              errorBuilder: (_, error, stackTrace) {
-                return const SizedBox.shrink();
-              },
-            );
+        File(
+          source.startsWith('file://')
+              ? source.replaceFirst('file://', '')
+              : source,
+        ),
+        frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
+          if (wasSynchronouslyLoaded || frame != null) return child;
+          return const _ItemImageLoader();
+        },
+        fit: isBackground ? BoxFit.cover : BoxFit.fill,
+        width: double.infinity,
+        height: double.infinity,
+        errorBuilder: (_, error, stackTrace) {
+          return const SizedBox.shrink();
+        },
+      );
 
       final provider = context.read<EditorProvider>();
       final id = item.id ?? '';
@@ -1272,10 +1314,10 @@ class EditableItemWidget extends StatelessWidget {
         final outlineRaw = provider.templateRawObject(id);
         final outlineClip = provider.imageClipPath(id);
         final CustomClipper<Path>? outlineShape =
-            (outlineRaw != null &&
-                outlineClip != null &&
-                outlineClip['inverted'] != true &&
-                outlineClip['absolutePositioned'] != true)
+        (outlineRaw != null &&
+            outlineClip != null &&
+            outlineClip['inverted'] != true &&
+            outlineClip['absolutePositioned'] != true)
             ? _FabricClipPathClipper(outlineRaw, outlineClip)
             : null;
         return SizedBox.expand(
@@ -1501,9 +1543,9 @@ class _PaintOnlyClipPath extends SingleChildRenderObjectWidget {
 
   @override
   void updateRenderObject(
-    BuildContext context,
-    covariant _RenderPaintOnlyClipPath renderObject,
-  ) {
+      BuildContext context,
+      covariant _RenderPaintOnlyClipPath renderObject,
+      ) {
     renderObject.clipper = clipper;
   }
 }
@@ -1540,9 +1582,9 @@ class _MinTouchTarget extends SingleChildRenderObjectWidget {
 
   @override
   void updateRenderObject(
-    BuildContext context,
-    covariant _RenderMinTouchTarget renderObject,
-  ) {
+      BuildContext context,
+      covariant _RenderMinTouchTarget renderObject,
+      ) {
     renderObject
       ..visualSize = visualSize
       ..enabled = enabled
@@ -1670,42 +1712,42 @@ class _ItemViewState {
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
-      other is _ItemViewState &&
-          runtimeType == other.runtimeType &&
-          currentItem == other.currentItem &&
-          width == other.width &&
-          height == other.height &&
-          isSelected == other.isSelected &&
-          flipX == other.flipX &&
-          flipY == other.flipY &&
-          filterIntensity == other.filterIntensity &&
-          tint == other.tint &&
-          blur == other.blur &&
-          maskUrl == other.maskUrl &&
-          maskOffset == other.maskOffset &&
-          maskScale == other.maskScale &&
-          animation == other.animation &&
-          animationTick == other.animationTick &&
-          textEffect == other.textEffect &&
-          text == other.text &&
-          fontSize == other.fontSize &&
-          fontFamily == other.fontFamily &&
-          color == other.color &&
-          textWeight == other.textWeight &&
-          textFontStyle == other.textFontStyle &&
-          textUnderline == other.textUnderline &&
-          textStrike == other.textStrike &&
-          letterSpacing == other.letterSpacing &&
-          lineSpacing == other.lineSpacing &&
-          textAlign == other.textAlign &&
-          imageFill == other.imageFill &&
-          outlineWidth == other.outlineWidth &&
-          outlineColor == other.outlineColor &&
-          outlineStyle == other.outlineStyle &&
-          outlineJoin == other.outlineJoin &&
-          rawPaintKey == other.rawPaintKey &&
-          clipEditing == other.clipEditing &&
-          clipSig == other.clipSig;
+          other is _ItemViewState &&
+              runtimeType == other.runtimeType &&
+              currentItem == other.currentItem &&
+              width == other.width &&
+              height == other.height &&
+              isSelected == other.isSelected &&
+              flipX == other.flipX &&
+              flipY == other.flipY &&
+              filterIntensity == other.filterIntensity &&
+              tint == other.tint &&
+              blur == other.blur &&
+              maskUrl == other.maskUrl &&
+              maskOffset == other.maskOffset &&
+              maskScale == other.maskScale &&
+              animation == other.animation &&
+              animationTick == other.animationTick &&
+              textEffect == other.textEffect &&
+              text == other.text &&
+              fontSize == other.fontSize &&
+              fontFamily == other.fontFamily &&
+              color == other.color &&
+              textWeight == other.textWeight &&
+              textFontStyle == other.textFontStyle &&
+              textUnderline == other.textUnderline &&
+              textStrike == other.textStrike &&
+              letterSpacing == other.letterSpacing &&
+              lineSpacing == other.lineSpacing &&
+              textAlign == other.textAlign &&
+              imageFill == other.imageFill &&
+              outlineWidth == other.outlineWidth &&
+              outlineColor == other.outlineColor &&
+              outlineStyle == other.outlineStyle &&
+              outlineJoin == other.outlineJoin &&
+              rawPaintKey == other.rawPaintKey &&
+              clipEditing == other.clipEditing &&
+              clipSig == other.clipSig;
 
   @override
   int get hashCode => Object.hash(
@@ -1762,7 +1804,7 @@ class ItemMaskCache {
     _cache[key] = future;
     // A failed load must not stay cached, otherwise it can never recover.
     future.then<void>(
-      (_) {},
+          (_) {},
       onError: (Object _) {
         if (identical(_cache[key], future)) _cache.remove(key);
       },
@@ -1856,7 +1898,7 @@ class ItemMaskCache {
           .replaceAll(RegExp(r'\s+'), ' ');
       throw FormatException(
         'Mask response is not SVG or a supported raster image. '
-        'Response begins with: $preview',
+            'Response begins with: $preview',
       );
     }
     final pngBytes = Uint8List.fromList(img.encodePng(decoded));
@@ -2070,10 +2112,10 @@ class _ItemOutlinePainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _ItemOutlinePainter o) =>
       o.color != color ||
-      o.width != width ||
-      o.style != style ||
-      o.join != join ||
-      o.shape != shape;
+          o.width != width ||
+          o.style != style ||
+          o.join != join ||
+          o.shape != shape;
 }
 
 /// Renders Fabric.js Rect, Circle and Path objects imported from a template.
@@ -2395,7 +2437,7 @@ class _FabricClipPathClipper extends CustomClipper<Path> {
   @override
   bool shouldReclip(covariant _FabricClipPathClipper oldClipper) =>
       !identical(oldClipper.clip, clip) ||
-      !identical(oldClipper.object, object);
+          !identical(oldClipper.object, object);
 }
 
 /// Fabric `clipPath` with `absolutePositioned: true`: the clip window lives in
@@ -2480,20 +2522,20 @@ class ItemAlphaCache {
   static Future<void> _load(String url) async {
     try {
       final ImageProvider provider =
-          (url.startsWith('http://') || url.startsWith('https://'))
+      (url.startsWith('http://') || url.startsWith('https://'))
           ? NetworkImage(url)
           : FileImage(
-              File(
-                url.startsWith('file://')
-                    ? url.replaceFirst('file://', '')
-                    : url,
-              ),
-            );
+        File(
+          url.startsWith('file://')
+              ? url.replaceFirst('file://', '')
+              : url,
+        ),
+      );
       final done = Completer<ui.Image>();
       final stream = provider.resolve(ImageConfiguration.empty);
       late ImageStreamListener l;
       l = ImageStreamListener(
-        (info, _) {
+            (info, _) {
           if (!done.isCompleted) done.complete(info.image.clone());
           stream.removeListener(l);
         },
@@ -2640,8 +2682,8 @@ class _FallbackNetworkImage extends StatefulWidget {
         final t = text.trimLeft();
         final isSvg =
             t.startsWith('<svg') ||
-            ((t.startsWith('<?xml') || t.startsWith('<!')) &&
-                t.contains('<svg'));
+                ((t.startsWith('<?xml') || t.startsWith('<!')) &&
+                    t.contains('<svg'));
         if (isSvg) return _FallbackData(svgText: text);
       }
 

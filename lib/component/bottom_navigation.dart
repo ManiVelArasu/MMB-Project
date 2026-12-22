@@ -33,7 +33,6 @@ class CustomBottomNavScreen extends StatelessWidget {
         ChangeNotifierProvider(
           create: (_) => CustomScreenProvider()..fetchPlans(),
         ),
-
         ChangeNotifierProvider(create: (_) => ProfileScreenProvider()),
       ],
       // Landscape: .w / .h / .sp use one scale for the nav bar AND every tab.
@@ -73,7 +72,6 @@ class _CustomBottomNavViewState extends State<CustomBottomNavView> {
     // smaller there.
     final double barHeight = isLandscape ? 56 : 65.h;
     final double fabSize = isLandscape ? 60 : 72.h;
-    final double fabWidth = isLandscape ? 60 : 72.w;
     final double notchGap = isLandscape ? 64 : 48.w;
 
     return Consumer<BottomNavProvider>(
@@ -82,9 +80,14 @@ class _CustomBottomNavViewState extends State<CustomBottomNavView> {
 
         return PopScope(
           canPop: false,
-          onPopInvokedWithResult: (didPop, result) async {
+          onPopInvokedWithResult: (didPop, result) {
             if (didPop) return;
-            SystemNavigator.pop();
+
+            if (navProvider.selectedIndex != 2) {
+              navProvider.updateIndex(2); // go to Home tab
+            } else {
+              SystemNavigator.pop(); // close app from Home
+            }
           },
           child: Scaffold(
             resizeToAvoidBottomInset: false,
@@ -107,16 +110,10 @@ class _CustomBottomNavViewState extends State<CustomBottomNavView> {
             FloatingActionButtonLocation.centerDocked,
             floatingActionButton: isKeyboardOpen
                 ? null
-                : Container(
-              height: fabSize,
-              width: fabWidth,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                border: Border.all(
-                  color: const Color(0xFFFFECEE),
-                  width: isLandscape ? 3 : 4.w,
-                ),
-              ),
+                : RunningRing(
+              active: navProvider.selectedIndex == 2,
+              size: fabSize,
+              ringWidth: isLandscape ? 3 : 4.w,
               child: FloatingActionButton(
                 onPressed: () {
                   navProvider.updateIndex(2);
@@ -184,9 +181,7 @@ class _CustomBottomNavViewState extends State<CustomBottomNavView> {
                         index: 1,
                         isLandscape: isLandscape,
                       ),
-
                       SizedBox(width: notchGap),
-
                       _buildNavItem(
                         context: context,
                         imagePath: "assets/images/nearme.png",
@@ -260,6 +255,91 @@ class _CustomBottomNavViewState extends State<CustomBottomNavView> {
               color: isSelected ? AppColors.appRed : Colors.white,
               letterSpacing: 0.5,
             ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Circle button with a ring that runs one round when [active] turns true.
+class RunningRing extends StatefulWidget {
+  const RunningRing({
+    super.key,
+    required this.active,
+    required this.size,
+    required this.ringWidth,
+    required this.child,
+  });
+
+  final bool active;
+  final double size;
+  final double ringWidth;
+  final Widget child;
+
+  @override
+  State<RunningRing> createState() => _RunningRingState();
+}
+
+class _RunningRingState extends State<RunningRing>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1500), // speed
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.active) _controller.forward();
+  }
+
+  @override
+  void didUpdateWidget(RunningRing oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.active == oldWidget.active) return;
+    widget.active ? _controller.forward(from: 0) : _controller.reset();
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox.square(
+      dimension: widget.size,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          // pink base ring
+          const DecoratedBox(
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: Color(0xFFFFECEE),
+            ),
+          ),
+          // red ring, visible only during the one round
+          AnimatedBuilder(
+            animation: _controller,
+            builder: (context, child) => Visibility(
+              visible: _controller.isAnimating,
+              child: RotationTransition(turns: _controller, child: child),
+            ),
+            child: const DecoratedBox(
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: SweepGradient(
+                  colors: [Color(0x00E53935), Color(0xFFE53935)],
+                ),
+              ),
+            ),
+          ),
+          Padding(
+            padding: EdgeInsets.all(widget.ringWidth),
+            child: widget.child,
           ),
         ],
       ),
