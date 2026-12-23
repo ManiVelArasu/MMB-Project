@@ -70,13 +70,36 @@ class _SearchViewState extends State<_SearchView> {
   bool _showCategories = false;
   String _queryBeforeCategories = '';
 
+  // Vera screen-la irundhu direct-a category grid-kku vandhaa true
+  bool _openedForCategories = false;
+  bool _argsRead = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_argsRead) return;
+    _argsRead = true;
+
+    final args = ModalRoute.of(context)?.settings.arguments;
+    _openedForCategories = args is Map && args['openCategories'] == true;
+    if (_openedForCategories) _showCategories = true;
+  }
+
   @override
   void initState() {
     super.initState();
     _searching = true; // search field eppavum kaattum (hide aagaadhu)
 
     // Screen open aanadhum keyboard automatic-a open aaganum.
-    WidgetsBinding.instance.addPostFrameCallback((_) => _autoFocusSearch());
+    // Category grid-kku vandhaa keyboard venaam, categories load pannum.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (_openedForCategories) {
+        context.read<IndustryProvider>().fetchAssetCategories();
+      } else {
+        _autoFocusSearch();
+      }
+    });
   }
 
   /// Route transition (Hero animation) mudiyara varaikum wait panni, apram
@@ -145,7 +168,7 @@ class _SearchViewState extends State<_SearchView> {
               children: [
                 InkWell(
                   onTap: () {
-                    if (_showCategories) {
+                    if (_showCategories && !_openedForCategories) {
                       _closeCategories(context);
                     } else {
                       Navigator.pop(context);
@@ -196,7 +219,7 @@ class _SearchViewState extends State<_SearchView> {
                               child: TextField(
                                 controller: provider.controller,
                                 focusNode: provider.focusNode,
-                                autofocus: true,
+                                autofocus: !_openedForCategories,
                                 textInputAction: TextInputAction.search,
                                 inputFormatters: [
                                   LengthLimitingTextInputFormatter(
@@ -293,7 +316,7 @@ class _SearchViewState extends State<_SearchView> {
     final sub = isDark ? Colors.white54 : Colors.black45;
 
     return PopScope(
-      canPop: !_showCategories,
+      canPop: !_showCategories || _openedForCategories,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop && _showCategories) {
           _closeCategories(context);
@@ -852,90 +875,10 @@ class _SearchViewState extends State<_SearchView> {
   // BROWSE CATEGORIES GRID
   // ============================================================
 
-  Widget _buildCategoryGrid(BuildContext context, bool isDark, Color fg) {
-    return Consumer<IndustryProvider>(
-      builder: (context, ip, _) {
-        if (ip.isLoading) {
-          return const Center(child: CircularProgressIndicator());
-        }
-        if (ip.errorMessage != null) {
-          return _message(ip.errorMessage!, fg, retry: ip.fetchAssetCategories);
-        }
-        final list = ip.categories;
-        if (list.isEmpty) {
-          return _message('No categories found', fg);
-        }
-        return GridView.builder(
-          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-          physics: const BouncingScrollPhysics(),
-          itemCount: list.length,
-          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: 3,
-            crossAxisSpacing: 8,
-            mainAxisSpacing: 16,
-            childAspectRatio: 0.78,
-          ),
-          itemBuilder: (_, i) => _categoryItem(context, list[i], fg),
-        );
-      },
-    );
-  }
 
-  Widget _categoryItem(BuildContext context, Industries c, Color fg) {
-    final url = _categoryImageUrl(c);
-    final fallback = Icon(Icons.category_outlined, size: 40, color: fg);
-
-    return InkWell(
-      borderRadius: BorderRadius.circular(12),
-      onTap: () => _openCategory(context, c),
-      child: Column(
-        children: [
-          Expanded(
-            child: url.isEmpty
-                ? fallback
-                : CachedNetworkImage(
-              imageUrl: url,
-              fit: BoxFit.contain,
-              placeholder: (_, __) => const SizedBox(),
-              errorWidget: (_, __, ___) => fallback,
-            ),
-          ),
-          const SizedBox(height: 6),
-          AppText(
-            (c.name ?? '').toUpperCase(),
-            maxLines: 3,
-            textAlign: TextAlign.center,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w700,
-              height: 1.15,
-              color: fg,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
 
   // TODO: Industries model-la image field name vera irundha inga maathunga
-  String _categoryImageUrl(Industries c) {
-    final key = (c.iconS3Key ?? '').toString().trim();
-    if (key.isEmpty) return '';
-    return key.startsWith('http') ? key : '${ApiEndpoints.cdnImageUrl}/$key';
-  }
 
-  Future<void> _openCategory(BuildContext context, Industries c) async {
-    final ip = context.read<IndustryProvider>();
-    ip.selectCategory(c);
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString('saved_category_name', c.name ?? '');
-    await prefs.setString('saved_category_slug', c.slug ?? '');
-
-    if (!context.mounted) return;
-    Navigator.pushNamed(context, '/BrowseTemplatesScreen');
-  }
 
   Widget _highlight(String label, String query, Color color) {
     final base = TextStyle(

@@ -394,7 +394,11 @@ class _BrowseView extends StatelessWidget {
                     children: [
                       Flexible(
                         child: ButtonWidget(
-                          buttonPress: () => Navigator.pop(context),
+                          buttonPress: () => Navigator.pushNamed(
+                            context,
+                            '/SearchScreen',
+                            arguments: {'openCategories': true},
+                          ),
                           title: 'Browse Categories',
                           textStyle: TextStyle(
                             fontSize: AppFontSize.fontSize14,
