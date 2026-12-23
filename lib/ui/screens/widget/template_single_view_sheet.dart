@@ -15,6 +15,7 @@ import 'package:mmb_app/ui/screens/template_edit.dart';
 import 'package:mmb_app/ui/screens/widget/caption_dialog.dart';
 import 'package:mmb_app/ui/screens/widget/dwonload_widget.dart';
 import 'package:mmb_app/ui/screens/widget/favorite_button.dart';
+import 'package:mmb_app/ui/shimmer/shimmer_box.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -278,12 +279,7 @@ class _SheetBodyState extends State<_SheetBody> {
                     ),
                   ),
                   if (loading)
-                    SizedBox(
-                      height: 260.h,
-                      child: const Center(
-                        child: CircularProgressIndicator(strokeWidth: 2.5),
-                      ),
-                    )
+                    _sheetSkeleton(isDark)
                   else if (t == null)
                     SizedBox(
                       height: 200.h,
@@ -374,16 +370,89 @@ class _SheetBodyState extends State<_SheetBody> {
         ),
         SizedBox(height: 12.h),
         if (p.isLoading)
-          SizedBox(
-            height: 150.h,
-            child: const Center(
-              child: CircularProgressIndicator(strokeWidth: 2),
-            ),
-          )
+          _moreSkeleton(isDark)
         else
           _moreLikeThis(p, more, isDark),
       ],
     ];
+  }
+
+  // ------------------------------------------------------------------
+  // SKELETON  (shimmer while loading)
+  // ------------------------------------------------------------------
+
+  Widget _sheetSkeleton(bool isDark) {
+    Widget box(double? width, double? height, [double radius = 8]) => ShimmerLoaderBox(
+      isDark: isDark,
+      width: width,
+      height: height,
+      radius: radius.r,
+    );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              flex: 5,
+              child: AspectRatio(aspectRatio: 1, child: box(null, null, 12)),
+            ),
+            SizedBox(width: 14.w),
+            Expanded(
+              flex: 6,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  box(110.w, 18.h),
+                  SizedBox(height: 8.h),
+                  box(90.w, 12.h),
+                  SizedBox(height: 18.h),
+                  box(80.w, 12.h),
+                  SizedBox(height: 10.h),
+                  Wrap(
+                    spacing: 8.w,
+                    runSpacing: 8.h,
+                    children: [box(80.w, 28.h, 20), box(70.w, 28.h, 20)],
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        SizedBox(height: 16.h),
+        Row(
+          children: [
+            Expanded(child: box(null, 46.w, 12)),
+            SizedBox(width: 10.w),
+            box(46.w, 46.w, 12),
+            SizedBox(width: 10.w),
+            box(46.w, 46.w, 12),
+          ],
+        ),
+        SizedBox(height: 24.h),
+        box(120.w, 16.h),
+        SizedBox(height: 12.h),
+        _moreSkeleton(isDark),
+      ],
+    );
+  }
+
+  Widget _moreSkeleton(bool isDark) {
+    return SizedBox(
+      height: 150.h,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        physics: const NeverScrollableScrollPhysics(),
+        itemCount: 4,
+        separatorBuilder: (_, __) => SizedBox(width: 10.w),
+        itemBuilder: (_, __) => AspectRatio(
+          aspectRatio: 0.78,
+          child: ShimmerLoaderBox(isDark: isDark, radius: 12.r),
+        ),
+      ),
+    );
   }
 
   // ------------------------------------------------------------------
@@ -422,9 +491,7 @@ class _SheetBodyState extends State<_SheetBody> {
                 key: ValueKey(url),
                 imageUrl: url,
                 fit: BoxFit.cover,
-                placeholder: (_, __) => const Center(
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                ),
+                placeholder: (_, __) => ShimmerLoaderBox(isDark: isDark),
                 errorWidget: (_, __, ___) => Icon(
                   Icons.image_not_supported_outlined,
                   size: 36.sp,
@@ -865,6 +932,8 @@ class _SheetBodyState extends State<_SheetBody> {
                         : CachedNetworkImage(
                       imageUrl: url,
                       fit: BoxFit.cover,
+                      placeholder: (_, __) =>
+                          ShimmerLoaderBox(isDark: isDark, radius: 0),
                       errorWidget: (_, __, ___) => Icon(
                         Icons.image_not_supported_outlined,
                         color: Colors.grey.shade400,
