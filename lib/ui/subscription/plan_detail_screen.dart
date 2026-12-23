@@ -136,25 +136,7 @@ class _PlanDetailScreenState extends State<PlanDetailScreen> {
                       children: [
                         // API: is_popular = 1
                         if (widget.plan.isPopular == '1')
-                          Container(
-                            decoration: BoxDecoration(
-                              color: AppColors.appWhite,
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 5,
-                              ),
-                              child: AppText(
-                                "MOST POPULAR",
-                                style: TextStyle(
-                                  fontSize: AppFontSize.fontSize12,
-                                  fontWeight: FontWeight.w500,
-                                  color: Colors.black,
-                                ),
-                              ),
-                            ),
-                          ),
+                          const MostPopularBadge(),
                         AppText(
                           widget.plan.name ?? "Plan Details",
                           style: TextStyle(
@@ -475,6 +457,80 @@ class _PlanDetailScreenState extends State<PlanDetailScreen> {
             ),
           ),
       ],
+    );
+  }
+}
+
+/// "MOST POPULAR" badge: slides in from the top once, then keeps blinking.
+class MostPopularBadge extends StatefulWidget {
+  const MostPopularBadge({super.key});
+
+  @override
+  State<MostPopularBadge> createState() => _MostPopularBadgeState();
+}
+
+class _MostPopularBadgeState extends State<MostPopularBadge>
+    with TickerProviderStateMixin {
+  late final AnimationController _entry;
+  late final AnimationController _blink;
+  late final Animation<Offset> _slide;
+  late final Animation<double> _opacity;
+
+  @override
+  void initState() {
+    super.initState();
+
+    _entry = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 700),
+    );
+    _blink = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 600),
+    );
+
+    _slide = Tween<Offset>(begin: const Offset(0, -2), end: Offset.zero)
+        .animate(CurvedAnimation(parent: _entry, curve: Curves.easeOutBack));
+
+    // 1.0 -> 0.2 -> 1.0
+    _opacity = Tween<double>(begin: 1, end: 0.2)
+        .animate(CurvedAnimation(parent: _blink, curve: Curves.easeInOut));
+
+    // Entry mudinja apram blink start aagum
+    _entry.forward().whenComplete(() {
+      if (mounted) _blink.repeat(reverse: true);
+    });
+  }
+
+  @override
+  void dispose() {
+    _entry.dispose();
+    _blink.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SlideTransition(
+      position: _slide,
+      child: FadeTransition(
+        opacity: _opacity,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+          decoration: BoxDecoration(
+            color: AppColors.appWhite,
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: AppText(
+            "MOST POPULAR",
+            style: TextStyle(
+              fontSize: AppFontSize.fontSize12,
+              fontWeight: FontWeight.w500,
+              color: Colors.black,
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
