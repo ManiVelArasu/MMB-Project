@@ -58,7 +58,7 @@ class RenewalOffView extends StatelessWidget {
             ),
           ),
         ),
-        _bottomArea(),
+        _bottomArea(context),
       ],
     );
   }
@@ -220,11 +220,39 @@ class RenewalOffView extends StatelessWidget {
     );
   }
 
-  Widget _bottomArea() {
+  Widget _bottomArea(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
       child: Column(
         children: [
+          // MANAGE PLAN
+          SizedBox(
+            width: double.infinity,
+            height: 50,
+            child: OutlinedButton(
+              onPressed: () {
+                Navigator.pushNamed(context, '/ManagePlanScreen');
+              },
+              style: OutlinedButton.styleFrom(
+                backgroundColor: Colors.white,
+                side: const BorderSide(color: _kRed, width: 1.5),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+              ),
+              child: AppText(
+                'MANAGE PLAN',
+                style: TextStyle(
+                  color: _kRed,
+                  fontSize: AppFontSize.fontSize14,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
+
+          // KEEP MY PLAN
           SizedBox(
             width: double.infinity,
             height: 50,

@@ -53,6 +53,10 @@ class ApiHandler {
   /// GET request fail aana (silent network error) max evlo thadavai try pannum.
   static const int _maxGetAttempts = 3;
 
+  /// Network illa na (app resume) max evlo thadavai try pannum.
+  /// Wait: 1s + 2s + 3s
+  static const int _maxNetworkAttempts = 4;
+
   static void init({
     required String baseUrl,
     ApiContentType defaultContentType = ApiContentType.json,
@@ -251,6 +255,11 @@ class ApiHandler {
     return false;
   }
 
+  /// Net connect aagala (app resume appo idhu dhaan varum).
+  bool _isConnectionError(DioException e) =>
+      e.type == DioExceptionType.connectionError ||
+          (e.type == DioExceptionType.unknown && e.error is SocketException);
+
   // ───────────────────────────────────────────────────────────────
   // REQUEST
   // ───────────────────────────────────────────────────────────────
@@ -262,10 +271,9 @@ class ApiHandler {
     final shouldRethrow = config.rethrowException ?? rethrowExceptions;
     final shouldToast = config.showToastOnError ?? showToastOnError;
 
-    // GET mattum retry pannum (POST/PUT retry panna duplicate aagidum)
-    final maxAttempts = config.method == ApiMethod.get ? _maxGetAttempts : 1;
+    final isGet = config.method == ApiMethod.get;
 
-    for (var attempt = 1; attempt <= maxAttempts; attempt++) {
+    for (var attempt = 1; attempt <= _maxNetworkAttempts; attempt++) {
       try {
         await _ensureFreshToken();
         final response = await _executeRequest(config);
@@ -273,14 +281,24 @@ class ApiHandler {
       } on DioException catch (e) {
         final silent = _isSilentNetworkError(e);
 
-        // Silent error + attempt meedhi irundha -> konjam wait panni retry
-        if (silent && attempt < maxAttempts) {
-          // 429 na retry panna innum worse aagum, so udane niruthidu
-          if (e.response?.statusCode != 429) {
-            debugPrint('🔁 Retry $attempt/$maxAttempts: ${e.error}');
-            await Future.delayed(Duration(milliseconds: 700 * attempt));
-            continue;
-          }
+        // Host lookup fail = request server-ku pogave illa,
+        // so POST-um safe-a retry pannalaam (FormData thavira).
+        final notSent =
+            '${e.error}'.toLowerCase().contains('failed host lookup') &&
+                config.body is! FormData;
+
+        var canRetry = false;
+        if (_isConnectionError(e)) {
+          canRetry = (isGet || notSent) && attempt < _maxNetworkAttempts;
+        } else if (silent && e.response?.statusCode != 429) {
+          // 429 na retry panna innum worse aagum
+          canRetry = isGet && attempt < _maxGetAttempts;
+        }
+
+        if (canRetry) {
+          debugPrint('🔁 Retry $attempt: ${e.error}');
+          await Future.delayed(Duration(seconds: attempt));
+          continue;
         }
 
         final apiError = _mapDioError(e);

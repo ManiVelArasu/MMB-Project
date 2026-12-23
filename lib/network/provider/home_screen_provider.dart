@@ -1370,6 +1370,9 @@ class HomeScreenProvider extends ChangeNotifier {
   // MY ZONE (own API call, not affected by the keyword chips)
   // ============================================================
 
+  // MY ZONE (own API call, not affected by the keyword chips)
+  // ============================================================
+
   List<TemplateModel> _zoneTemplates = [];
   List<TemplateModel> get zoneTemplates => _zoneTemplates;
 
@@ -1378,8 +1381,7 @@ class HomeScreenProvider extends ChangeNotifier {
 
   int _zoneRequest = 0;
 
-  /// Same API as "My Brand Posts". Only when it returns nothing, the
-  /// WhatsApp Status images are shown.
+  /// My Brand -> WhatsApp Status -> Celebrate Moments -> Devotional
   Future<void> fetchZoneTemplates() async {
     final request = ++_zoneRequest;
     if (!_isSilentRefresh) {
@@ -1404,16 +1406,20 @@ class HomeScreenProvider extends ChangeNotifier {
             languages.isNotEmpty ? languages.first : 'en',
             '',
           );
-          // API failed: keep what is on screen (this is not "empty").
-          if (!result.isSuccess || result.data?.success != true) {
+
+          if (result.isSuccess && result.data?.success == true) {
+            list = result.data?.data ?? [];
+          } else {
             debugPrint('My Zone API failed: ${result.error?.message}');
-            return;
+            // Screen-la already data irundha adhaye vechukkalaam
+            if (_zoneTemplates.isNotEmpty) return;
           }
-          list = result.data?.data ?? [];
         }
 
         if (list.isEmpty) list = await _loadWhatsAppTemplates();
       }
+
+      if (list.isEmpty) list = await _loadCelebrateDevotionalTemplates();
 
       if (request == _zoneRequest) _zoneTemplates = list;
     } catch (e, stackTrace) {
@@ -1460,6 +1466,43 @@ class HomeScreenProvider extends ChangeNotifier {
     final all = [for (final slug in slugs) ...templatesForCategory(slug)];
     final free = all.where(_isFreeTemplate).toList();
     return free.isNotEmpty ? free : all;
+  }
+
+  /// Celebrate Moments first; adhula data illana Devotional.
+  Future<List<TemplateModel>> _loadCelebrateDevotionalTemplates() async {
+    for (var i = 0; i < 30 && _templateCategories.isEmpty; i++) {
+      await Future.delayed(const Duration(milliseconds: 500));
+    }
+
+    for (final wanted in const ['celebrate', 'devotional']) {
+      final all = <TemplateModel>[];
+
+      for (final category in _templateCategories) {
+        final name = category.name?.toLowerCase() ?? '';
+        if (!name.contains(wanted)) continue;
+
+        for (final child in category.children) {
+          final slug = child.slug?.trim() ?? '';
+          if (slug.isEmpty) continue;
+
+          if (templatesForCategory(slug).isEmpty) {
+            await fetchTemplatesByCategory(slug);
+          }
+          all.addAll(templatesForCategory(slug));
+
+          // Slider-ku 4 podhum, extra API call vendaam
+          if (all.where(_isFreeTemplate).length >= 4) break;
+        }
+        if (all.where(_isFreeTemplate).length >= 4) break;
+      }
+
+      if (all.isNotEmpty) {
+        final free = all.where(_isFreeTemplate).toList();
+        return free.isNotEmpty ? free : all;
+      }
+    }
+
+    return [];
   }
 
   Future<void> refreshTemplateCategory(String slug) async {

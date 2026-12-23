@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:dio/dio.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -15,7 +17,7 @@ class TokenRefreshInterceptor extends Interceptor {
   TokenRefreshInterceptor(this.dio);
 
   // ============================================================
-  // ON ERROR (401 fallback)
+  // ON ERROR (network retry + 401 fallback)
   // ============================================================
 
   @override
@@ -23,6 +25,24 @@ class TokenRefreshInterceptor extends Interceptor {
       DioException err,
       ErrorInterceptorHandler handler,
       ) async {
+    // App resume aana udane network late-a ready aagum,
+    // so GET request-a 3 thadava retry pannum.
+    // POST retry illa (duplicate request poga koodadhu).
+    if (_isNetworkError(err) &&
+        err.requestOptions.method.toUpperCase() == 'GET') {
+      for (var i = 1; i <= 3; i++) {
+        await Future.delayed(Duration(seconds: i));
+        debugPrint('🌐 Network retry $i → ${err.requestOptions.path}');
+        try {
+          final response = await dio.fetch(err.requestOptions);
+          return handler.resolve(response);
+        } on DioException catch (e) {
+          err = e;
+          if (!_isNetworkError(e)) break;
+        }
+      }
+    }
+
     if (err.response?.statusCode != 401) {
       return handler.next(err);
     }
@@ -114,6 +134,14 @@ class TokenRefreshInterceptor extends Interceptor {
       return handler.next(err);
     }
   }
+
+  // ============================================================
+  // NETWORK ERROR CHECK
+  // ============================================================
+
+  bool _isNetworkError(DioException e) =>
+      e.type == DioExceptionType.connectionError ||
+          (e.type == DioExceptionType.unknown && e.error is SocketException);
 
   // ============================================================
   // RETRY ORIGINAL REQUEST WITH A NEW ACCESS TOKEN

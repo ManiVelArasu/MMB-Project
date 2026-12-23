@@ -1,5 +1,5 @@
-
 import 'package:flutter/material.dart';
+import 'package:mmb_app/Repository/get_me_repository.dart';
 import 'package:mmb_app/component/appbar_widget.dart';
 
 import 'package:provider/provider.dart';
@@ -40,6 +40,40 @@ class BusinessSubCategoryView extends StatefulWidget {
 }
 
 class _BusinessSubCategoryViewState extends State<BusinessSubCategoryView> {
+  bool _isContinuing = false;
+
+  /// CONTINUE / Skip: business data load pannitu apram patch pannum.
+  Future<void> _continue() async {
+    if (_isContinuing) return;
+
+    final industry = context.read<IndustryProvider>();
+    final account = context.read<BusinessPatchProvider>();
+    final other = industry.otherController.text.trim();
+
+    if (industry.showOtherInput && other.isEmpty) {
+      industry.validateOther(other);
+      return;
+    }
+
+    setState(() => _isContinuing = true);
+    try {
+      try {
+        await GetMeRepository.instance.businessApi();
+      } catch (e) {
+        debugPrint('⚠️ businessApi error: $e');
+      }
+      if (!mounted) return;
+
+      account.businessPatchApi(
+        context,
+        industry.selectedCategorySlug ?? '',
+        other,
+      );
+    } finally {
+      if (mounted) setState(() => _isContinuing = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final accountProvider = context.watch<BusinessPatchProvider>();
@@ -290,22 +324,7 @@ class _BusinessSubCategoryViewState extends State<BusinessSubCategoryView> {
                       ),
                     ),
                     InkWell(
-                      onTap: () {
-                        if (industryProvider.showOtherInput) {
-                          final other = industryProvider.otherController.text.trim();
-
-                          if (other.isEmpty) {
-                            industryProvider.validateOther(other);
-                            return;
-                          }
-                        }
-
-                        accountProvider.businessPatchApi(
-                          context,
-                          industryProvider.selectedCategorySlug ?? '',
-                          industryProvider.otherController.text.trim(),
-                        );
-                      },
+                      onTap: _continue,
                       child: AppText(
                         " Skip",
                         style: TextStyle(color: AppColors.appRed),
@@ -316,24 +335,8 @@ class _BusinessSubCategoryViewState extends State<BusinessSubCategoryView> {
               ],
               const SizedBox(height: 20),
               ButtonWidget(
-                isLoading: accountProvider.isUploading,
-                buttonPress: () {
-                  // Other selected
-                  if (industryProvider.showOtherInput) {
-                    final other = industryProvider.otherController.text.trim();
-
-                    if (other.isEmpty) {
-                      industryProvider.validateOther(other);
-                      return;
-                    }
-                  }
-
-                  accountProvider.businessPatchApi(
-                    context,
-                    industryProvider.selectedCategorySlug ?? '',
-                    industryProvider.otherController.text.trim(),
-                  );
-                },
+                isLoading: accountProvider.isUploading || _isContinuing,
+                buttonPress: _continue,
                 title: "CONTINUE",
                 textStyle: TextStyle(
                   color: AppColors.appWhite,
