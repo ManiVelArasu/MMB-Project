@@ -35,7 +35,7 @@ dependencies:
   image: ^4.5.4
   flutter_tts: ^4.2.3
   printing: any
-  ffmpeg_kit_flutter_new: ^3.1.0
+  ffmpeg_kit_flutter_new: ^4.6.8
   package_info_plus: ^9.0.1
   file_picker: 10.3.10
   in_app_update: ^4.2.3
