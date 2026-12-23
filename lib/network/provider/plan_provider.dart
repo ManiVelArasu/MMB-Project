@@ -210,7 +210,7 @@ class PlanProvider extends ChangeNotifier {
       _isReceiptLoading = false;
       notifyListeners();
 
-      debugPrint("❌ Invoice API Error: $e");
+      debugPrint("❌ Receipt API Error: $e");
 
       return false;
     }
@@ -286,8 +286,7 @@ class PlanProvider extends ChangeNotifier {
 
       if (response['success'] != true) {
         _isSubscriptionAccessError =
-            response['message']?.toString() ??
-                "Unable to create payment order";
+            response['message']?.toString() ?? "Unable to create payment order";
         return false;
       }
 
@@ -417,8 +416,8 @@ class PlanProvider extends ChangeNotifier {
           for (final option in plan.planBillingOptions) {
             debugPrint(
               "➡️ Billing ID: ${option.id} | "
-              "Cycle: ${option.billingCycle} | "
-              "Price: ${option.price}",
+                  "Cycle: ${option.billingCycle} | "
+                  "Price: ${option.price}",
             );
           }
         }
@@ -451,9 +450,9 @@ class PlanProvider extends ChangeNotifier {
         for (final feature in features) {
           debugPrint(
             "Feature: ${feature.label} | "
-            "Used: ${feature.used} | "
-            "Limit: ${feature.effectiveLimit} | "
-            "Remaining: ${feature.remaining}",
+                "Used: ${feature.used} | "
+                "Limit: ${feature.effectiveLimit} | "
+                "Remaining: ${feature.remaining}",
           );
         }
 
@@ -499,13 +498,12 @@ class PlanProvider extends ChangeNotifier {
       }
 
       final data = response["data"];
-      debugPrint("MY SUBSCRIPTION RESPONSE: $subscriptionData");
+
       if (data is! Map<String, dynamic>) {
         _subscriptionError = "Subscription data not available";
         return false;
       }
 
-      _subscriptionData = data;
       _subscriptionData = data;
 
       final hasActiveSubscription = data["has_active_subscription"] == true;
@@ -645,7 +643,6 @@ class PlanProvider extends ChangeNotifier {
     }
   }
 
-  // Add this inside PlanProvider class
   int? get activePlanIndex {
     final activeUid = activePlanUid;
     if (activeUid == null || activeUid.isEmpty || _plansData == null) {
@@ -665,10 +662,7 @@ class PlanProvider extends ChangeNotifier {
   PlanButtonState getPlanButtonState(Plan plan, int currentIndex) {
     final activeIndex = activePlanIndex;
 
-    // ==========================================================
-    // 1. NO ACTIVE PLAN
-    // ==========================================================
-
+    // 1. No active plan
     if (activeIndex == null) {
       return PlanButtonState(
         text: _getDefaultButtonText(currentIndex),
@@ -677,15 +671,9 @@ class PlanProvider extends ChangeNotifier {
       );
     }
 
-    // ==========================================================
-    // 2. CURRENT PLAN
-    // ==========================================================
-
+    // 2. Current plan
     if (plan.uid == activePlanUid) {
-      // --------------------------------------------------------
-      // Current plan renewal cancelled
-      // --------------------------------------------------------
-
+      // Renewal cancelled
       if (isRenewalCancelled) {
         return const PlanButtonState(
           text: "RENEW PLAN",
@@ -694,10 +682,7 @@ class PlanProvider extends ChangeNotifier {
         );
       }
 
-      // --------------------------------------------------------
-      // Current plan is active + auto renew enabled
-      // --------------------------------------------------------
-
+      // Active
       return const PlanButtonState(
         text: "ACTIVE PLAN",
         isEnabled: false,
@@ -705,10 +690,7 @@ class PlanProvider extends ChangeNotifier {
       );
     }
 
-    // ==========================================================
-    // 3. LOWER PLAN -> DOWNGRADE
-    // ==========================================================
-
+    // 3. Lower plan -> downgrade
     if (currentIndex < activeIndex) {
       return const PlanButtonState(
         text: "DOWNGRADE",
@@ -717,10 +699,7 @@ class PlanProvider extends ChangeNotifier {
       );
     }
 
-    // ==========================================================
-    // 4. HIGHER PLAN -> UPGRADE
-    // ==========================================================
-
+    // 4. Higher plan -> upgrade
     return const PlanButtonState(
       text: "UPGRADE",
       isEnabled: true,
@@ -778,7 +757,9 @@ class PlanProvider extends ChangeNotifier {
   bool get isRenewalCancelled {
     final subscription = _subscriptionData?["subscription"];
 
-    if (subscription is! Map) {
+    // Access pass is one-time (auto_renew is always false),
+    // so it is never a "cancelled renewal".
+    if (subscription is! Map || subscription["sub_type"] == "access_pass") {
       return false;
     }
 

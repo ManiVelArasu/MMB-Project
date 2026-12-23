@@ -5,6 +5,7 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:mmb_app/component/custom_widget.dart';
 import 'package:mmb_app/ui/screens/nearme_screen.dart';
 import 'package:mmb_app/ui/screens/widget/legal_web_view_screen.dart';
+import 'package:mmb_app/ui/subscription/seven_days_plan.dart';
 import 'package:mmb_app/utils/theme/app.fonts.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
@@ -77,6 +78,19 @@ class _ProfileScreenState extends State<ProfileScreen> {
         context,
         planProvider.subscriptionError!,
         type: ToastType.error,
+      );
+      return;
+    }
+
+    // Access pass (active / ended) -> pudhu design screen
+    final passScreen = SevenDayPassScreen.fromResponse(
+      planProvider.subscriptionData,
+    );
+
+    if (passScreen != null) {
+      Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => passScreen),
       );
       return;
     }

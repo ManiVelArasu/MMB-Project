@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:mmb_app/component/custom_widget.dart';
+import 'package:mmb_app/ui/subscription/renew.dart';
+import 'package:mmb_app/ui/subscription/seven_days_plan.dart';
 import 'package:mmb_app/utils/theme/app.colors.dart';
 import 'package:mmb_app/utils/theme/app.fonts.dart';
 import 'package:provider/provider.dart';
 
 import '../../network/provider/plan_provider.dart';
 import '../shimmer/subscription_shimmer.dart';
+
 
 class MySubscriptionScreen extends StatelessWidget {
   final bool hideBackButton;
@@ -30,11 +33,7 @@ class MySubscriptionScreen extends StatelessWidget {
 }
 
 class _MySubscriptionView extends StatelessWidget {
-  const _MySubscriptionView({
-    super.key,
-    this.passedPlan,
-    this.hideBackButton = false,
-  });
+  const _MySubscriptionView({this.passedPlan, this.hideBackButton = false});
 
   final dynamic passedPlan;
   final bool hideBackButton;
@@ -44,25 +43,15 @@ class _MySubscriptionView extends StatelessWidget {
   // ==========================================================
 
   int _daysRemaining(String? endDate) {
-    if (endDate == null || endDate.isEmpty) {
-      return 0;
-    }
+    final end = DateTime.tryParse(endDate ?? '')?.toLocal();
+    if (end == null) return 0;
 
-    try {
-      final end = DateTime.parse(endDate).toLocal();
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final expiry = DateTime(end.year, end.month, end.day);
+    final difference = expiry.difference(today).inDays;
 
-      final now = DateTime.now();
-
-      final today = DateTime(now.year, now.month, now.day);
-
-      final expiry = DateTime(end.year, end.month, end.day);
-
-      final difference = expiry.difference(today).inDays;
-
-      return difference < 0 ? 0 : difference;
-    } catch (_) {
-      return 0;
-    }
+    return difference < 0 ? 0 : difference;
   }
 
   // ==========================================================
@@ -70,34 +59,17 @@ class _MySubscriptionView extends StatelessWidget {
   // ==========================================================
 
   String _formatDate(String? date) {
-    if (date == null || date.isEmpty) {
-      return "-";
-    }
+    if (date == null || date.isEmpty) return "-";
 
-    try {
-      final parsed = DateTime.parse(date).toLocal();
+    final parsed = DateTime.tryParse(date)?.toLocal();
+    if (parsed == null) return date;
 
-      const months = [
-        "Jan",
-        "Feb",
-        "Mar",
-        "Apr",
-        "May",
-        "Jun",
-        "Jul",
-        "Aug",
-        "Sept",
-        "Oct",
-        "Nov",
-        "Dec",
-      ];
+    const months = [
+      "Jan", "Feb", "Mar", "Apr", "May", "Jun",
+      "Jul", "Aug", "Sept", "Oct", "Nov", "Dec",
+    ];
 
-      return "${parsed.day} "
-          "${months[parsed.month - 1]} "
-          "${parsed.year}";
-    } catch (_) {
-      return date;
-    }
+    return "${parsed.day} ${months[parsed.month - 1]} ${parsed.year}";
   }
 
   // ==========================================================
@@ -108,23 +80,13 @@ class _MySubscriptionView extends StatelessWidget {
     final List<String> result = [];
 
     for (final item in features) {
-      if (item is! Map) {
-        continue;
-      }
+      if (item is! Map) continue;
 
       final label = item["label"]?.toString() ?? "";
+      if (label.isEmpty) continue;
 
-      final dataType = item["data_type"]?.toString();
-
-      if (label.isEmpty) {
-        continue;
-      }
-
-      if (dataType == "boolean") {
-        if (item["enabled"] == true) {
-          result.add(label);
-        }
-
+      if (item["data_type"]?.toString() == "boolean") {
+        if (item["enabled"] == true) result.add(label);
         continue;
       }
 
@@ -140,22 +102,12 @@ class _MySubscriptionView extends StatelessWidget {
     return result.join(", ");
   }
 
-  // ==========================================================
-  // SHORT FEATURE NAME
-  // ==========================================================
-
   String _shortFeatureName(String value) {
-    if (value.toLowerCase().contains("business post")) {
-      return "Static Templates";
-    }
+    final lower = value.toLowerCase();
 
-    if (value.toLowerCase().contains("video")) {
-      return "Video Templates";
-    }
-
-    if (value.toLowerCase().contains("ai")) {
-      return "AI Credits";
-    }
+    if (lower.contains("business post")) return "Static Templates";
+    if (lower.contains("video")) return "Video Templates";
+    if (lower.contains("ai")) return "AI Credits";
 
     return value;
   }
@@ -168,14 +120,9 @@ class _MySubscriptionView extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: const Color(0xFFFCFBF9),
-
       body: SafeArea(
         child: Consumer<PlanProvider>(
           builder: (context, provider, child) {
-            // ==================================================
-            // API DATA
-            // ==================================================
-
             final apiData = provider.subscriptionData;
 
             // Fallback if API not loaded yet
@@ -185,17 +132,9 @@ class _MySubscriptionView extends StatelessWidget {
 
             final data = apiData ?? fallbackData;
 
-            // ==================================================
-            // LOADING
-            // ==================================================
-
             if (provider.isLoadingSubscription && apiData == null) {
               return const CommonManagePlanShimmer();
             }
-
-            // ==================================================
-            // ERROR
-            // ==================================================
 
             if (data == null) {
               return Center(
@@ -205,6 +144,10 @@ class _MySubscriptionView extends StatelessWidget {
               );
             }
 
+            // Access pass has its own design.
+            final passScreen = SevenDayPassScreen.fromResponse(apiData);
+            if (passScreen != null) return passScreen;
+
             // ==================================================
             // RESPONSE PARSING
             // ==================================================
@@ -212,51 +155,35 @@ class _MySubscriptionView extends StatelessWidget {
             final subscription =
                 data["subscription"] as Map<String, dynamic>? ?? {};
 
-            final plan =
-                data["plan"] as Map<String, dynamic>? ??
-                    (passedPlan is Map<String, dynamic> ? passedPlan : {});
+            final plan = data["plan"] as Map<String, dynamic>? ??
+                (passedPlan is Map<String, dynamic> ? passedPlan : {});
 
             final billing = data["billing"] as Map<String, dynamic>? ?? {};
-
             final period = data["period"] as Map<String, dynamic>? ?? {};
-
             final features = data["features"] as List<dynamic>? ?? [];
 
-            // ==================================================
-            // BASIC DATA
-            // ==================================================
-
             final planName = plan["name"]?.toString() ?? "Premium Plan";
-
             final status = subscription["status"]?.toString() ?? "Active";
-
             final autoRenew = subscription["auto_renew"] == true;
 
             final paymentGateway =
                 subscription["payment_gateway"]?.toString() ?? "";
-
             final paymentMethod =
                 subscription["payment_method"]?.toString() ?? "";
-
             final paymentMethodDetail =
                 subscription["payment_method_detail"]?.toString() ?? "";
 
-            final endDate =
-                subscription["ends_at"]?.toString() ??
-                    period["end"]?.toString();
+            final endDate = subscription["ends_at"]?.toString() ??
+                period["end"]?.toString();
 
-            // renews_on is null for access pass -> use ends_at
-            // (period.end is the 1-month default and is wrong for it).
             final String? renewsOnRaw = subscription["renews_on"]?.toString();
-            final String? renewsOn =
-            (renewsOnRaw != null &&
+            final String? renewsOn = (renewsOnRaw != null &&
                 renewsOnRaw.trim().isNotEmpty &&
                 renewsOnRaw.toLowerCase() != "null")
                 ? renewsOnRaw
                 : endDate;
 
             final daysRemaining = _daysRemaining(endDate);
-
             final featuresText = _buildFeaturesText(features);
 
             // ==================================================
@@ -265,43 +192,35 @@ class _MySubscriptionView extends StatelessWidget {
 
             final renewalCancelledAt = subscription["renewal_cancelled_at"];
 
-            final bool isSubscriptionCancelled =
-                renewalCancelledAt != null &&
-                    renewalCancelledAt.toString().trim().isNotEmpty &&
-                    renewalCancelledAt.toString().toLowerCase() != "null";
+            final bool isSubscriptionCancelled = renewalCancelledAt != null &&
+                renewalCancelledAt.toString().trim().isNotEmpty &&
+                renewalCancelledAt.toString().toLowerCase() != "null";
 
-            debugPrint(
-              '🧾 SUB STATE | status=$status auto_renew=${subscription["auto_renew"]} '
-                  'renewal_cancelled_at=$renewalCancelledAt cancelled=$isSubscriptionCancelled '
-                  'ends_at=${subscription["ends_at"]} renews_on=${subscription["renews_on"]}',
-            );
+            final endAt = DateTime.tryParse(endDate ?? '');
+
+            // Auto-pay off or cancelled -> same "Renewal Off" design.
+            final bool isRenewalOff = subscription.isNotEmpty &&
+                (!autoRenew || isSubscriptionCancelled) &&
+                endAt != null &&
+                endAt.isAfter(DateTime.now());
 
             // ==================================================
             // PROGRESS
             // ==================================================
 
-            final startsAt = subscription["starts_at"]?.toString();
-
             double progress = 0.0;
 
-            try {
-              if (startsAt != null && endDate != null) {
-                final start = DateTime.parse(startsAt).toLocal();
+            final startAt = DateTime.tryParse(
+              subscription["starts_at"]?.toString() ?? '',
+            );
 
-                final end = DateTime.parse(endDate).toLocal();
+            if (startAt != null && endAt != null) {
+              final total = endAt.difference(startAt).inSeconds;
+              final elapsed = DateTime.now().difference(startAt).inSeconds;
 
-                final now = DateTime.now();
-
-                final total = end.difference(start).inSeconds;
-
-                final elapsed = now.difference(start).inSeconds;
-
-                if (total > 0) {
-                  progress = (1 - (elapsed / total)).clamp(0.0, 1.0);
-                }
+              if (total > 0) {
+                progress = (1 - (elapsed / total)).clamp(0.0, 1.0);
               }
-            } catch (_) {
-              progress = 0.0;
             }
 
             // ==================================================
@@ -311,17 +230,21 @@ class _MySubscriptionView extends StatelessWidget {
             return Column(
               children: [
                 _buildHeader(context, hideBackButton: hideBackButton),
-
                 Expanded(
-                  // Plan cancelled (renewal_cancelled_at set) -> cancelled
-                  // design. Auto-pay simply OFF -> normal design.
-                  child: isSubscriptionCancelled
-                      ? _buildCancelledSubscriptionView(
-                    context: context,
+                  child: isRenewalOff
+                      ? RenewalOffView(
                     planName: planName,
-                    endDate: endDate,
-                    features: features,
-                    passedPlan: passedPlan,
+                    endDate: endAt,
+                    daysRemaining: daysRemaining,
+                    progress: progress,
+                    paymentText: paymentGateway.isEmpty
+                        ? paymentMethod.toUpperCase()
+                        : "${_capitalize(paymentGateway)} • "
+                        "${paymentMethod.toUpperCase()}",
+                    onKeepPlan: () => Navigator.pushNamed(
+                      context,
+                      "/FreePlanScreen",
+                    ),
                   )
                       : _buildActiveSubscriptionView(
                     context: context,
@@ -368,8 +291,8 @@ class _MySubscriptionView extends StatelessWidget {
               child: Container(
                 height: 42.h,
                 width: 42.w,
-                decoration: BoxDecoration(
-                  color: const Color(0xFFFFECEE),
+                decoration: const BoxDecoration(
+                  color: Color(0xFFFFECEE),
                   shape: BoxShape.circle,
                 ),
                 child: const Center(
@@ -424,254 +347,8 @@ class _MySubscriptionView extends StatelessWidget {
   }
 
   // ==========================================================
-  // CANCELLED SUBSCRIPTION SCREEN
+  // ACTIVE SUBSCRIPTION SCREEN
   // ==========================================================
-
-  Widget _buildCancelledSubscriptionView({
-    required BuildContext context,
-    required String planName,
-    required String? endDate,
-    required List<dynamic> features,
-    required dynamic passedPlan,
-  }) {
-    final formattedEndDate = _formatDate(endDate);
-
-    return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(8, 20, 8, 30),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // ====================================================
-          // CANCELLED CARD
-          // ====================================================
-
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.fromLTRB(20, 20, 20, 18),
-            decoration: BoxDecoration(
-              gradient: const LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [Color(0xFFD71920), Color(0xFF4D0508)],
-              ),
-              borderRadius: BorderRadius.circular(16),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // BADGE
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 8,
-                  ),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFFF2027),
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child:  AppText(
-                    "SUBSCRIPTION CANCELLED",
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: AppFontSize.fontSize11,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-
-                const SizedBox(height: 18),
-
-                // END DATE
-                AppText(
-                  "$planName access ends "
-                      "$formattedEndDate",
-                  style:  TextStyle(
-                    color: Colors.white,
-                    fontSize: AppFontSize.fontSize17,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-
-                const SizedBox(height: 8),
-
-                AppText(
-                  "You won't be charged again. "
-                      "$planName features stay active "
-                      "until your current cycle ends, "
-                      "then your account moves to "
-                      "the Free plan.",
-                  style:  TextStyle(
-                    color: Colors.white,
-                    fontSize: AppFontSize.fontSize12,
-                    height: 1.45,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-              ],
-            ),
-          ),
-
-          const SizedBox(height: 22),
-
-          // ====================================================
-          // WHAT'S INCLUDED
-          // ====================================================
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.fromLTRB(20, 20, 20, 20),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: const Color(0xFFFFD6D9)),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                AppText(
-                  "What's included",
-                  style: TextStyle(
-                    color: Color(0xFF171A2B),
-                    fontSize: AppFontSize.fontSize17,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-
-                const SizedBox(height: 14),
-
-                _buildCancelledFeatureList(features),
-              ],
-            ),
-          ),
-
-          const SizedBox(height: 24),
-
-          if (passedPlan != null) ...[
-            SizedBox(
-              width: double.infinity,
-              height: 48,
-              child: OutlinedButton.icon(
-                onPressed: () {
-                  Navigator.pushNamed(
-                    context,
-                    "/PlanDetailScreen",
-                    arguments: passedPlan,
-                  );
-                },
-                icon: const Icon(Icons.visibility_outlined, size: 18),
-                label: const Text(
-                  "VIEW PLAN DETAILS",
-                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
-                ),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: const Color(0xFFFF2027),
-                  side: const BorderSide(color: Color(0xFFFF2027)),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(height: 10),
-          ],
-          SizedBox(
-            width: 240,
-            height: 53,
-            child: ElevatedButton(
-              onPressed: () {
-                // Reactivate -> plans screen (no arguments needed).
-                Navigator.pushNamed(context, "/FreePlanScreen");
-              },
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFFFF2027),
-                elevation: 0,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10),
-                ),
-              ),
-              child: const AppText(
-                "REACTIVATE SUBSCRIPTION",
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w900,
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildCancelledFeatureList(List<dynamic> features) {
-    final List<String> featureList = [];
-
-    for (final item in features) {
-      if (item is! Map) {
-        continue;
-      }
-
-      final label = item["label"]?.toString() ?? "";
-
-      final dataType = item["data_type"]?.toString();
-
-      if (label.isEmpty) {
-        continue;
-      }
-
-      // Boolean feature
-      if (dataType == "boolean") {
-        if (item["enabled"] == true) {
-          featureList.add(label);
-        }
-
-        continue;
-      }
-
-      // Count feature
-      final limit = item["limit"];
-
-      if (limit != null) {
-        featureList.add("$limit $label");
-      } else {
-        featureList.add(label);
-      }
-    }
-
-    if (featureList.isEmpty) {
-      return const Text(
-        "No features available",
-        style: TextStyle(color: Colors.grey, fontSize: 13),
-      );
-    }
-
-    return Column(
-      children: [
-        for (int i = 0; i < featureList.length; i++)
-          Column(
-            children: [
-              Align(
-                alignment: Alignment.centerLeft,
-                child: AppText(
-                  featureList[i],
-                  style: const TextStyle(
-                    color: Colors.black,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w400,
-                  ),
-                ),
-              ),
-
-              if (i != featureList.length - 1)
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 10),
-                  child: Divider(height: 1, color: Color(0xFFFFD6D9)),
-                ),
-            ],
-          ),
-      ],
-    );
-  }
 
   Widget _buildActiveSubscriptionView({
     required BuildContext context,
@@ -696,7 +373,6 @@ class _MySubscriptionView extends StatelessWidget {
       child: Column(
         children: [
           const SizedBox(height: 20),
-
           Container(
             width: double.infinity,
             padding: const EdgeInsets.fromLTRB(20, 20, 20, 18),
@@ -715,15 +391,16 @@ class _MySubscriptionView extends StatelessWidget {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    AppText(
-                      planName,
-                      style: TextStyle(
-                        color: Colors.black,
-                        fontSize: AppFontSize.fontSize22,
-                        fontWeight: FontWeight.w700,
+                    Flexible(
+                      child: AppText(
+                        planName,
+                        style: TextStyle(
+                          color: Colors.black,
+                          fontSize: AppFontSize.fontSize22,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                     ),
-
                     Container(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 13,
@@ -746,72 +423,45 @@ class _MySubscriptionView extends StatelessWidget {
                     ),
                   ],
                 ),
-
                 const SizedBox(height: 12),
-
                 AppText(
                   autoRenew
                       ? "Your plan will automatically renew next month."
                       : "Auto-pay is off. Your plan stays active until "
                       "${_formatDate(endDate)}, then moves to the Free plan.",
                   style: TextStyle(
-                    color: Color(0xFF59545D),
+                    color: const Color(0xFF59545D),
                     fontSize: AppFontSize.fontSize14,
-                    fontWeight: FontWeight.w400,
                   ),
                 ),
-
                 const SizedBox(height: 12),
-
                 AppText(
                   featuresText.isEmpty ? "No features available" : featuresText,
                   style: TextStyle(
-                    color: Color(0xFF59545D),
+                    color: const Color(0xFF59545D),
                     fontSize: AppFontSize.fontSize14,
-                    fontWeight: FontWeight.w400,
                   ),
                 ),
               ],
             ),
           ),
-
           const SizedBox(height: 36),
 
-          // ==================================================
           // DAYS CIRCLE
-          // ==================================================
           SizedBox(
             width: 145,
             height: 145,
             child: Stack(
-              alignment: Alignment.center,
+              fit: StackFit.expand,
               children: [
-                SizedBox(
-                  width: 145,
-                  height: 145,
-                  child: CircularProgressIndicator(
-                    value: 1,
-                    strokeWidth: 10,
-                    backgroundColor: const Color(0xFFEDEBE7),
-                    valueColor: const AlwaysStoppedAnimation<Color>(
-                      Color(0xFFEDEBE7),
-                    ),
+                CircularProgressIndicator(
+                  value: progress,
+                  strokeWidth: 10,
+                  backgroundColor: const Color(0xFFEDEBE7),
+                  valueColor: const AlwaysStoppedAnimation<Color>(
+                    Color(0xFFFF2027),
                   ),
                 ),
-
-                SizedBox(
-                  width: 145,
-                  height: 145,
-                  child: CircularProgressIndicator(
-                    value: progress,
-                    strokeWidth: 10,
-                    backgroundColor: Colors.transparent,
-                    valueColor: const AlwaysStoppedAnimation<Color>(
-                      Color(0xFFFF2027),
-                    ),
-                  ),
-                ),
-
                 Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
@@ -822,20 +472,18 @@ class _MySubscriptionView extends StatelessWidget {
                         AppText(
                           "$daysRemaining",
                           style: TextStyle(
-                            color: Color(0xFF171A2B),
+                            color: const Color(0xFF171A2B),
                             fontSize: AppFontSize.fontSize36,
                             fontWeight: FontWeight.w600,
                           ),
                         ),
-
                         const SizedBox(width: 3),
-
                         Padding(
-                          padding: EdgeInsets.only(bottom: 7),
+                          padding: const EdgeInsets.only(bottom: 7),
                           child: AppText(
                             "Days",
                             style: TextStyle(
-                              color: Color(0xFF171A2B),
+                              color: const Color(0xFF171A2B),
                               fontSize: AppFontSize.fontSize14,
                               fontWeight: FontWeight.w500,
                             ),
@@ -843,13 +491,11 @@ class _MySubscriptionView extends StatelessWidget {
                         ),
                       ],
                     ),
-
                     const SizedBox(height: 1),
-
                     AppText(
                       autoRenew ? "TILL RENEWAL" : "TILL EXPIRY",
                       style: TextStyle(
-                        color: Color(0xFF666666),
+                        color: const Color(0xFF666666),
                         fontSize: AppFontSize.fontSize10,
                         fontWeight: FontWeight.w600,
                         letterSpacing: 0.2,
@@ -860,12 +506,9 @@ class _MySubscriptionView extends StatelessWidget {
               ],
             ),
           ),
-
           const SizedBox(height: 36),
 
-          // ==================================================
           // SUBSCRIPTION DETAILS
-          // ==================================================
           Container(
             width: double.infinity,
             padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
@@ -880,17 +523,13 @@ class _MySubscriptionView extends StatelessWidget {
                   title: autoRenew ? "Renews on" : "Expires on",
                   value: _formatDate(autoRenew ? renewsOn : endDate),
                 ),
-
                 const SizedBox(height: 16),
-
                 _detailRow(
                   title: "Auto Renewal",
                   value: autoRenew ? "ON" : "OFF",
                   valueColor: autoRenew ? const Color(0xFFFF2027) : Colors.grey,
                 ),
-
                 const SizedBox(height: 16),
-
                 _detailRow(
                   title: "Payment Method",
                   value: paymentGateway.isEmpty
@@ -898,42 +537,12 @@ class _MySubscriptionView extends StatelessWidget {
                       : "${_capitalize(paymentGateway)} • "
                       "${paymentMethod.toUpperCase()}",
                 ),
-
-                /*if (paymentMethodDetail.isNotEmpty) ...[
-                  const SizedBox(height: 16),
-                  _detailRow(
-                    title: "Payment Detail",
-                    value: paymentMethodDetail,
-                  ),
-                ],
-
-                const SizedBox(height: 16),
-
-                _detailRow(
-                  title: "Plan Price",
-                  value:
-                      "${billing["currency"] ?? "INR"} "
-                      "${billing["price"] ?? "-"}",
-                ),
-
-                const SizedBox(height: 16),
-
-                _detailRow(
-                  title: "Amount Paid",
-                  value:
-                      "${billing["currency"] ?? "INR"} "
-                      "${subscription["amount_paid"] ?? "-"}",
-                ),*/
               ],
             ),
           ),
-
           const SizedBox(height: 40),
 
-          // ==================================================
-          // VIEW PLAN DETAILS
-          // ==================================================
-          if (passedPlan != null)
+          if (passedPlan != null) ...[
             _buildActionButton(
               title: "VIEW PLAN DETAILS",
               backgroundColor: Colors.white,
@@ -947,12 +556,9 @@ class _MySubscriptionView extends StatelessWidget {
                 );
               },
             ),
+            const SizedBox(height: 10),
+          ],
 
-          if (passedPlan != null) const SizedBox(height: 10),
-
-          // ==================================================
-          // MANAGE PLAN
-          // ==================================================
           _buildActionButton(
             title: "MANAGE PLAN",
             backgroundColor: const Color(0xFFFF2027),
@@ -966,10 +572,6 @@ class _MySubscriptionView extends StatelessWidget {
           // Nothing to cancel when auto-pay is already off.
           if (autoRenew) ...[
             const SizedBox(height: 10),
-
-            // ==================================================
-            // CANCEL RENEWAL
-            // ==================================================
             _buildActionButton(
               title: "CANCEL RENEWAL",
               backgroundColor: Colors.white,
@@ -989,10 +591,6 @@ class _MySubscriptionView extends StatelessWidget {
     );
   }
 
-  // ==========================================================
-  // DETAIL ROW
-  // ==========================================================
-
   Widget _detailRow({
     required String title,
     required String value,
@@ -1004,12 +602,10 @@ class _MySubscriptionView extends StatelessWidget {
         AppText(
           title,
           style: TextStyle(
-            color: Color(0xFF666666),
+            color: const Color(0xFF666666),
             fontSize: AppFontSize.fontSize15,
-            fontWeight: FontWeight.w400,
           ),
         ),
-
         Flexible(
           child: AppText(
             value,
@@ -1057,15 +653,8 @@ class _MySubscriptionView extends StatelessWidget {
     );
   }
 
-  // ==========================================================
-  // CAPITALIZE
-  // ==========================================================
-
   String _capitalize(String value) {
-    if (value.isEmpty) {
-      return value;
-    }
-
+    if (value.isEmpty) return value;
     return value[0].toUpperCase() + value.substring(1);
   }
 }

@@ -242,6 +242,11 @@ class _HomeScreenView extends StatelessWidget {
 
     final bool showBrandSections = me?.data.accountType != 'personal';
 
+    // My Zone: data irundha (illa load aagumbodhu) mattum theriyum.
+    final bool hasZoneData = homeProvider.zoneTemplates.isNotEmpty;
+    final bool showMyZone =
+        homeProvider.isLoadingZoneTemplates || hasZoneData;
+
     return CommonScaffold(
       isDarkMode: isDark,
       extendBodyBehindAppBar: true,
@@ -297,29 +302,38 @@ class _HomeScreenView extends StatelessWidget {
                       _buildSpecialDaysCalendar(context, homeProvider),
                       SizedBox(height: 12.h),
 
-                      _buildMyZoneHeader(isDark),
-                      SizedBox(height: 12.h),
-                      // Landscape: keep the My Zone card as wide as in
-                      // portrait (it is a post image, not a banner).
-                      Center(
-                        child: ConstrainedBox(
-                          constraints: BoxConstraints(
-                            maxWidth: isLandscape
-                                ? _kLandscapeZoneWidth.w
-                                : double.infinity,
-                          ),
-                          child: Column(
-                            children: [
-                              _buildMyZoneSlider(homeProvider, isDark),
-                              _buildMyZoneDots(homeProvider, isDark),
-                            ],
+                      // ---------- MY ZONE ----------
+                      if (showMyZone) ...[
+                        _buildMyZoneHeader(isDark),
+                        SizedBox(height: 12.h),
+                        // Landscape: keep the My Zone card as wide as in
+                        // portrait (it is a post image, not a banner).
+                        Center(
+                          child: ConstrainedBox(
+                            constraints: BoxConstraints(
+                              maxWidth: isLandscape
+                                  ? _kLandscapeZoneWidth.w
+                                  : double.infinity,
+                            ),
+                            child: Column(
+                              children: [
+                                _buildMyZoneSlider(homeProvider, isDark),
+                                _buildMyZoneDots(homeProvider, isDark),
+                              ],
+                            ),
                           ),
                         ),
-                      ),
-                      SizedBox(height: 24.h),
+                        SizedBox(height: 24.h),
 
-                      _buildMyFrameHeader(isDark, context),
-                      SizedBox(height: 16.h),
+                        // Frame bar + edit / share buttons
+                        if (hasZoneData) ...[
+                          _buildMyFrameHeader(isDark, context),
+                          SizedBox(height: 16.h),
+                        ],
+                      ] else
+                        SizedBox(height: 12.h),
+                      // ---------- MY ZONE END ----------
+
                       _buildLeadBannerSlider(
                         homeProvider,
                         context,

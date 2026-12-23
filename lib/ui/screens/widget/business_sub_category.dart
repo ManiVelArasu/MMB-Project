@@ -291,7 +291,20 @@ class _BusinessSubCategoryViewState extends State<BusinessSubCategoryView> {
                     ),
                     InkWell(
                       onTap: () {
-                        // accountProvider.skipBusinessUpdateApi(context);
+                        if (industryProvider.showOtherInput) {
+                          final other = industryProvider.otherController.text.trim();
+
+                          if (other.isEmpty) {
+                            industryProvider.validateOther(other);
+                            return;
+                          }
+                        }
+
+                        accountProvider.businessPatchApi(
+                          context,
+                          industryProvider.selectedCategorySlug ?? '',
+                          industryProvider.otherController.text.trim(),
+                        );
                       },
                       child: AppText(
                         " Skip",
