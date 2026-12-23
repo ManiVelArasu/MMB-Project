@@ -58,12 +58,11 @@ class TemplateListProvider extends ChangeNotifier {
           to: selectedDate!,
         );
       } else {
-        // type / range kudukkalana festival + year
-        final t = (type == null || type.isEmpty) ? defaultType : type;
+        // caller enna kuduthaalum festival thaan pogum
         final r = (range == null || range.isEmpty) ? defaultRange : range;
 
         response = await HomeRepository.instance.specialDaysApi(
-          type: t,
+          type: defaultType,
           range: r,
         );
       }

@@ -730,13 +730,3 @@ Widget _buildEmptyState(
     ),
   );
 }
-
-class SpecialDayTemplateItem {
-  final SpecialDaysList template;
-  final String specialDayName;
-
-  SpecialDayTemplateItem({
-    required this.template,
-    required this.specialDayName,
-  });
-}

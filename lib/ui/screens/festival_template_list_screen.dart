@@ -37,17 +37,19 @@ class SpecialDayTemplatesScreen extends StatelessWidget {
         showTitle: true,
         showRightIcon: false,
       ),
-      body: GridView.builder(
-        padding: EdgeInsets.all(12.r),
-        itemCount: templates.length,
-        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-          crossAxisCount: 2,
-          crossAxisSpacing: 10,
-          mainAxisSpacing: 10,
-          childAspectRatio: 0.70,
+      body: SafeArea(
+        child: GridView.builder(
+          padding: EdgeInsets.all(12.r),
+          itemCount: templates.length,
+          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: 2,
+            crossAxisSpacing: 10,
+            mainAxisSpacing: 10,
+            childAspectRatio: 0.70,
+          ),
+          itemBuilder: (context, index) =>
+              _buildTemplateCard(context, templates[index], isDark),
         ),
-        itemBuilder: (context, index) =>
-            _buildTemplateCard(context, templates[index], isDark),
       ),
     );
   }
@@ -98,8 +100,6 @@ class SpecialDayTemplatesScreen extends StatelessWidget {
               ),
             ),
           ),
-
-          // crown (left, locked only) + popup (always right)
           Positioned(
             top: 5.h,
             left: 5.w,
@@ -159,30 +159,6 @@ class SpecialDayTemplatesScreen extends StatelessWidget {
     );
   }
 
-  /// Card tap -> Template Detail screen
-  void _openDetail(BuildContext context, Template template) {
-    final uid = template.uid?.toString().trim() ?? '';
-    if (uid.isEmpty) {
-      _showUidMissing(context);
-      return;
-    }
-
-    int? categoryId;
-    try {
-      final dynamic raw = template.categoryId;
-      categoryId = raw is int ? raw : int.tryParse('$raw');
-    } catch (_) {
-      categoryId = null;
-    }
-
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) =>
-            TemplateDetailScreen(templateUid: uid, categoryId: categoryId),
-      ),
-    );
-  }
 
   /// Popup "Customize" -> editor (premium templates show the upgrade dialog)
   void _customizeTemplate(BuildContext context, dynamic template) {
