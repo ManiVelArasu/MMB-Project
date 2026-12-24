@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:mmb_app/component/custom_widget.dart';
@@ -9,6 +10,7 @@ import 'package:mmb_app/utils/theme/app.colors.dart';
 import '../network/provider/bottom_provider.dart';
 import 'package:provider/provider.dart';
 import '../network/provider/custom_screen_provider.dart';
+import '../network/provider/custom_theme_provider.dart';
 import '../network/provider/home_screen_provider.dart';
 import '../network/provider/profile_screen_provider.dart';
 import '../network/provider/theme_screen_provider.dart';
@@ -58,6 +60,26 @@ class _CustomBottomNavViewState extends State<CustomBottomNavView> {
   /// the first visit, then it stays alive.
   final Set<int> _visited = {};
 
+  /// false while the user is scrolling down the page.
+  bool _barVisible = true;
+  int? _lastIndex;
+
+  static const Duration _barDuration = Duration(milliseconds: 220);
+
+  bool _onUserScroll(UserScrollNotification notification) {
+    // Horizontal lists and sliders must not move the bar.
+    if (notification.metrics.axis != Axis.vertical) return false;
+
+    bool? visible;
+    if (notification.direction == ScrollDirection.reverse) visible = false;
+    if (notification.direction == ScrollDirection.forward) visible = true;
+
+    if (visible != null && visible != _barVisible) {
+      setState(() => _barVisible = visible!);
+    }
+    return false;
+  }
+
   final List<Widget> _screens = const [
     Center(child: CustomCreateScreen()),
     Center(child: ThemesScreen()),
@@ -78,9 +100,20 @@ class _CustomBottomNavViewState extends State<CustomBottomNavView> {
     final double fabSize = isLandscape ? 60 : 72.h;
     final double notchGap = isLandscape ? 64 : 48.w;
 
+    // Height of the phone's own back / home buttons. The page must never go
+    // behind them, also when our bar is hidden.
+    final double systemBottom = MediaQuery.viewPaddingOf(context).bottom;
+    final bool isDark = context.watch<CustomThemeProvider>().isDarkMode;
+
     return Consumer<BottomNavProvider>(
       builder: (context, navProvider, child) {
         _visited.add(navProvider.selectedIndex);
+
+        // A newly opened tab always starts with the bar on screen.
+        if (_lastIndex != navProvider.selectedIndex) {
+          _lastIndex = navProvider.selectedIndex;
+          _barVisible = true;
+        }
 
         return PopScope(
           canPop: false,
@@ -96,114 +129,144 @@ class _CustomBottomNavViewState extends State<CustomBottomNavView> {
           child: Scaffold(
             resizeToAvoidBottomInset: false,
             backgroundColor: Colors.white,
-            body: IndexedStack(
-              index: navProvider.selectedIndex,
-              // Opened tabs stay in the tree, so only the visible tab may take
-              // part in Hero animations (otherwise equal tags clash).
-              children: [
-                for (var i = 0; i < _screens.length; i++)
-                  HeroMode(
-                    enabled: i == navProvider.selectedIndex,
-                    child: _visited.contains(i)
-                        ? _screens[i]
-                        : const SizedBox.shrink(),
-                  ),
-              ],
+            body: NotificationListener<UserScrollNotification>(
+              onNotification: _onUserScroll,
+              child: IndexedStack(
+                index: navProvider.selectedIndex,
+                // Opened tabs stay in the tree, so only the visible tab may take
+                // part in Hero animations (otherwise equal tags clash).
+                children: [
+                  for (var i = 0; i < _screens.length; i++)
+                    HeroMode(
+                      enabled: i == navProvider.selectedIndex,
+                      child: _visited.contains(i)
+                          ? _screens[i]
+                          : const SizedBox.shrink(),
+                    ),
+                ],
+              ),
             ),
             floatingActionButtonLocation:
             FloatingActionButtonLocation.centerDocked,
             floatingActionButton: isKeyboardOpen
                 ? null
-                : RunningRing(
-              active: navProvider.selectedIndex == 2,
-              size: fabSize,
-              ringWidth: isLandscape ? 3 : 4.w,
-              child: FloatingActionButton(
-                onPressed: () {
-                  navProvider.updateIndex(2);
-                },
-                backgroundColor: const Color(0xFFE53935),
-                elevation: 4,
-                shape: const CircleBorder(),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Image.asset(
-                      "assets/images/my_pagelogo.png",
-                      height: isLandscape ? 16 : 20.h,
-                      width: isLandscape ? 16 : 20.w,
-                      color: Colors.white,
-                      errorBuilder: (context, error, stackTrace) => Icon(
-                        Icons.grid_view_rounded,
-                        color: Colors.white,
-                        size: isLandscape ? 16 : 20.sp,
-                      ),
-                    ),
-                    SizedBox(height: isLandscape ? 1 : 2.h),
-                    AppText(
-                      "MY\nPAGE",
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: isLandscape ? 8 : 9.sp,
-                        fontWeight: FontWeight.w900,
-                        height: 0.9,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            bottomNavigationBar: isKeyboardOpen
-                ? const SizedBox.shrink()
-                : BottomAppBar(
-              color: const Color(0xFF1E2B58),
-              shape: const CircularNotchedRectangle(),
-              notchMargin: isLandscape ? 5 : 6.r,
-              padding: EdgeInsets.zero,
-              child: SafeArea(
-                // keeps the items away from a camera cutout / rounded
-                // corners on the left and right in landscape
-                top: false,
-                bottom: false,
-                child: SizedBox(
-                  height: barHeight,
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceAround,
+                : AnimatedSlide(
+              duration: _barDuration,
+              curve: Curves.easeOut,
+              // moves below the screen together with the bar
+              offset: _barVisible ? Offset.zero : const Offset(0, 2),
+              child: RunningRing(
+                active: navProvider.selectedIndex == 2,
+                size: fabSize,
+                ringWidth: isLandscape ? 3 : 4.w,
+                child: FloatingActionButton(
+                  onPressed: () {
+                    navProvider.updateIndex(2);
+                  },
+                  backgroundColor: const Color(0xFFE53935),
+                  elevation: 4,
+                  shape: const CircleBorder(),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      _buildNavItem(
-                        context: context,
-                        imagePath: "assets/images/edit.png",
-                        label: "CUSTOM",
-                        index: 0,
-                        isLandscape: isLandscape,
+                      Image.asset(
+                        "assets/images/my_pagelogo.png",
+                        height: isLandscape ? 16 : 20.h,
+                        width: isLandscape ? 16 : 20.w,
+                        color: Colors.white,
+                        errorBuilder: (context, error, stackTrace) => Icon(
+                          Icons.grid_view_rounded,
+                          color: Colors.white,
+                          size: isLandscape ? 16 : 20.sp,
+                        ),
                       ),
-                      _buildNavItem(
-                        context: context,
-                        imagePath: "assets/images/themes.png",
-                        label: "B-SERIES",
-                        index: 1,
-                        isLandscape: isLandscape,
-                      ),
-                      SizedBox(width: notchGap),
-                      _buildNavItem(
-                        context: context,
-                        imagePath: "assets/images/nearme.png",
-                        label: "NEAR ME",
-                        index: 3,
-                        isLandscape: isLandscape,
-                      ),
-                      _buildNavItem(
-                        context: context,
-                        imagePath: "assets/images/you.png",
-                        label: "YOU",
-                        index: 4,
-                        isLandscape: isLandscape,
+                      SizedBox(height: isLandscape ? 1 : 2.h),
+                      AppText(
+                        "MY\nPAGE",
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: isLandscape ? 8 : 9.sp,
+                          fontWeight: FontWeight.w900,
+                          height: 0.9,
+                        ),
                       ),
                     ],
                   ),
                 ),
               ),
+            ),
+            bottomNavigationBar: isKeyboardOpen
+                ? const SizedBox.shrink()
+                : Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ClipRect(
+                  child: AnimatedAlign(
+                    duration: _barDuration,
+                    curve: Curves.easeOut,
+                    alignment: Alignment.topCenter,
+                    // 0 = hidden, the page gets the free space
+                    heightFactor: _barVisible ? 1 : 0,
+                    child: BottomAppBar(
+                      color: const Color(0xFF1E2B58),
+                      shape: const CircularNotchedRectangle(),
+                      notchMargin: isLandscape ? 5 : 6.r,
+                      padding: EdgeInsets.zero,
+                      child: SafeArea(
+                        // keeps the items away from a camera cutout / rounded
+                        // corners on the left and right in landscape
+                        top: false,
+                        bottom: false,
+                        child: SizedBox(
+                          height: barHeight,
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceAround,
+                            children: [
+                              _buildNavItem(
+                                context: context,
+                                imagePath: "assets/images/edit.png",
+                                label: "CUSTOM",
+                                index: 0,
+                                isLandscape: isLandscape,
+                              ),
+                              _buildNavItem(
+                                context: context,
+                                imagePath: "assets/images/themes.png",
+                                label: "B-SERIES",
+                                index: 1,
+                                isLandscape: isLandscape,
+                              ),
+                              SizedBox(width: notchGap),
+                              _buildNavItem(
+                                context: context,
+                                imagePath: "assets/images/nearme.png",
+                                label: "NEAR ME",
+                                index: 3,
+                                isLandscape: isLandscape,
+                              ),
+                              _buildNavItem(
+                                context: context,
+                                imagePath: "assets/images/you.png",
+                                label: "YOU",
+                                index: 4,
+                                isLandscape: isLandscape,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                // Only when the bar is hidden: keeps the page above the phone's
+                // system buttons. When visible, BottomAppBar handles that itself.
+                AnimatedContainer(
+                  duration: _barDuration,
+                  height: _barVisible ? 0 : systemBottom,
+                  color: isDark ? const Color(0xFF121212) : Colors.white,
+                ),
+              ],
             ),
           ),
         );

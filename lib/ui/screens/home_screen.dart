@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:mmb_app/component/app_toast.dart';
+import 'package:mmb_app/ui/industry/widgets/category_refresh.dart';
 import 'package:mmb_app/network/provider/search_provider.dart';
 import 'package:mmb_app/ui/industry/widgets/zone_frame.dart';
 import 'package:mmb_app/ui/screens/video_widget/video_widget.dart';
@@ -117,6 +118,18 @@ class _HomeRefreshOnReturnState extends State<_HomeRefreshOnReturn>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    CategoryRefresh.instance.addListener(_onCategoryRefresh);
+  }
+
+  /// Business category changed: HomeScreenProvider reloads the data, here we
+  /// only tell the user about it.
+  void _onCategoryRefresh() {
+    if (!mounted) return;
+    // Root overlay: the toast is seen even when another screen is on top.
+    AppToast.showOn(
+      Overlay.of(context, rootOverlay: true),
+      'Your category update is in progress...',
+    );
   }
 
   @override
@@ -134,6 +147,7 @@ class _HomeRefreshOnReturnState extends State<_HomeRefreshOnReturn>
   @override
   void dispose() {
     _nav?.removeListener(_onTabChanged);
+    CategoryRefresh.instance.removeListener(_onCategoryRefresh);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -1366,7 +1380,6 @@ class _HomeScreenView extends StatelessWidget {
       ),
     );
   }
-
   Widget _buildPopularTemplates(
       BuildContext context,
       HomeScreenProvider provider,
@@ -1388,13 +1401,16 @@ class _HomeScreenView extends StatelessWidget {
       );
     }
 
+    // Only 4 templates on Home; VIEW ALL shows the rest.
+    final templates = provider.popularTemplates.take(4).toList();
+
     return ListView.builder(
       scrollDirection: Axis.horizontal,
       physics: const BouncingScrollPhysics(),
       padding: EdgeInsets.symmetric(horizontal: 4.w),
-      itemCount: provider.popularTemplates.length,
+      itemCount: templates.length,
       itemBuilder: (context, index) {
-        final item = provider.popularTemplates[index];
+        final item = templates[index];
         final imageUrl = _cdnUrl(item.thumbnailS3Key);
 
         return Padding(

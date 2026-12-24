@@ -137,10 +137,25 @@ class BrowseTemplatesProvider extends ChangeNotifier {
   bool get hasActiveFilters =>
       _tag != null || _language != null || _size != null;
 
+  /// True after the user picks "All languages": send no language.
+  bool _allLanguages = false;
+
   void setLanguage(String? value) {
-    if (_language == value) return;
+    final all = value == null;
+    if (_language == value && _allLanguages == all) return;
     _language = value;
+    _allLanguages = all;
     _reload();
+  }
+
+  /// `language` for the templates API: the picked one, else the user's saved
+  /// language (same as Home "My Brand Posts").
+  Future<String?> _apiLanguage() async {
+    if (_language != null) return _language;
+    if (_allLanguages) return null;
+    final prefs = await SharedPreferences.getInstance();
+    final saved = prefs.getStringList('selected_language_codes') ?? [];
+    return saved.isNotEmpty ? saved.first : 'en';
   }
 
   void setSize(String? value) {
@@ -152,6 +167,7 @@ class BrowseTemplatesProvider extends ChangeNotifier {
   /// Clears language + size (client side) and the tag (reloads the category).
   Future<void> clearAllFilters() async {
     _language = null;
+    _allLanguages = false; // back to the saved language
     _size = null;
     _tag = null;
     _tagLabel = null;
@@ -198,16 +214,6 @@ class BrowseTemplatesProvider extends ChangeNotifier {
   }
 
   // ---------------- helpers ----------------
-  static bool _isVideo(TemplateModel t) {
-    try {
-      final type = ((t as dynamic).templateType?.toString() ?? '')
-          .toLowerCase()
-          .trim();
-      return type == 'video' || type == 'videos';
-    } catch (_) {
-      return false;
-    }
-  }
 
   static String nameOf(TemplateModel t) {
     try {
@@ -356,7 +362,12 @@ class BrowseTemplatesProvider extends ChangeNotifier {
     }
   }
 
+  /// Only the latest request may update the UI (the image and video calls
+  /// use the same slug, so the slug cannot tell them apart).
+  int _request = 0;
+
   Future<void> selectCategory(String slug) async {
+    final request = ++_request;
     _selectedSlug = slug;
     _isLoading = true;
     _error = null;
@@ -364,6 +375,9 @@ class BrowseTemplatesProvider extends ChangeNotifier {
     notifyListeners();
 
     try {
+      final language = await _apiLanguage();
+      if (request != _request) return;
+
       final result = await _repository.templatesByCategories(
         slug,
         tag: _tag,
@@ -372,10 +386,10 @@ class BrowseTemplatesProvider extends ChangeNotifier {
             : _tab == 1
             ? 'video'
             : null,
-        language: _language,
+        language: language,
         size: _size,
       );
-      if (slug != _selectedSlug) return; // user picked another meanwhile
+      if (request != _request) return; // a newer request won
 
       if (result.isSuccess && result.data != null) {
         final raw = (result.data as dynamic).data;
@@ -387,10 +401,10 @@ class BrowseTemplatesProvider extends ChangeNotifier {
       }
     } catch (e) {
       debugPrint('❌ Browse templates error: $e');
-      if (slug != _selectedSlug) return;
+      if (request != _request) return;
       _error = 'Unable to load templates';
     } finally {
-      if (slug == _selectedSlug) {
+      if (request == _request) {
         _isLoading = false;
         notifyListeners();
       }
