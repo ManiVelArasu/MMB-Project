@@ -2095,6 +2095,8 @@ class EditorProvider extends ChangeNotifier with MyNotifier {
   // project re-opens with the same gradient instead of a blank canvas).
   Map<String, dynamic>? _importedBackgroundGradientRaw;
   Gradient? get importedBackgroundGradient => _importedBackgroundGradient;
+  Map<String, dynamic>? get importedBackgroundGradientRaw =>
+      _importedBackgroundGradientRaw;
   bool _hasImportedRootBackground = false;
 
   // Editor music state. The actual audio file is kept as a local path so it
@@ -3823,9 +3825,12 @@ class EditorProvider extends ChangeNotifier with MyNotifier {
     if (colors.length < 2) return null;
 
     if (type == 'linear') {
+      // Only gradients made in this editor carry 'angle'. Admin templates do
+      // not, so they keep the old left-to-right look.
+      final angle = _toDouble(fill['angle']);
       return LinearGradient(
-        begin: Alignment.centerLeft,
-        end: Alignment.centerRight,
+        begin: angle == null ? Alignment.centerLeft : -_angleAlignment(angle),
+        end: angle == null ? Alignment.centerRight : _angleAlignment(angle),
         colors: colors,
         stops: stops,
       );
@@ -3839,6 +3844,16 @@ class EditorProvider extends ChangeNotifier with MyNotifier {
       colors: colors,
       stops: stops,
     );
+  }
+
+  /// CSS style angle: 0 = to top, 90 = to right, 180 = to bottom.
+  Alignment _angleAlignment(double degrees) {
+    final rad = degrees * math.pi / 180;
+    final x = math.sin(rad);
+    final y = -math.cos(rad);
+    // Stretch so diagonal angles reach the corners.
+    final k = 1 / math.max(x.abs(), y.abs());
+    return Alignment(x * k, y * k);
   }
 
   Color? _parseColor(dynamic fillColor) {
@@ -6089,6 +6104,62 @@ class EditorProvider extends ChangeNotifier with MyNotifier {
     selectedFrameUrl = null;
 
     // Keep the current page state in sync immediately.
+    _syncCurrentPage();
+    notifyListeners();
+  }
+
+  /// Gradient page background (Background sheet -> GRADIENTS).
+  void setBackgroundGradient({
+    required List<Color> colors,
+    List<double>? stops,
+    bool radial = false,
+    double angle = 90,
+  }) {
+    if (colors.length < 2) return;
+
+    final offsets = stops != null && stops.length == colors.length
+        ? stops
+        : List<double>.generate(colors.length, (i) => i / (colors.length - 1));
+    final end = _angleAlignment(angle);
+
+    // Fabric style map, so export / project save / reload keep working.
+    final raw = <String, dynamic>{
+      'type': radial ? 'radial' : 'linear',
+      'gradientUnits': 'percentage',
+      'angle': angle,
+      'coords': radial
+          ? {'x1': 0.5, 'y1': 0.5, 'r1': 0, 'x2': 0.5, 'y2': 0.5, 'r2': 0.5}
+          : {
+        'x1': (1 - end.x) / 2,
+        'y1': (1 - end.y) / 2,
+        'x2': (1 + end.x) / 2,
+        'y2': (1 + end.y) / 2,
+      },
+      'colorStops': [
+        for (var i = 0; i < colors.length; i++)
+          {
+            'offset': offsets[i],
+            'color':
+            'rgba(${(colors[i].r * 255).round()},'
+                '${(colors[i].g * 255).round()},'
+                '${(colors[i].b * 255).round()},'
+                '${colors[i].a.toStringAsFixed(3)})',
+          },
+      ],
+    };
+    final gradient = _parseGradient(raw);
+    if (gradient == null) return;
+
+    _saveState();
+    _removeBackgroundLayers();
+    _importedBackgroundGradient = gradient;
+    _importedBackgroundGradientRaw = raw;
+    _hasImportedRootBackground = true;
+    _backgroundColor = Colors.transparent;
+    selectedItemId = null;
+    selectedItemType = null;
+    selectedFrameUrl = null;
+
     _syncCurrentPage();
     notifyListeners();
   }

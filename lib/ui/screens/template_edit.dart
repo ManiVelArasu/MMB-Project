@@ -3152,7 +3152,8 @@ class _EditorViewState extends State<EditorView> {
       MaterialPageRoute(builder: (_) => const AiHelpMeWritePage()),
     );
     if (!mounted || text == null || text.trim().isEmpty) return;
-    _addTextCentered(provider, text.trim());
+    // AI text is long: wrap it inside the page width, line by line.
+    _addTextCentered(provider, text.trim(), fitToCanvas: true);
   }
 
   /// One grey rounded row: left aligned label, optional icon on the right.
@@ -4698,7 +4699,7 @@ class _EditorViewState extends State<EditorView> {
     EditorProvider provider,
     bool isDark,
   ) {
-    int selectedTab = 0; // 0 images, 1 videos, 2 colors
+    int selectedTab = 0; // 0 images, 1 videos, 2 colors, 3 gradients
     String searchQuery = 'background';
     String videoSearchQuery = 'background';
     bool sheetOpen = true;
@@ -5217,26 +5218,38 @@ class _EditorViewState extends State<EditorView> {
                     SizedBox(height: 5),
                     Padding(
                       padding: const EdgeInsets.fromLTRB(6, 0, 6, 0),
-                      child: Row(
-                        children: [
-                          _backgroundTab(
-                            title: 'IMAGES',
-                            selected: selectedTab == 0,
-                            onTap: () => setSheetState(() => selectedTab = 0),
-                          ),
-                          const SizedBox(width: 24),
-                          _backgroundTab(
-                            title: 'VIDEOS',
-                            selected: selectedTab == 1,
-                            onTap: () => setSheetState(() => selectedTab = 1),
-                          ),
-                          const SizedBox(width: 24),
-                          _backgroundTab(
-                            title: 'COLORS',
-                            selected: selectedTab == 2,
-                            onTap: () => setSheetState(() => selectedTab = 2),
-                          ),
-                        ],
+                      // All four tabs stay visible; they shrink on small screens.
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            _backgroundTab(
+                              title: 'IMAGES',
+                              selected: selectedTab == 0,
+                              onTap: () => setSheetState(() => selectedTab = 0),
+                            ),
+                            const SizedBox(width: 20),
+                            _backgroundTab(
+                              title: 'VIDEOS',
+                              selected: selectedTab == 1,
+                              onTap: () => setSheetState(() => selectedTab = 1),
+                            ),
+                            const SizedBox(width: 20),
+                            _backgroundTab(
+                              title: 'COLORS',
+                              selected: selectedTab == 2,
+                              onTap: () => setSheetState(() => selectedTab = 2),
+                            ),
+                            const SizedBox(width: 20),
+                            _backgroundTab(
+                              title: 'GRADIENTS',
+                              selected: selectedTab == 3,
+                              onTap: () => setSheetState(() => selectedTab = 3),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                     SizedBox(height: 5),
@@ -5278,7 +5291,13 @@ class _EditorViewState extends State<EditorView> {
                           ? imageResults()
                           : selectedTab == 1
                           ? videosView()
-                          : colorsView(),
+                          : selectedTab == 2
+                          ? colorsView()
+                          : _BackgroundGradientPanel(
+                              provider: provider,
+                              isDark: isDark,
+                              captureCanvas: _captureCanvasForPicker,
+                            ),
                     ),
                   ],
                 ),
@@ -6813,7 +6832,13 @@ class _EditorViewState extends State<EditorView> {
                                 Positioned.fill(
                                   child: DecoratedBox(
                                     decoration: BoxDecoration(
-                                      color: provider.backgroundColor,
+                                      // A transparent colour would hide the
+                                      // gradient too, so send only one of them.
+                                      color:
+                                          provider.importedBackgroundGradient ==
+                                              null
+                                          ? provider.backgroundColor
+                                          : null,
                                       gradient:
                                           provider.importedBackgroundGradient,
                                     ),
@@ -17260,6 +17285,364 @@ class _GroupSelectionOverlayState extends State<_GroupSelectionOverlay> {
           onStart: _rotateStart,
           onUpdate: _rotateUpdate,
         ),
+      ],
+    );
+  }
+}
+
+// ===================== BACKGROUND GRADIENTS =====================
+
+class _GradientPreset {
+  final List<Color> colors;
+  final bool radial;
+  const _GradientPreset(this.colors, {this.radial = false});
+}
+
+const List<_GradientPreset> _kGradientPresets = [
+  _GradientPreset([Color(0xFFFF9966), Color(0xFFFF5E62)]),
+  _GradientPreset([Color(0xFFFF5E62), Color(0xFFD31027)]),
+  _GradientPreset([Color(0xFFFFF1C1), Color(0xFFFFB88C)]),
+  _GradientPreset([Color(0xFFFF6A88), Color(0xFFFFB3C1)]),
+  _GradientPreset([Color(0xFFEE0979), Color(0xFFFF6A00)]),
+  _GradientPreset([Color(0xFF396AFC), Color(0xFF8E2DE2)]),
+  _GradientPreset([Color(0xFF11998E), Color(0xFF38EF7D)]),
+  _GradientPreset([Color(0xFF667EEA), Color(0xFF9FD8FF)]),
+  _GradientPreset([Color(0xFFD4FC79), Color(0xFF96E6A1)]),
+  _GradientPreset([Color(0xFF0BA360), Color(0xFF3CBA92)]),
+  _GradientPreset([Color(0xFFF7971E), Color(0xFFFFD200)]),
+  _GradientPreset([Color(0xFFFF8008), Color(0xFFFFC837)]),
+  _GradientPreset([Color(0xFFC471F5), Color(0xFF89CFF0)]),
+  _GradientPreset([Color(0xFFEACDA3), Color(0xFFD6899C)]),
+  _GradientPreset([Color(0xFF141414), Color(0xFF434343)]),
+  _GradientPreset([Color(0xFF0F2027), Color(0xFF2C5364)]),
+  _GradientPreset([
+    Color(0xFFFF4E50),
+    Color(0xFFF9D423),
+    Color(0xFF38EF7D),
+    Color(0xFF396AFC),
+  ]),
+  _GradientPreset([Color(0xFFFF512F), Color(0xFFF9D423)]),
+  _GradientPreset([Color(0xFF00F2FE), Color(0xFFA8FF78)]),
+  _GradientPreset([Color(0xFF7F00FF), Color(0xFF0F2B8C)]),
+  _GradientPreset([Color(0xFFFFF1C1), Color(0xFFFF9966)], radial: true),
+  _GradientPreset([Color(0xFFFFFFFF), Color(0xFFCFE4FF)], radial: true),
+  _GradientPreset([Color(0xFFFF9A9E), Color(0xFF8E44AD)], radial: true),
+  _GradientPreset([Color(0xFF7F53AC), Color(0xFF12061F)], radial: true),
+];
+
+class _BackgroundGradientPanel extends StatefulWidget {
+  final EditorProvider provider;
+  final bool isDark;
+  final Future<ui.Image?> Function() captureCanvas;
+
+  const _BackgroundGradientPanel({
+    required this.provider,
+    required this.isDark,
+    required this.captureCanvas,
+  });
+
+  @override
+  State<_BackgroundGradientPanel> createState() =>
+      _BackgroundGradientPanelState();
+}
+
+class _BackgroundGradientPanelState extends State<_BackgroundGradientPanel> {
+  // Colours are kept opaque here; _opacity is applied on top.
+  List<Color> _colors = const [Color(0xFFFF6B6E), Color(0xFFFFD200)];
+  List<double>? _stops;
+  bool _radial = false;
+  double _angle = 135;
+  double _opacity = 1;
+
+  @override
+  void initState() {
+    super.initState();
+    _readCurrentGradient();
+  }
+
+  /// Show the controls with the values of the gradient already on the page.
+  void _readCurrentGradient() {
+    final gradient = widget.provider.importedBackgroundGradient;
+    if (gradient == null || gradient.colors.length < 2) return;
+
+    final maxAlpha = gradient.colors.map((c) => c.a).reduce(math.max);
+    _opacity = maxAlpha <= 0 ? 1 : maxAlpha;
+    _colors = gradient.colors
+        .map((c) => c.withValues(alpha: (c.a / _opacity).clamp(0.0, 1.0)))
+        .toList();
+    _stops = gradient.stops;
+    _radial = gradient is RadialGradient;
+    final angle = widget.provider.importedBackgroundGradientRaw?['angle'];
+    // Gradients without an angle are drawn left to right (90).
+    _angle = angle is num ? angle.toDouble().clamp(0.0, 360.0) : 90;
+  }
+
+  List<Color> get _colorsWithOpacity =>
+      _colors.map((c) => c.withValues(alpha: c.a * _opacity)).toList();
+
+  void _apply() {
+    widget.provider.setBackgroundGradient(
+      colors: _colorsWithOpacity,
+      stops: _stops,
+      radial: _radial,
+      angle: _angle,
+    );
+    setState(() {});
+  }
+
+  /// Controls change the page live once a gradient is on it. Before that only
+  /// the preview changes, until SET AS BACKGROUND is tapped.
+  void _update(VoidCallback change) {
+    setState(change);
+    if (widget.provider.importedBackgroundGradient != null) _apply();
+  }
+
+  void _selectPreset(_GradientPreset preset) {
+    setState(() {
+      _colors = List<Color>.of(preset.colors);
+      _stops = null;
+      _radial = preset.radial;
+      _angle = 135;
+      _opacity = 1;
+    });
+    _apply();
+  }
+
+  void _removeGradient() {
+    widget.provider.setBackgroundColor(Colors.white);
+    setState(() {});
+  }
+
+  Gradient _gradientFor(List<Color> colors, bool radial, double angle) {
+    if (radial) {
+      return RadialGradient(colors: colors, radius: 0.75);
+    }
+    final rad = angle * math.pi / 180;
+    final x = math.sin(rad);
+    final y = -math.cos(rad);
+    final k = 1 / math.max(x.abs(), y.abs());
+    final end = Alignment(x * k, y * k);
+    return LinearGradient(begin: -end, end: end, colors: colors);
+  }
+
+  bool _isSelected(_GradientPreset preset) {
+    if (widget.provider.importedBackgroundGradient == null) return false;
+    if (preset.radial != _radial || preset.colors.length != _colors.length) {
+      return false;
+    }
+    for (var i = 0; i < _colors.length; i++) {
+      if (preset.colors[i].toARGB32() != _colors[i].toARGB32()) return false;
+    }
+    return true;
+  }
+
+  String _hex(Color color) =>
+      '#${color.toARGB32().toRadixString(16).padLeft(8, '0').substring(2).toUpperCase()}';
+
+  Future<void> _pickColor(int index) async {
+    await showCanvaColorPicker(
+      context,
+      initial: _colors[index],
+      isDark: widget.isDark,
+      title: index == 0 ? 'FROM' : 'TO',
+      captureCanvas: widget.captureCanvas,
+      onChanged: (color) {
+        if (!mounted) return;
+        _update(() {
+          _colors = List<Color>.of(_colors)..[index] = color;
+        });
+      },
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final labelStyle = TextStyle(
+      fontSize: AppFontSize.fontSize13,
+      fontWeight: FontWeight.w600,
+    );
+    final hasGradient = widget.provider.importedBackgroundGradient != null;
+
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(8, 8, 8, 24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          GridView.builder(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            padding: EdgeInsets.zero,
+            itemCount: _kGradientPresets.length,
+            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 4,
+              mainAxisSpacing: 10,
+              crossAxisSpacing: 10,
+            ),
+            itemBuilder: (context, index) {
+              final preset = _kGradientPresets[index];
+              final selected = _isSelected(preset);
+              return GestureDetector(
+                onTap: () => _selectPreset(preset),
+                child: Container(
+                  decoration: BoxDecoration(
+                    gradient: _gradientFor(preset.colors, preset.radial, 135),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(
+                      color: selected ? Colors.red : Colors.black12,
+                      width: selected ? 2.5 : 1,
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+          const SizedBox(height: 18),
+          AppText('Custom gradient', style: labelStyle),
+          const SizedBox(height: 10),
+          Container(
+            height: 90,
+            decoration: BoxDecoration(
+              gradient: _gradientFor(_colorsWithOpacity, _radial, _angle),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: Colors.black12),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(child: _typeButton('LINEAR', false)),
+              const SizedBox(width: 10),
+              Expanded(child: _typeButton('RADIAL', true)),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(child: _colorBox('From', 0)),
+              const SizedBox(width: 10),
+              Expanded(child: _colorBox('To', _colors.length - 1)),
+            ],
+          ),
+          const SizedBox(height: 12),
+          if (!_radial)
+            _slider(
+              label: 'Angle',
+              value: _angle,
+              max: 360,
+              text: '${_angle.round()}°',
+              onChanged: (v) => _update(() => _angle = v.roundToDouble()),
+            ),
+          _slider(
+            label: 'Opacity',
+            value: _opacity * 100,
+            max: 100,
+            text: '${(_opacity * 100).round()}',
+            onChanged: (v) => _update(() => _opacity = v / 100),
+          ),
+          const SizedBox(height: 8),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: Colors.red,
+              padding: const EdgeInsets.symmetric(vertical: 14),
+            ),
+            onPressed: _apply,
+            child: const AppText(
+              'SET AS BACKGROUND',
+              style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
+            ),
+          ),
+          if (hasGradient) ...[
+            const SizedBox(height: 8),
+            OutlinedButton(
+              onPressed: _removeGradient,
+              child: const AppText(
+                'REMOVE GRADIENT',
+                style: TextStyle(color: Colors.red),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _typeButton(String label, bool radial) {
+    final selected = _radial == radial;
+    return GestureDetector(
+      onTap: () => _update(() => _radial = radial),
+      child: Container(
+        height: 38,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: selected ? Colors.red : Colors.transparent,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: selected ? Colors.red : Colors.grey),
+        ),
+        child: AppText(
+          label,
+          style: TextStyle(
+            fontSize: AppFontSize.fontSize13,
+            fontWeight: FontWeight.w600,
+            color: selected ? Colors.white : Colors.grey,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _colorBox(String label, int index) {
+    return GestureDetector(
+      onTap: () => _pickColor(index),
+      child: Container(
+        height: 44,
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        decoration: BoxDecoration(
+          border: Border.all(color: Colors.grey.shade400),
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 28,
+              height: 28,
+              decoration: BoxDecoration(
+                color: _colors[index],
+                borderRadius: BorderRadius.circular(6),
+                border: Border.all(color: Colors.black12),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: AppText(
+                '$label  ${_hex(_colors[index])}',
+                style: TextStyle(fontSize: AppFontSize.fontSize13),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _slider({
+    required String label,
+    required double value,
+    required double max,
+    required String text,
+    required ValueChanged<double> onChanged,
+  }) {
+    return Row(
+      children: [
+        SizedBox(width: 60, child: AppText(label)),
+        Expanded(
+          child: Slider(
+            value: value.clamp(0.0, max),
+            max: max,
+            activeColor: Colors.red,
+            onChanged: onChanged,
+          ),
+        ),
+        SizedBox(width: 40, child: AppText(text, textAlign: TextAlign.end)),
       ],
     );
   }
