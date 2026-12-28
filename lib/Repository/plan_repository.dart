@@ -126,18 +126,18 @@ class PlanRepository {
     );
   }
 
-  Future<ApiResult<AiTopUpData>> AiTopUpCredit() {
-    return ApiRepository.instance.request<AiTopUpData>(
+  Future<ApiResult<List<AiTopUpData>>> AiTopUpCredit() {
+    return ApiRepository.instance.request<List<AiTopUpData>>(
       config: ApiRequestConfig(
         endpoint: ApiEndpoints.aiPlan,
         method: ApiMethod.get,
         queryParams: {"feature": "ai_credits"},
       ),
-      fromJson: (json) =>
-          AiTopUpData.fromJson(Map<String, dynamic>.from(json["data"].first)),
+      fromJson: (json) => (json["data"] as List)
+          .map((e) => AiTopUpData.fromJson(Map<String, dynamic>.from(e)))
+          .toList(),
     );
   }
-
   Future<ApiResult<PaymentHistory>> paymentHistory() {
     return ApiRepository.instance.request<PaymentHistory>(
       config: ApiRequestConfig(

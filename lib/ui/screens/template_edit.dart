@@ -19,6 +19,7 @@ import 'package:mmb_app/network/provider/custom_screen_provider.dart';
 import 'package:mmb_app/ui/industry/widgets/frame_images.dart';
 // NOTE: path-a unga project-la ai_help_write.dart irukkura idathukku maathunga
 import 'package:mmb_app/ui/screens/ai_help_write.dart';
+import 'package:mmb_app/ui/screens/widget/ai_top_up_sheet.dart';
 import 'package:mmb_app/ui/screens/widget/whatsapp_share.dart';
 import 'package:url_launcher/url_launcher.dart';
 // NOTE: path-a unga project-ku match pannunga (ai_hub_provider.dart irukkura idam)
@@ -90,27 +91,59 @@ void _reportSheet(Object key, double? height) {
   _sheetInset.value = _openSheets.values.fold<double>(0, math.max);
 }
 
+/// Bottom sheet WITHOUT the modal barrier: the editor above the sheet stays
+/// touchable (move / resize / edit image and text) and the sheet stays open.
+class _EditorSheetRoute<T> extends ModalBottomSheetRoute<T> {
+  _EditorSheetRoute({
+    required super.builder,
+    required super.isScrollControlled,
+    super.capturedThemes,
+    super.backgroundColor,
+    super.isDismissible,
+    super.enableDrag,
+  });
+
+  @override
+  Widget buildModalBarrier() => const SizedBox.shrink();
+}
+
+/// Editor sheets that are open now.
+final List<ModalRoute<dynamic>> _editorSheetRoutes = <ModalRoute<dynamic>>[];
+
 /// [showModalBottomSheet] with the common editor sheet height.
 Future<T?> _showEditorSheet<T>({
   required BuildContext context,
   required WidgetBuilder builder,
   bool isScrollControlled = true,
   Color? backgroundColor,
+  // Not used: the editor sheets have no barrier.
   Color? barrierColor,
   // true = sheet height follows its content (capped at the common height).
   bool fitContent = false,
   double heightFactor = _kSheetHeightFactor,
 }) {
-  return showModalBottomSheet<T>(
-    context: context,
+  final navigator = Navigator.of(context);
+
+  // Opened from the editor (not from inside a sheet): close the old sheet,
+  // so sheets do not pile up on each other.
+  if (ModalRoute.of(context) is! _EditorSheetRoute) {
+    for (final old in List.of(_editorSheetRoutes)) {
+      if (old.isActive) old.navigator?.removeRoute(old);
+    }
+    _editorSheetRoutes.clear();
+  }
+
+  final route = _EditorSheetRoute<T>(
     // Needed so the sheet can take the height we give it.
     isScrollControlled: true,
     // Only the sheet's close button (or phone back) closes it.
     isDismissible: false,
     enableDrag: false,
     backgroundColor: backgroundColor,
-    // No dim layer: the editor stays clearly visible above the sheet.
-    barrierColor: barrierColor ?? Colors.transparent,
+    capturedThemes: InheritedTheme.capture(
+      from: context,
+      to: navigator.context,
+    ),
     builder: (_) => _SheetReporter(
       child: _FixedHeightSheet(
         fitContent: fitContent,
@@ -118,6 +151,10 @@ Future<T?> _showEditorSheet<T>({
         child: Builder(builder: builder),
       ),
     ),
+  );
+  _editorSheetRoutes.add(route);
+  return navigator.push<T>(route).whenComplete(
+    () => _editorSheetRoutes.remove(route),
   );
 }
 
@@ -739,66 +776,14 @@ class _EditorViewState extends State<EditorView> {
     if (_ai.creditsLoaded &&
         !_ai.isUnlimitedCredits &&
         _ai.availableCredits < cost) {
-      await _showNoCreditsDialog(isDark);
-      return;
+      // Credits illa -> AI top up sheet. Vaangina udane remove bg thodarum.
+      final bought = await AiTopUp.show(this.context);
+      if (!bought || !mounted) return;
+      await _ai.loadCredits();
+      if (!mounted) return;
+      if (!_ai.isUnlimitedCredits && _ai.availableCredits < cost) return;
     }
     await _removeItemBackground(provider, itemId);
-  }
-
-  /// AI credits finished -> ask the user to go premium.
-  Future<void> _showNoCreditsDialog(bool isDark) async {
-    final buy = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        backgroundColor: isDark ? const Color(0xFF1E1E1E) : Colors.white,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-        title: Row(
-          children: [
-            const Icon(Icons.diamond_rounded, color: Color(0xFFE53935)),
-            const SizedBox(width: 8),
-            Expanded(
-              child: AppText(
-                'Go Premium',
-                style: TextStyle(
-                  fontWeight: FontWeight.bold,
-                  fontSize: 18,
-                  color: isDark ? Colors.white : Colors.black,
-                ),
-              ),
-            ),
-          ],
-        ),
-        content: AppText(
-          'You do not have enough AI credits. '
-          'Upgrade to premium to remove backgrounds.',
-          style: TextStyle(color: isDark ? Colors.white70 : Colors.black87),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const AppText('Later'),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFFE53935),
-              foregroundColor: Colors.white,
-            ),
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const AppText('Go Premium'),
-          ),
-        ],
-      ),
-    );
-    if (buy != true || !mounted) return;
-
-    final hasActivePlan = await PlanProvider().fetchMySubscription();
-    if (!mounted) return;
-    await Navigator.pushNamed(
-      context,
-      hasActivePlan ? '/MySubscriptionScreen' : '/FreePlanScreen',
-      arguments: hasActivePlan ? null : {'showSkip': true},
-    );
-    await _ai.loadCredits(); // the user may have bought credits
   }
 
   /// Canvas-la antha item irukkura rectangle (screen coordinates).
@@ -1172,6 +1157,9 @@ class _EditorViewState extends State<EditorView> {
 
   String? _lastSavedProjectContent;
 
+  /// App bar-la user maathina project name (null = maathala).
+  String? _customProjectName;
+
   /// Changes when the canvas JSON changes OR the user edits anything.
   /// Template info + lock flag stored INSIDE the project content
   /// (`metadata.premium`, `metadata.template.uid`). The editor's own JSON
@@ -1346,7 +1334,10 @@ class _EditorViewState extends State<EditorView> {
         final thumbnailBase64 = await _getThumbnailBase64(editorProvider);
         final saveResult = await ProjectRepository.instance.updateProject(
           projectUid: uid,
-          name: projectProvider.projectName ?? 'Untitled design',
+          name:
+              _customProjectName ??
+              projectProvider.projectName ??
+              'Untitled design',
           content: content,
           thumbnailBase64: thumbnailBase64, // ✅ Correct
         );
@@ -1955,9 +1946,11 @@ class _EditorViewState extends State<EditorView> {
     // thumbnail is not sent either (the canvas is still loading images).
     setState(() => _projectSaveStatus = 'Saving...');
     try {
-      final name = (widget.projectName?.trim().isNotEmpty ?? false)
-          ? widget.projectName!.trim()
-          : (projectProvider.projectName ?? 'Untitled design');
+      final name =
+          _customProjectName ??
+          ((widget.projectName?.trim().isNotEmpty ?? false)
+              ? widget.projectName!.trim()
+              : (projectProvider.projectName ?? 'Untitled design'));
 
       final result = await ProjectRepository.instance.updateProject(
         projectUid: projectUid,
@@ -5536,7 +5529,10 @@ class _EditorViewState extends State<EditorView> {
             TemplateEditScreen.exitSave = ProjectRepository.instance
                 .updateProject(
                   projectUid: uid,
-                  name: project.projectName ?? 'Untitled design',
+                  name:
+                      _customProjectName ??
+                      project.projectName ??
+                      'Untitled design',
                   content: content,
                 );
           }
@@ -6580,6 +6576,16 @@ class _EditorViewState extends State<EditorView> {
           );
     final hasTemplateUid = (widget.templateUid?.trim() ?? '').isNotEmpty;
 
+    final projectProvider = context.watch<ProjectProvider>();
+    final hasProject = (projectProvider.projectUid?.trim() ?? '').isNotEmpty;
+    final rawName =
+        (_customProjectName ??
+                projectProvider.projectName ??
+                widget.projectName ??
+                '')
+            .trim();
+    final projectTitle = rawName.isEmpty ? 'Untitled design' : rawName;
+
     if (_isOpeningProject && _projectOpenError != null) {
       return Scaffold(
         backgroundColor: isDark ? const Color(0xFF121212) : Colors.white,
@@ -6675,7 +6681,7 @@ class _EditorViewState extends State<EditorView> {
         backgroundColor: isDark ? const Color(0xFF1E1E1E) : Colors.white,
         elevation: 0,
         automaticallyImplyLeading: false,
-        titleSpacing: 16,
+        titleSpacing: 12,
         title: Row(
           children: [
             _editorToolbarButton(
@@ -6685,7 +6691,14 @@ class _EditorViewState extends State<EditorView> {
               tooltip: 'Back',
               onPressed: () => Navigator.pop(context),
             ),
-            const Spacer(),
+            const SizedBox(width: 8),
+            // Meethi idam name ku; neelama irundha "..." aagum.
+            Expanded(
+              child: hasProject
+                  ? _buildProjectNameLabel(projectTitle, isDark)
+                  : const SizedBox.shrink(),
+            ),
+            const SizedBox(width: 8),
             // Dark = something to undo, faded = nothing to undo.
             _editorToolbarButton(
               icon: Icons.undo_rounded,
@@ -6698,7 +6711,7 @@ class _EditorViewState extends State<EditorView> {
               tooltip: 'Undo',
               onPressed: provider.canUndo ? provider.undo : null,
             ),
-            const SizedBox(width: 10),
+            const SizedBox(width: 8),
             // Dark = something to redo, faded = nothing to redo.
             _editorToolbarButton(
               icon: Icons.redo_rounded,
@@ -6711,7 +6724,7 @@ class _EditorViewState extends State<EditorView> {
               tooltip: 'Redo',
               onPressed: provider.canRedo ? provider.redo : null,
             ),
-            const SizedBox(width: 10),
+            const SizedBox(width: 8),
             _editorToolbarButton(
               icon: Icons.play_arrow_rounded,
               backgroundColor: const Color(0xFFE0E0E0),
@@ -6730,7 +6743,7 @@ class _EditorViewState extends State<EditorView> {
                 _showEditorPreview(context, provider, aspectRatio);
               },
             ),
-            const SizedBox(width: 10),
+            const SizedBox(width: 8),
             _editorToolbarButton(
               icon: Icons.layers_rounded,
               backgroundColor: const Color(0xFFE0E0E0),
@@ -6750,7 +6763,7 @@ class _EditorViewState extends State<EditorView> {
                 );
               },
             ),
-            const SizedBox(width: 10),
+            const SizedBox(width: 8),
             _editorToolbarButton(
               icon: Icons.file_download_outlined,
               backgroundColor: const Color(0xFFE0E0E0),
@@ -7620,6 +7633,40 @@ class _EditorViewState extends State<EditorView> {
       ),
     );
     snapshot?.dispose();
+  }
+
+  /// Back button pakkathula short project name. Click panna edit dialog.
+  Widget _buildProjectNameLabel(String name, bool isDark) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(8),
+      onTap: () => _editProjectName(name, isDark),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: AppText(
+          name,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            fontSize: AppFontSize.fontSize14,
+            fontWeight: FontWeight.w600,
+            color: isDark ? Colors.white70 : Colors.black54,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _editProjectName(String current, bool isDark) async {
+    final name = await showDialog<String>(
+      context: context,
+      builder: (_) => _ProjectNameDialog(initialName: current, isDark: isDark),
+    );
+    if (!mounted || name == null || name == current) return;
+
+    setState(() => _customProjectName = name);
+    // Canvas maaralanaalum pudhu name save aaganum.
+    _lastSavedProjectContent = null;
+    await _saveProjectNow(force: true);
   }
 
   Widget _editorToolbarButton({
@@ -17684,6 +17731,103 @@ class _BackgroundGradientPanelState extends State<_BackgroundGradientPanel> {
           ),
         ),
         SizedBox(width: 40, child: AppText(text, textAlign: TextAlign.end)),
+      ],
+    );
+  }
+}
+
+/// Project name edit dialog.
+class _ProjectNameDialog extends StatefulWidget {
+  const _ProjectNameDialog({required this.initialName, required this.isDark});
+
+  final String initialName;
+  final bool isDark;
+
+  @override
+  State<_ProjectNameDialog> createState() => _ProjectNameDialogState();
+}
+
+class _ProjectNameDialogState extends State<_ProjectNameDialog> {
+  late final TextEditingController _controller =
+      TextEditingController(text: widget.initialName)
+        ..selection = TextSelection(
+          baseOffset: 0,
+          extentOffset: widget.initialName.length,
+        );
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _save() {
+    final name = _controller.text.trim();
+    if (name.isEmpty) return;
+    Navigator.pop(context, name);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = widget.isDark;
+    final textColor = isDark ? Colors.white : Colors.black87;
+    const red = Color(0xFFFF2938);
+
+    return AlertDialog(
+      backgroundColor: isDark ? const Color(0xFF1E1E1E) : Colors.white,
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      title: Text(
+        'Project name',
+        style: TextStyle(
+          fontSize: 17,
+          fontWeight: FontWeight.w700,
+          color: textColor,
+        ),
+      ),
+      content: TextField(
+        controller: _controller,
+        autofocus: true,
+        maxLength: 60,
+        cursorColor: red,
+        textInputAction: TextInputAction.done,
+        onSubmitted: (_) => _save(),
+        style: TextStyle(color: textColor, fontSize: 15),
+        decoration: InputDecoration(
+          hintText: 'Enter project name',
+          counterText: '',
+          filled: true,
+          fillColor: isDark ? const Color(0xFF2C2C2C) : const Color(0xFFF6F7F9),
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(12),
+            borderSide: BorderSide.none,
+          ),
+          focusedBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(12),
+            borderSide: const BorderSide(color: red, width: 1.5),
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(
+            'Cancel',
+            style: TextStyle(color: isDark ? Colors.white70 : Colors.black54),
+          ),
+        ),
+        ElevatedButton(
+          onPressed: _save,
+          style: ElevatedButton.styleFrom(
+            backgroundColor: red,
+            foregroundColor: Colors.white,
+            elevation: 0,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(10),
+            ),
+          ),
+          child: const Text('Save'),
+        ),
       ],
     );
   }

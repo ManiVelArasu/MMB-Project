@@ -47,15 +47,6 @@ class _AiTopUpFlow {
   BuildContext? _buyContext;
   bool _purchased = false;
 
-  /// The API returned no credit packs. The parser fails on an empty list
-  /// ("Bad state: No element"), so that error text means "no packs" too.
-  bool _isNoPacksError(String? error) {
-    final e = (error ?? '').toLowerCase();
-    return e.contains('no element') ||
-        e.contains('no credit') ||
-        e.contains('no ai credit');
-  }
-
   /// Small dialog instead of the red error toast.
   Future<void> _showNoPacksDialog() {
     return showDialog<void>(
@@ -89,10 +80,6 @@ class _AiTopUpFlow {
       final ok = await _plan.fetchAiTopUp();
       if (!_context.mounted) return false;
       if (!ok) {
-        if (_isNoPacksError(_plan.aiTopUpError)) {
-          await _showNoPacksDialog();
-          return false;
-        }
         AppToast.showOn(
           _overlay,
           _plan.aiTopUpError ?? 'Unable to load AI credit plans',
@@ -101,8 +88,7 @@ class _AiTopUpFlow {
         return false;
       }
 
-      final data = _plan.aiTopUpData;
-      final plans = data is AiTopUpData ? [data] : <AiTopUpData>[];
+      final plans = _plan.aiTopUpData;
       if (plans.isEmpty) {
         await _showNoPacksDialog();
         return false;
@@ -261,30 +247,37 @@ class _AiTopUpFlow {
                               children: [
                                 Padding(
                                   padding: const EdgeInsets.all(8.0),
-                                  child: Row(
-                                    children: [
-                                      AppText(
-                                        '₹${plan.totalPrice ?? '0'}',
-                                        style: TextStyle(
-                                          fontSize: AppFontSize.fontSize16,
-                                          fontWeight: FontWeight.w700,
-                                          color: const Color(0xFF171A2B),
+                                  child: FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        AppText(
+                                          '₹${plan.totalPrice ?? '0'}',
+                                          style: TextStyle(
+                                            fontSize: AppFontSize.fontSize16,
+                                            fontWeight: FontWeight.w700,
+                                            color: const Color(0xFF171A2B),
+                                          ),
                                         ),
-                                      ),
-                                      AppText(
-                                        '₹${plan.strikePrice ?? '0'}',
-                                        style: TextStyle(
-                                          fontSize: AppFontSize.fontSize14,
-                                          fontWeight: FontWeight.w500,
-                                          color: const Color(0xFF9A9CA8),
-                                          decoration:
-                                          TextDecoration.lineThrough,
-                                          decorationColor:
-                                          const Color(0xFF9A9CA8),
-                                          decorationThickness: 2,
-                                        ),
-                                      ),
-                                    ],
+                                        if (plan.strikePrice != null) ...[
+                                          const SizedBox(width: 4),
+                                          AppText(
+                                            '₹${plan.strikePrice}',
+                                            style: TextStyle(
+                                              fontSize: AppFontSize.fontSize14,
+                                              fontWeight: FontWeight.w500,
+                                              color: const Color(0xFF9A9CA8),
+                                              decoration:
+                                              TextDecoration.lineThrough,
+                                              decorationColor:
+                                              const Color(0xFF9A9CA8),
+                                              decorationThickness: 2,
+                                            ),
+                                          ),
+                                        ],
+                                      ],
+                                    ),
                                   ),
                                 ),
                                 const SizedBox(height: 8),
@@ -449,15 +442,17 @@ class _AiTopUpFlow {
                             ],
                           ),
                           const SizedBox(height: 18),
-                          _priceRow(
-                            'Original Price',
-                            '₹${topUp.strikePrice ?? '0'}',
-                            size: AppFontSize.fontSize16,
-                            labelColor: const Color(0xFF777777),
-                            valueColor: const Color(0xFF888888),
-                            strike: true,
-                          ),
-                          const SizedBox(height: 9),
+                          if (topUp.strikePrice != null) ...[
+                            _priceRow(
+                              'Original Price',
+                              '₹${topUp.strikePrice}',
+                              size: AppFontSize.fontSize16,
+                              labelColor: const Color(0xFF777777),
+                              valueColor: const Color(0xFF888888),
+                              strike: true,
+                            ),
+                            const SizedBox(height: 9),
+                          ],
                           _priceRow(
                             'Actual Price',
                             '₹${topUp.price ?? '0'}',

@@ -213,6 +213,29 @@ class SevenDayPassScreen extends StatelessWidget {
         children: [
           SizedBox(
             width: double.infinity,
+            height: 53,
+            child: OutlinedButton(
+              onPressed: () => Navigator.pushNamed(context, "/ManagePlanScreen"),
+              style: OutlinedButton.styleFrom(
+                backgroundColor: Colors.white,
+                side: const BorderSide(color: Color(0xFFFF2027), width: 1.5),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              child: const Text(
+                "MANAGE PLAN",
+                style: TextStyle(
+                  color: Color(0xFFFF2027),
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
+          SizedBox(
+            width: double.infinity,
             height: 46.h,
             child: ElevatedButton(
               onPressed: () => _openPlans(context),

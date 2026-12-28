@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:mmb_app/component/custom_widget.dart';
 
 /// Canva-style colour panel: saturation/value square, hue slider, opacity
 /// slider, hex field with preview + eyedropper, and colour presets.
@@ -54,6 +55,11 @@ Future<Color?> showCanvaColorPicker(
   await showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
+    isDismissible: false,
+    sheetAnimationStyle: const AnimationStyle(
+      duration: Duration(milliseconds: 220),
+      reverseDuration: Duration(milliseconds: 320),
+    ),
     enableDrag: false,
     backgroundColor: Colors.transparent,
     barrierColor: Colors.transparent,
@@ -410,7 +416,7 @@ class _CanvaColorPanelState extends State<CanvaColorPanel> {
         if (widget.onReset != null)
           TextButton(
             onPressed: widget.onReset,
-            child: const Text('Remove color'),
+            child: const AppText('Remove color'),
           ),
       ],
     );

@@ -687,11 +687,15 @@ class _PlanUsageView extends StatelessWidget {
   // ------------------------------------------------------------
 
   Widget _buildTopUpButton(BuildContext context) {
+    final loading = context.read<PlanProvider>().isLoadingAiTopUp;
+
     return SizedBox(
       width: double.infinity,
       height: 48,
       child: ElevatedButton(
-        onPressed: () async {
+        onPressed: loading
+            ? null
+            : () async {
           final provider = context.read<PlanProvider>();
 
           final success = await provider.fetchAiTopUp();
@@ -711,10 +715,20 @@ class _PlanUsageView extends StatelessWidget {
         style: ElevatedButton.styleFrom(
           backgroundColor: const Color(0xFFF51F29),
           foregroundColor: Colors.white,
+          disabledBackgroundColor: const Color(0xFFF51F29),
           elevation: 0,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
         ),
-        child: AppText(
+        child: loading
+            ? const SizedBox(
+          width: 22,
+          height: 22,
+          child: CircularProgressIndicator(
+            strokeWidth: 2.5,
+            color: Colors.white,
+          ),
+        )
+            : AppText(
           "TOP UP AI CREDITS",
           style: TextStyle(
             fontSize: AppFontSize.fontSize16,
@@ -730,7 +744,7 @@ class _PlanUsageView extends StatelessWidget {
     final provider = context.read<PlanProvider>();
 
     // API data load
-    if (provider.aiTopUpData == null) {
+    if (provider.aiTopUpData.isEmpty) {
       final success = await provider.fetchAiTopUp();
 
       if (!context.mounted) return;
@@ -745,9 +759,7 @@ class _PlanUsageView extends StatelessWidget {
       }
     }
 
-    final List<AiTopUpData> plans = provider.aiTopUpData is AiTopUpData
-        ? [provider.aiTopUpData as AiTopUpData]
-        : <AiTopUpData>[];
+    final List<AiTopUpData> plans = provider.aiTopUpData;
 
     if (plans.isEmpty) {
       AppToast.show(
@@ -960,6 +972,7 @@ class _PlanUsageView extends StatelessWidget {
 
   void _showAiTopUpBottomSheet(BuildContext context, AiTopUpData topUp) {
     final provider = context.read<PlanProvider>();
+    bool starting = false;
 
     showModalBottomSheet(
       context: context,
@@ -1219,58 +1232,76 @@ class _PlanUsageView extends StatelessWidget {
                 // =================================================
                 // BUY BUTTON
                 // =================================================
-                SizedBox(
-                  width: double.infinity,
-                  height: 48,
-                  child: ElevatedButton(
-                    onPressed: () async {
-                      final paymentData = await provider.quotaAiPack(
-                        topUp.uid ?? '',
-                      );
-                      final orderId = paymentData?.orderId;
-                      if (orderId == null) {
-                        if (!context.mounted) return;
-                        AppToast.show(
-                          context,
-                          'Unable to start payment',
-                          type: ToastType.error,
+                StatefulBuilder(
+                  builder: (context, setButtonState) => SizedBox(
+                    width: double.infinity,
+                    height: 48,
+                    child: ElevatedButton(
+                      onPressed: starting
+                          ? null
+                          : () async {
+                        setButtonState(() => starting = true);
+                        final paymentData = await provider.quotaAiPack(
+                          topUp.uid ?? '',
                         );
-                        return;
-                      }
+                        if (context.mounted) {
+                          setButtonState(() => starting = false);
+                        }
+                        final orderId = paymentData?.orderId;
+                        if (orderId == null) {
+                          if (!context.mounted) return;
+                          AppToast.show(
+                            context,
+                            'Unable to start payment',
+                            type: ToastType.error,
+                          );
+                          return;
+                        }
 
-                      final total = num.tryParse('${topUp.totalPrice}');
-                      final options = {
-                        'key': ApiEndpoints.razorpayKey,
-                        // paise
-                        if (total != null) 'amount': (total * 100).round(),
-                        'currency': 'INR',
-                        'order_id': orderId,
-                        'name': 'MMB',
-                        'description': 'AI Credits',
-                      };
+                        final total = num.tryParse('${topUp.totalPrice}');
+                        final options = {
+                          'key': ApiEndpoints.razorpayKey,
+                          // paise
+                          if (total != null) 'amount': (total * 100).round(),
+                          'currency': 'INR',
+                          'order_id': orderId,
+                          'name': 'MMB',
+                          'description': 'AI Credits',
+                        };
 
-                      debugPrint("========== RAZORPAY OPTIONS ==========");
-                      debugPrint("KEY: ${options['key']}");
-                      debugPrint("AMOUNT: ${options['amount']}");
-                      debugPrint("CURRENCY: ${options['currency']}");
-                      debugPrint("ORDER ID: ${options['order_id']}");
-                      debugPrint("======================================");
+                        debugPrint("========== RAZORPAY OPTIONS ==========");
+                        debugPrint("KEY: ${options['key']}");
+                        debugPrint("AMOUNT: ${options['amount']}");
+                        debugPrint("CURRENCY: ${options['currency']}");
+                        debugPrint("ORDER ID: ${options['order_id']}");
+                        debugPrint("======================================");
 
-                      razorpay.open(options);
-                    },
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFFFF2027),
-                      foregroundColor: Colors.white,
-                      elevation: 0,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
+                        razorpay.open(options);
+                      },
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFFFF2027),
+                        foregroundColor: Colors.white,
+                        disabledBackgroundColor: const Color(0xFFFF2027),
+                        elevation: 0,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
                       ),
-                    ),
-                    child: AppText(
-                      "BUY NOW",
-                      style: TextStyle(
-                        fontSize: AppFontSize.fontSize18,
-                        fontWeight: FontWeight.w700,
+                      child: starting
+                          ? const SizedBox(
+                        width: 22,
+                        height: 22,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2.5,
+                          color: Colors.white,
+                        ),
+                      )
+                          : AppText(
+                        "BUY NOW",
+                        style: TextStyle(
+                          fontSize: AppFontSize.fontSize18,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                     ),
                   ),

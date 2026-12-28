@@ -91,9 +91,8 @@ class PlanProvider extends ChangeNotifier {
   String? get isReceiptError => _isReceiptError;
   String? get isReceiptHtml => _isReceiptHtml;
 
-  AiTopUpData? _aiTopUpData;
-
-  AiTopUpData? get aiTopUpData => _aiTopUpData;
+  List<AiTopUpData> _aiTopUpData = [];
+  List<AiTopUpData> get aiTopUpData => _aiTopUpData;
 
   bool _isLoadingAiTopUp = false;
   bool get isLoadingAiTopUp => _isLoadingAiTopUp;
@@ -112,7 +111,7 @@ class PlanProvider extends ChangeNotifier {
       final result = await PlanRepository.instance.AiTopUpCredit();
 
       if (result.isSuccess && result.data != null) {
-        _aiTopUpData = result.data;
+        _aiTopUpData = result.data!;
 
         debugPrint("========== AI TOP UP ==========");
         debugPrint("${result.data}");
