@@ -1,23 +1,22 @@
+import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart'
-    show rootBundle, Clipboard, ClipboardData;
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:gal/gal.dart';
 import 'package:http/http.dart' as http;
 import 'package:mmb_app/component/app_toast.dart';
 import 'package:mmb_app/component/custom_widget.dart';
 import 'package:mmb_app/ui/screens/template_edit.dart';
-import 'package:mmb_app/ui/screens/widget/caption_dialog.dart';
 import 'package:mmb_app/ui/screens/widget/dwonload_widget.dart';
 import 'package:mmb_app/ui/screens/widget/favorite_button.dart';
+import 'package:mmb_app/ui/screens/widget/whatsapp_share.dart';
 import 'package:mmb_app/ui/shimmer/shimmer_box.dart';
 import 'package:provider/provider.dart';
-import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../Api Model/Template_model.dart';
@@ -770,9 +769,9 @@ class _SheetBodyState extends State<_SheetBody> {
       // Premium (locked) template-na Instagram / Facebook / WhatsApp hide
       showSocialShare: !locked,
       onDownload: () => _download(context, t, p),
-      onInstagram: () => _shareImage(context, t, p),
-      onFacebook: () => _shareImage(context, t, p),
-      onWhatsApp: () => _shareImage(context, t, p),
+      onInstagram: () => _shareImage(context, t, p, 'instagram'),
+      onFacebook: () => _shareImage(context, t, p, 'facebook'),
+      onWhatsApp: () => _shareImage(context, t, p, 'whatsapp'),
     );
   }
   Future<void> _download(
@@ -816,13 +815,13 @@ class _SheetBodyState extends State<_SheetBody> {
     }
   }
 
-  /// Instagram / Facebook: the user types the content, then the system share
-  /// sheet opens with the image (+ text). The text is also copied, because
-  /// Instagram / Facebook ignore shared text (paste it in the caption box).
+  /// Template image ah click panna app ku mattum share panrom.
+  /// [app] = 'whatsapp', 'facebook' illa 'instagram'.
   Future<void> _shareImage(
       BuildContext context,
       TemplateModel t,
       TemplateDetailProvider p,
+      String app,
       ) async {
     final overlay = Overlay.of(context, rootOverlay: true);
     final ver = _version(t, p);
@@ -838,13 +837,6 @@ class _SheetBodyState extends State<_SheetBody> {
     }
 
     try {
-      final caption = await showCaptionDialog(context);
-      if (caption == null || !context.mounted) return; // cancelled
-
-      if (caption.isNotEmpty) {
-        await Clipboard.setData(ClipboardData(text: caption));
-      }
-
       final url = _imageUrl(ver?.thumbnailS3Key ?? t.thumbnailS3Key);
       if (url.isEmpty) {
         AppToast.showOn(
@@ -858,23 +850,16 @@ class _SheetBodyState extends State<_SheetBody> {
       final res = await http.get(Uri.parse(url));
       if (res.statusCode != 200) throw Exception('Image download failed');
 
-      final bytes = res.bodyBytes;
       final isPng = url.toLowerCase().contains('.png');
-
-      await SharePlus.instance.share(
-        ShareParams(
-          text: caption.isEmpty ? null : caption,
-          files: [
-            XFile.fromData(
-              bytes,
-              mimeType: isPng ? 'image/png' : 'image/jpeg',
-              name:
-              'MMB_${ver?.uid ?? t.uid ?? 'template'}'
-                  '${isPng ? '.png' : '.jpg'}',
-            ),
-          ],
-        ),
+      final file = File(
+        '${Directory.systemTemp.path}/mmb_share${isPng ? '.png' : '.jpg'}',
       );
+      await file.writeAsBytes(res.bodyBytes, flush: true);
+
+      final ok = await WhatsAppShare.share(file.path, app: app);
+      if (!ok) {
+        AppToast.showOn(overlay, 'Unable to open $app', type: ToastType.error);
+      }
     } catch (e) {
       debugPrint('Share failed: $e');
       AppToast.showOn(overlay, 'Unable to share image', type: ToastType.error);

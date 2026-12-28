@@ -5,6 +5,7 @@
 list(APPEND FLUTTER_PLUGIN_LIST
   audioplayers_linux
   ffmpeg_kit_flutter_new
+  flutter_secure_storage_linux
   printing
   url_launcher_linux
 )

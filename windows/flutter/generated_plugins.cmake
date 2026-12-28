@@ -4,7 +4,9 @@
 
 list(APPEND FLUTTER_PLUGIN_LIST
   audioplayers_windows
+  facebook_auth_desktop
   ffmpeg_kit_flutter_new
+  flutter_secure_storage_windows
   flutter_tts
   gal
   printing

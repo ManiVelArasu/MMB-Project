@@ -22,6 +22,12 @@ const List<Color> kCanvaColorPresets = <Color>[
   Color(0xFFD9D9D9),
 ];
 
+/// Height of the colour box. Lower this to make the picker even smaller.
+const double _kSvHeight = 100.0;
+
+/// Set by the editor so it can move up together with this sheet.
+Widget Function(Widget child)? canvaSheetWrapper;
+
 class _PickerResult {
   _PickerResult(this.color);
   Color color;
@@ -50,14 +56,18 @@ Future<Color?> showCanvaColorPicker(
     isScrollControlled: true,
     enableDrag: false,
     backgroundColor: Colors.transparent,
-    builder: (sheetContext) => _CanvaColorSheet(
-      result: result,
-      isDark: isDark,
-      title: title,
-      allowReset: allowReset,
-      captureCanvas: captureCanvas,
-      onChanged: onChanged,
-    ),
+    barrierColor: Colors.transparent,
+    builder: (sheetContext) {
+      final Widget sheet = _CanvaColorSheet(
+        result: result,
+        isDark: isDark,
+        title: title,
+        allowReset: allowReset,
+        captureCanvas: captureCanvas,
+        onChanged: onChanged,
+      );
+      return canvaSheetWrapper?.call(sheet) ?? sheet;
+    },
   );
   return result.changed ? result.color : null;
 }
@@ -89,10 +99,14 @@ class _CanvaColorSheet extends StatelessWidget {
       child: SafeArea(
         top: false,
         child: Container(
-          padding: const EdgeInsets.fromLTRB(18, 8, 18, 18),
+          padding: const EdgeInsets.fromLTRB(16, 6, 16, 10),
           decoration: BoxDecoration(
             color: bg,
             borderRadius: const BorderRadius.vertical(top: Radius.circular(18)),
+            // No dim layer now, so a soft shadow separates the sheet.
+            boxShadow: const [
+              BoxShadow(color: Colors.black26, blurRadius: 8),
+            ],
           ),
           child: SingleChildScrollView(
             child: CanvaColorPanel(
@@ -261,7 +275,7 @@ class _CanvaColorPanelState extends State<CanvaColorPanel> {
               ),
             ],
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 4),
         ],
         _SvPanel(
           hsv: _hsv,
@@ -269,7 +283,7 @@ class _CanvaColorPanelState extends State<CanvaColorPanel> {
           onChanged: (s, v) =>
               _set(HSVColor.fromAHSV(_hsv.alpha, _hsv.hue, s, v)),
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: 8),
         _GradientSlider(
           value: _hsv.hue / 360,
           colors: const <Color>[
@@ -291,7 +305,7 @@ class _CanvaColorPanelState extends State<CanvaColorPanel> {
             ),
           ),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 4),
         _GradientSlider(
           value: _hsv.alpha,
           checker: true,
@@ -299,9 +313,9 @@ class _CanvaColorPanelState extends State<CanvaColorPanel> {
           thumbColor: color,
           onChanged: (v) => _set(_hsv.withAlpha(v.clamp(0.0, 1.0))),
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: 8),
         Container(
-          height: 40,
+          height: 34,
           padding: const EdgeInsets.symmetric(horizontal: 12),
           decoration: BoxDecoration(
             color: field,
@@ -364,53 +378,40 @@ class _CanvaColorPanelState extends State<CanvaColorPanel> {
             ],
           ),
         ),
-        const SizedBox(height: 16),
-        Text(
-          'Color Presets',
-          style: TextStyle(
-            color: fg,
-            fontSize: 11,
-            fontWeight: FontWeight.w700,
-          ),
-        ),
         const SizedBox(height: 8),
-        LayoutBuilder(
-          builder: (context, box) {
-            const gap = 8.0;
-            final size = (box.maxWidth - gap * 5) / 6;
-            return Wrap(
-              spacing: gap,
-              runSpacing: gap,
-              children: [
-                for (final p in kCanvaColorPresets)
-                  GestureDetector(
-                    onTap: () => _setColor(p),
-                    child: Container(
-                      width: size,
-                      height: size,
-                      decoration: BoxDecoration(
-                        color: p,
-                        borderRadius: BorderRadius.circular(6),
-                        border: Border.all(
-                          color: _hexOf(p) == _hexOf(opaque)
-                              ? const Color(0xFF8B3DFF)
-                              : Colors.transparent,
-                          width: 2.5,
-                        ),
-                      ),
+        // Presets in one row that scrolls sideways.
+        SizedBox(
+          height: 30,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            itemCount: kCanvaColorPresets.length,
+            separatorBuilder: (_, __) => const SizedBox(width: 8),
+            itemBuilder: (_, i) {
+              final p = kCanvaColorPresets[i];
+              return GestureDetector(
+                onTap: () => _setColor(p),
+                child: Container(
+                  width: 30,
+                  decoration: BoxDecoration(
+                    color: p,
+                    borderRadius: BorderRadius.circular(6),
+                    border: Border.all(
+                      color: _hexOf(p) == _hexOf(opaque)
+                          ? const Color(0xFF8B3DFF)
+                          : Colors.transparent,
+                      width: 2.5,
                     ),
                   ),
-              ],
-            );
-          },
+                ),
+              );
+            },
+          ),
         ),
-        if (widget.onReset != null) ...[
-          const SizedBox(height: 10),
+        if (widget.onReset != null)
           TextButton(
             onPressed: widget.onReset,
             child: const Text('Remove color'),
           ),
-        ],
       ],
     );
   }
@@ -435,7 +436,7 @@ class _SvPanel extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, box) {
         final w = box.maxWidth;
-        const h = 190.0;
+        const h = _kSvHeight;
 
         void handle(Offset p) {
           final s = (p.dx / w).clamp(0.0, 1.0);
@@ -525,7 +526,7 @@ class _GradientSlider extends StatelessWidget {
       builder: (context, box) {
         final w = box.maxWidth;
         const thumb = 20.0;
-        const trackH = 12.0;
+        const trackH = 10.0;
         final usable = math.max(1.0, w - thumb);
 
         void handle(Offset p) =>
@@ -538,7 +539,7 @@ class _GradientSlider extends StatelessWidget {
           onTapDown: (d) => handle(d.localPosition),
           child: SizedBox(
             width: w,
-            height: 26,
+            height: 22,
             child: Stack(
               alignment: Alignment.centerLeft,
               clipBehavior: Clip.none,

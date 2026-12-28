@@ -19,7 +19,7 @@ import 'package:mmb_app/network/provider/custom_screen_provider.dart';
 import 'package:mmb_app/ui/industry/widgets/frame_images.dart';
 // NOTE: path-a unga project-la ai_help_write.dart irukkura idathukku maathunga
 import 'package:mmb_app/ui/screens/ai_help_write.dart';
-import 'package:mmb_app/ui/screens/widget/caption_dialog.dart';
+import 'package:mmb_app/ui/screens/widget/whatsapp_share.dart';
 import 'package:url_launcher/url_launcher.dart';
 // NOTE: path-a unga project-ku match pannunga (ai_hub_provider.dart irukkura idam)
 import '../../network/provider/ai_hub_provider.dart';
@@ -75,7 +75,20 @@ const double _kSheetHeightFactor = 0.5;
 
 /// Taller sheets with long scrolling content (Templates, Media / Elements,
 /// Background). Change this one value to make them taller or shorter.
-const double _kBigSheetHeightFactor = 0.75;
+const double _kBigSheetHeightFactor = 0.5;
+
+/// Visible height of every open editor sheet (logical px from screen bottom).
+final Map<Object, double> _openSheets = <Object, double>{};
+final ValueNotifier<double> _sheetInset = ValueNotifier<double>(0);
+
+void _reportSheet(Object key, double? height) {
+  if (height == null) {
+    _openSheets.remove(key);
+  } else {
+    _openSheets[key] = height;
+  }
+  _sheetInset.value = _openSheets.values.fold<double>(0, math.max);
+}
 
 /// [showModalBottomSheet] with the common editor sheet height.
 Future<T?> _showEditorSheet<T>({
@@ -92,14 +105,126 @@ Future<T?> _showEditorSheet<T>({
     context: context,
     // Needed so the sheet can take the height we give it.
     isScrollControlled: true,
+    // Only the sheet's close button (or phone back) closes it.
+    isDismissible: false,
+    enableDrag: false,
     backgroundColor: backgroundColor,
-    barrierColor: barrierColor,
-    builder: (_) => _FixedHeightSheet(
-      fitContent: fitContent,
-      heightFactor: heightFactor,
-      child: Builder(builder: builder),
+    // No dim layer: the editor stays clearly visible above the sheet.
+    barrierColor: barrierColor ?? Colors.transparent,
+    builder: (_) => _SheetReporter(
+      child: _FixedHeightSheet(
+        fitContent: fitContent,
+        heightFactor: heightFactor,
+        child: Builder(builder: builder),
+      ),
     ),
   );
+}
+
+/// Reports the sheet's visible height on every frame of its open / close /
+/// drag animation, so the editor moves exactly together with the sheet.
+class _SheetReporter extends StatefulWidget {
+  final Widget child;
+
+  const _SheetReporter({required this.child});
+
+  @override
+  State<_SheetReporter> createState() => _SheetReporterState();
+}
+
+class _SheetReporterState extends State<_SheetReporter> {
+  Animation<double>? _animation;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final next = ModalRoute.of(context)?.animation;
+    if (next != _animation) {
+      _animation?.removeListener(_report);
+      _animation = next;
+      _animation?.addListener(_report);
+    }
+    _reportAfterFrame();
+  }
+
+  void _reportAfterFrame() {
+    WidgetsBinding.instance.addPostFrameCallback((_) => _report());
+  }
+
+  void _report() {
+    if (!mounted) return;
+    final box = context.findRenderObject();
+    if (box is! RenderBox || !box.hasSize) return;
+    final t = (_animation?.value ?? 1.0).clamp(0.0, 1.0).toDouble();
+    // Same curve as the modal bottom sheet itself.
+    _reportSheet(this, box.size.height * Easing.legacyDecelerate.transform(t));
+  }
+
+  @override
+  void dispose() {
+    _animation?.removeListener(_report);
+    final key = this;
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => _reportSheet(key, null),
+    );
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // Content / keyboard changes can change the height.
+    return NotificationListener<SizeChangedLayoutNotification>(
+      onNotification: (_) {
+        _reportAfterFrame();
+        return false;
+      },
+      child: SizeChangedLayoutNotifier(child: widget.child),
+    );
+  }
+}
+
+/// Shrinks the editor into the space left above the open sheet.
+class _SheetAwareBody extends StatefulWidget {
+  final Widget child;
+
+  const _SheetAwareBody({required this.child});
+
+  @override
+  State<_SheetAwareBody> createState() => _SheetAwareBodyState();
+}
+
+class _SheetAwareBodyState extends State<_SheetAwareBody> {
+  final GlobalKey _key = GlobalKey();
+
+  @override
+  Widget build(BuildContext context) {
+    final screenH = MediaQuery.of(context).size.height;
+    return SizedBox.expand(
+      key: _key,
+      child: ValueListenableBuilder<double>(
+        valueListenable: _sheetInset,
+        child: widget.child,
+        builder: (_, sheet, child) {
+          var bottom = 0.0;
+          final box = _key.currentContext?.findRenderObject();
+          if (sheet > 0 && box is RenderBox && box.hasSize) {
+            final bodyBottom = box
+                .localToGlobal(Offset(0, box.size.height))
+                .dy;
+            // Only the part of the sheet that really covers the editor.
+            final covered = sheet - (screenH - bodyBottom);
+            bottom = covered
+                .clamp(0.0, math.max(0.0, box.size.height - 120))
+                .toDouble();
+          }
+          return Padding(
+            padding: EdgeInsets.only(bottom: bottom),
+            child: child,
+          );
+        },
+      ),
+    );
+  }
 }
 
 class _FixedHeightSheet extends StatelessWidget {
@@ -1914,7 +2039,6 @@ class _EditorViewState extends State<EditorView> {
           );
           await file.writeAsBytes(bytes, flush: true);
           provider.addShape(file.path, isLocal: true);
-          if (context.mounted) Navigator.pop(context);
           return;
         }
 
@@ -1972,7 +2096,6 @@ class _EditorViewState extends State<EditorView> {
         // immediately visible on the canvas.
         provider.addShape(file.path, isLocal: true);
 
-        if (context.mounted) Navigator.pop(context);
       } finally {
         client.close(force: true);
       }
@@ -2049,9 +2172,6 @@ class _EditorViewState extends State<EditorView> {
 
       provider.addShape(file.path, isLocal: true);
 
-      if (context.mounted) {
-        Navigator.pop(context);
-      }
     } catch (_) {
       if (context.mounted) {
         _toast("Unable to add shape", ToastType.error);
@@ -2304,9 +2424,6 @@ class _EditorViewState extends State<EditorView> {
                         ? null
                         : () async {
                             final ok = await _applyMineFrame(p, frame);
-                            if (ok && modalContext.mounted) {
-                              Navigator.pop(modalContext);
-                            }
                           },
                     child: Opacity(
                       opacity: isApplied ? 0.5 : 1,
@@ -2625,7 +2742,6 @@ class _EditorViewState extends State<EditorView> {
                     onTap: uid.isEmpty
                         ? null
                         : () async {
-                            Navigator.pop(modalContext);
                             final ok = await provider.loadTemplateByUid(uid);
                             if (!mounted) return;
                             if (ok) _onTemplatePicked(provider, uid);
@@ -3094,7 +3210,6 @@ class _EditorViewState extends State<EditorView> {
                     isDark: isDark,
                     onTap: () {
                       _addTextCentered(provider, "My Heading");
-                      Navigator.pop(modalContext);
                     },
                   ),
 
@@ -3105,7 +3220,6 @@ class _EditorViewState extends State<EditorView> {
                     isDark: isDark,
                     onTap: () {
                       _addTextCentered(provider, "My Sub Title");
-                      Navigator.pop(modalContext);
                     },
                   ),
 
@@ -3116,7 +3230,6 @@ class _EditorViewState extends State<EditorView> {
                     isDark: isDark,
                     onTap: () {
                       _addTextCentered(provider, "My Text");
-                      Navigator.pop(modalContext);
                     },
                   ),
 
@@ -3563,7 +3676,6 @@ class _EditorViewState extends State<EditorView> {
                               _addLocalShape(modalContext, provider, url);
                             } else {
                               provider.addFreePikElement(url);
-                              Navigator.pop(modalContext);
                             }
                           },
                 child: Stack(
@@ -3645,9 +3757,6 @@ class _EditorViewState extends State<EditorView> {
                         } else {
                           provider.addImage(previewUrl, isLocal: false);
 
-                          if (modalContext.mounted) {
-                            Navigator.pop(modalContext);
-                          }
                         }
                       },
               );
@@ -4024,7 +4133,6 @@ class _EditorViewState extends State<EditorView> {
                                           source,
                                           isLocal: url.isEmpty,
                                         );
-                                        Navigator.pop(modalContext);
                                       },
                                 child: ClipRRect(
                                   borderRadius: BorderRadius.circular(10),
@@ -4254,7 +4362,6 @@ class _EditorViewState extends State<EditorView> {
                                     images[index],
                                     isLocal: false,
                                   );
-                                  Navigator.pop(modalContext);
                                 },
                                 child: Container(
                                   decoration: BoxDecoration(
@@ -4365,7 +4472,6 @@ class _EditorViewState extends State<EditorView> {
                   width: sw * fit,
                   height: sh * fit,
                 );
-                if (Navigator.canPop(modalContext)) Navigator.pop(modalContext);
               }
 
               Widget videoCard(PexelsVideoAsset asset, double ratio) {
@@ -4946,9 +5052,6 @@ class _EditorViewState extends State<EditorView> {
                     provider,
                     url,
                   );
-                  if (replaced && Navigator.canPop(modalContext)) {
-                    Navigator.pop(modalContext);
-                  }
                 },
                 child: Container(
                   height: height,
@@ -5129,8 +5232,6 @@ class _EditorViewState extends State<EditorView> {
                         );
                         provider.clearSelection();
                         if (mounted) setState(() {});
-                        if (Navigator.canPop(modalContext))
-                          Navigator.pop(modalContext);
                       }
                     },
                     child: Container(
@@ -5371,6 +5472,8 @@ class _EditorViewState extends State<EditorView> {
   void initState() {
     super.initState();
     GestureBinding.instance.pointerRouter.addGlobalRoute(_trackFingers);
+    // Color picker sheet also moves the editor up, like the other sheets.
+    canvaSheetWrapper = (child) => _SheetReporter(child: child);
 
     SubscriptionRefresh.instance.addListener(_onSubscriptionChangedInEditor);
 
@@ -5757,45 +5860,6 @@ class _EditorViewState extends State<EditorView> {
     if (!mounted) return;
     if ((v - _sheetLift).abs() < 0.5) return;
     setState(() => _sheetLift = v);
-  }
-
-  /// Lift needed so the selected item's (rotated) box ends above a sheet of
-  /// height [sheetHeight].
-  void _liftForSheet(String id, double sheetHeight, double screenHeight) {
-    if (!mounted || _zoomFit.isEmpty || _zoomViewSize.isEmpty) return;
-    final box = _vpKey.currentContext?.findRenderObject();
-    if (box is! RenderBox || !box.attached) return;
-    final p = context.read<EditorProvider>();
-    EditorItem? e;
-    for (final it in p.items) {
-      if (it.id == id) {
-        e = it;
-        break;
-      }
-    }
-    if (e == null) return;
-    final base = EditableItemWidget.isTextType(e.type)
-        ? EditableItemWidget.measureTextBox(e, p)
-        : Size(math.max(1.0, e.width), math.max(1.0, e.height));
-    final s = e.scale.isFinite ? e.scale.clamp(0.01, 10.0).toDouble() : 1.0;
-    final w = base.width * s, h = base.height * s;
-    final rot = e.rotation.isFinite ? e.rotation : 0.0;
-    final hh = (w * math.sin(rot).abs() + h * math.cos(rot).abs()) / 2;
-    final cy = e.position.dy + h / 2;
-
-    final z = _canvasZoom;
-    final ch = _zoomFit.height * z;
-    final scaleY = ch / _zoomCanvasLogical.height;
-    final originY = _zoomOrigin(ch, _zoomViewSize.height) - _zoomOffV;
-    final topLocal = originY + (cy - hh) * scaleY;
-    final bottomLocal = originY + (cy + hh) * scaleY;
-
-    final vpTop = box.localToGlobal(Offset.zero).dy;
-    final sheetTop = screenHeight - sheetHeight;
-    final need = vpTop + bottomLocal + 16 - sheetTop;
-    // Never push the item's top out of the viewport.
-    final maxLift = math.max(0.0, topLocal - 4);
-    _setSheetLift(need <= 0 ? 0.0 : math.min(need, maxLift));
   }
 
   /// "Hand" tool while zoomed in: one finger always pans the screen, objects
@@ -6697,9 +6761,9 @@ class _EditorViewState extends State<EditorView> {
                 isDark: isDark,
                 showSocialShare: !_isDownloadLocked(provider), // premium-na hide
                 onDownload: () => _showExportSheet(context, provider),
-                onInstagram: () => _shareDesign(context),
-                onFacebook: () => _shareDesign(context),
-                onWhatsApp: () => _shareDesign(context),
+                onInstagram: () => _shareDesign(context, 'instagram'),
+                onFacebook: () => _shareDesign(context, 'facebook'),
+                onWhatsApp: () => _shareDesign(context, 'whatsapp'),
                 onX: () => (),
                 onLinkedIn: () => (),
                 onPinterest: () => (),
@@ -6715,7 +6779,8 @@ class _EditorViewState extends State<EditorView> {
         ),
       ),
 
-      body: Stack(
+      body: _SheetAwareBody(
+        child: Stack(
         children: [
           _zoomViewport(
             aspectRatio: aspectRatio,
@@ -7049,8 +7114,16 @@ class _EditorViewState extends State<EditorView> {
           _buildZoomControls(provider, isDark),
         ],
       ),
+      ),
 
-      bottomNavigationBar: _buildEditorBottomBar(context, provider, isDark),
+      // Docked panels (Animate, Mask, Outline, group) slide open / closed
+      // with the same timing as the modal bottom sheets.
+      bottomNavigationBar: AnimatedSize(
+        duration: const Duration(milliseconds: 250),
+        curve: Easing.legacyDecelerate,
+        alignment: Alignment.topCenter,
+        child: _buildEditorBottomBar(context, provider, isDark),
+      ),
     );
   }
 
@@ -7895,18 +7968,11 @@ class _EditorViewState extends State<EditorView> {
       },
     );
   }
-  /// Instagram / Facebook: current design-a PNG-a share panrom
-  /// (caption clipboard-la copy aagum, template detail screen maari).
-  Future<void> _shareDesign(BuildContext context) async {
+  /// Current design PNG ah click panna app ku mattum share panrom.
+  /// [app] = 'whatsapp', 'facebook' illa 'instagram'.
+  Future<void> _shareDesign(BuildContext context, String app) async {
     final provider = context.read<EditorProvider>();
     try {
-      final caption = await showCaptionDialog(context);
-      if (caption == null || !mounted) return; // cancelled
-
-      if (caption.isNotEmpty) {
-        await Clipboard.setData(ClipboardData(text: caption));
-      }
-
       // User plan vaangi irundha watermark remove aaganum, so latest lock
       // state-a eduthukkurom. Lock irundha canvas-la watermark irukkum.
       if (_isDownloadLocked(provider)) {
@@ -7922,18 +7988,8 @@ class _EditorViewState extends State<EditorView> {
         return;
       }
 
-      await SharePlus.instance.share(
-        ShareParams(
-          text: caption.isEmpty ? null : caption,
-          files: [
-            XFile(
-              file.path,
-              mimeType: 'image/png',
-              name: 'MMB_${DateTime.now().millisecondsSinceEpoch}.png',
-            ),
-          ],
-        ),
-      );
+      final ok = await WhatsAppShare.share(file.path, app: app);
+      if (!ok) _toast('Unable to open $app', ToastType.error);
     } catch (e) {
       debugPrint('Share failed: $e');
       _toast('Unable to share image', ToastType.error);
@@ -10264,7 +10320,6 @@ class _EditorViewState extends State<EditorView> {
               borderRadius: BorderRadius.circular(10),
               onTap: () {
                 alignTo(where);
-                Navigator.pop(ctx);
               },
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 8),
@@ -10441,13 +10496,6 @@ class _EditorViewState extends State<EditorView> {
         builder: (sheetContext, setSheetState) {
           final current = provider.items.where((e) => e.id == id).firstOrNull;
           if (current == null) return const SizedBox.shrink();
-          final screenH = MediaQuery.of(sheetContext).size.height;
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            final rb = sheetKey.currentContext?.findRenderObject();
-            if (rb is RenderBox && rb.hasSize) {
-              _liftForSheet(id, rb.size.height, screenH);
-            }
-          });
           final fg = isDark ? Colors.white : const Color(0xFF222222);
           final bg = isDark ? const Color(0xFF17191E) : Colors.white;
           Widget iconButton(IconData icon, bool selected, VoidCallback onTap) =>
@@ -10778,7 +10826,6 @@ class _EditorViewState extends State<EditorView> {
         current: current,
         onSelected: (name) {
           provider.updateFontFamily(id, name);
-          Navigator.pop(sheetContext);
         },
       ),
     );
@@ -11015,7 +11062,6 @@ class _EditorViewState extends State<EditorView> {
                 title: const AppText('Bring to front'),
                 onTap: () {
                   provider.bringToFront(id);
-                  Navigator.pop(sheetContext);
                 },
               ),
               ListTile(
@@ -11023,7 +11069,6 @@ class _EditorViewState extends State<EditorView> {
                 title: const AppText('Send to back'),
                 onTap: () {
                   provider.sendToBack(id);
-                  Navigator.pop(sheetContext);
                 },
               ),
             ],
@@ -13571,7 +13616,6 @@ class _EditorViewState extends State<EditorView> {
                     child: ElevatedButton.icon(
                       onPressed: () {
                         provider.bringForward(id);
-                        Navigator.pop(ctx);
                       },
                       icon: Image.asset(
                         "assets/images/forward-item.png",
@@ -13590,7 +13634,6 @@ class _EditorViewState extends State<EditorView> {
                     child: ElevatedButton.icon(
                       onPressed: () {
                         provider.sendBackward(id);
-                        Navigator.pop(ctx);
                       },
                       icon: Image.asset(
                         "assets/images/backward-item.png",
@@ -13611,7 +13654,6 @@ class _EditorViewState extends State<EditorView> {
                     child: ElevatedButton.icon(
                       onPressed: () {
                         provider.bringToFront(id);
-                        Navigator.pop(ctx);
                       },
                       icon: Image.asset(
                         "assets/images/to_front.png",
@@ -13629,7 +13671,6 @@ class _EditorViewState extends State<EditorView> {
                     child: ElevatedButton.icon(
                       onPressed: () {
                         provider.sendToBack(id);
-                        Navigator.pop(ctx);
                       },
                       icon: Image.asset(
                         "assets/images/to_back.png",
@@ -14831,7 +14872,7 @@ class _EditorViewState extends State<EditorView> {
                     borderRadius: BorderRadius.circular(12),
                     onTap: () {
                       provider.switchPage(index);
-                      Navigator.pop(modalContext);
+                      setModalState(() {});
                     },
                     child: Padding(
                       padding: const EdgeInsets.symmetric(

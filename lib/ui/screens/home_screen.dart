@@ -1,10 +1,10 @@
+import 'dart:io';
 import 'dart:math';
 import 'dart:ui' as ui;
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:mmb_app/component/app_toast.dart';
@@ -14,13 +14,12 @@ import 'package:mmb_app/ui/industry/widgets/zone_frame.dart';
 import 'package:mmb_app/ui/screens/video_widget/video_widget.dart';
 import 'package:mmb_app/ui/screens/widget/download.dart';
 import 'package:mmb_app/ui/screens/widget/dwonload_widget.dart';
-import 'package:mmb_app/ui/screens/widget/caption_dialog.dart';
 import 'package:mmb_app/ui/screens/widget/landscape_widget.dart';
 import 'package:mmb_app/ui/screens/widget/template_popup.dart';
 import 'package:mmb_app/ui/screens/widget/template_single_view_sheet.dart';
+import 'package:mmb_app/ui/screens/widget/whatsapp_share.dart';
 import 'package:mmb_app/widgets/button_widget.dart';
 import 'package:provider/provider.dart';
-import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../Api Model/Template_model.dart';
@@ -1876,10 +1875,9 @@ class _HomeScreenView extends StatelessWidget {
     }
   }
 
-  /// Instagram / Facebook: the user types the content, then ONLY that app
-  /// opens with the My Zone image. The text is also copied, because
-  /// Instagram / Facebook ignore shared text (paste it in the caption).
-  Future<void> _shareMyZoneImage(BuildContext context) async {
+  /// Shares the My Zone image directly to one app.
+  /// [app] = 'whatsapp', 'facebook' or 'instagram'.
+  Future<void> _shareMyZoneImage(BuildContext context, String app) async {
     final overlay = Overlay.of(context, rootOverlay: true);
     final provider = context.read<HomeScreenProvider>();
 
@@ -1887,15 +1885,6 @@ class _HomeScreenView extends StatelessWidget {
     if (count == 0) {
       AppToast.showOn(overlay, 'No image available', type: ToastType.error);
       return;
-    }
-
-    // 1. user types the content
-    final caption = await showCaptionDialog(context);
-    if (caption == null || !context.mounted) return; // cancelled
-
-    // Instagram / Facebook ignore shared text -> copy it for pasting.
-    if (caption.isNotEmpty) {
-      await Clipboard.setData(ClipboardData(text: caption));
     }
 
     // 2. locked template -> watermark (same as download)
@@ -1935,15 +1924,13 @@ class _HomeScreenView extends StatelessWidget {
         byteData.lengthInBytes,
       );
 
-      // 3. system share: image + typed content
-      await SharePlus.instance.share(
-        ShareParams(
-          text: caption.isEmpty ? null : caption,
-          files: [
-            XFile.fromData(bytes, mimeType: 'image/png', name: 'my_zone.png'),
-          ],
-        ),
-      );
+      // 3. open only the clicked app with the image
+      final file = File('${Directory.systemTemp.path}/mmb_share.png');
+      await file.writeAsBytes(bytes, flush: true);
+      final ok = await WhatsAppShare.share(file.path, app: app);
+      if (!ok) {
+        AppToast.showOn(overlay, 'Unable to open $app', type: ToastType.error);
+      }
     } catch (e) {
       debugPrint('My Zone share error: $e');
       AppToast.showOn(overlay, 'Unable to share image', type: ToastType.error);
@@ -2154,18 +2141,13 @@ class _HomeScreenView extends StatelessWidget {
               context: context,
               isDark: isDark,
               onDownload: () => _onDownloadMyZone(context),
-              onInstagram: () => _shareMyZoneImage(context),
-              onFacebook: () => _shareMyZoneImage(context),
+              onInstagram: () => _shareMyZoneImage(context, 'instagram'),
+              onFacebook: () => _shareMyZoneImage(context, 'facebook'),
               onX: () {},
               onLinkedIn: () {},
               onPinterest: () {},
               onBoost: () {},
-              onWhatsApp: () => _openSocialApp(
-                context,
-                name: 'WhatsApp',
-                appUrl: 'whatsapp://send?text=',
-                webUrl: 'https://web.whatsapp.com',
-              ),
+              onWhatsApp: () => _shareMyZoneImage(context, 'whatsapp'),
               onMessenger: () {},
               onDrive: () {},
               onCopyLink: () {},

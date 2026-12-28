@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
+import 'package:mmb_app/ui/industry/widgets/social_connect_service.dart';
 
 import '../../../utils/theme/app.colors.dart';
 
@@ -8,7 +9,10 @@ class ShareItem {
   final String asset;
   final VoidCallback? onTap;
 
-  const ShareItem(this.title, this.asset, {this.onTap});
+  /// Set pannina, icon keela Connect button varum.
+  final SocialPlatform? connect;
+
+  const ShareItem(this.title, this.asset, {this.onTap, this.connect});
 }
 
 class CommonShareBottomSheet {
@@ -124,44 +128,150 @@ class CommonShareBottomSheet {
         crossAxisCount: 4,
         mainAxisSpacing: 16.h,
         crossAxisSpacing: 8.w,
-        childAspectRatio: 0.78,
+        mainAxisExtent: 54.w + 62.h,
       ),
       itemBuilder: (context, index) {
         final item = items[index];
 
-        return InkWell(
-          borderRadius: BorderRadius.circular(12.r),
-          onTap: item.onTap == null
-              ? null
-              : () {
-            Navigator.pop(context);
-            item.onTap!();
-          },
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Container(
-                width: 54.w,
-                height: 54.w,
-                padding: EdgeInsets.all(13.w),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFFFE4E5),
-                  borderRadius: BorderRadius.circular(16.r),
-                ),
-                child: Image.asset(item.asset, fit: BoxFit.contain),
+        return Column(
+          children: [
+            InkWell(
+              borderRadius: BorderRadius.circular(12.r),
+              onTap: item.onTap == null
+                  ? null
+                  : () {
+                Navigator.pop(context);
+                item.onTap!();
+              },
+              child: Column(
+                children: [
+                  Container(
+                    width: 54.w,
+                    height: 54.w,
+                    padding: EdgeInsets.all(13.w),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFFE4E5),
+                      borderRadius: BorderRadius.circular(16.r),
+                    ),
+                    child: Image.asset(item.asset, fit: BoxFit.contain),
+                  ),
+                  SizedBox(height: 8.h),
+                  Text(
+                    item.title,
+                    textAlign: TextAlign.center,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: isDark ? Colors.white : Colors.black87,
+                      fontSize: 11.sp,
+                    ),
+                  ),
+                ],
               ),
-              SizedBox(height: 8.h),
-              Text(
-                item.title,
-                textAlign: TextAlign.center,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: isDark ? Colors.white : Colors.black87,
-                  fontSize: 11.sp,
-                ),
-              ),
+            ),
+            if (item.connect != null) ...[
+              SizedBox(height: 6.h),
+              _ConnectButton(platform: item.connect!),
             ],
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _ConnectButton extends StatefulWidget {
+  final SocialPlatform platform;
+
+  const _ConnectButton({required this.platform});
+
+  @override
+  State<_ConnectButton> createState() => _ConnectButtonState();
+}
+
+class _ConnectButtonState extends State<_ConnectButton> {
+  bool _loading = false;
+
+  Future<void> _onPressed(bool connected) async {
+    if (connected) {
+      final yes = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          content: const Text('Facebook & Instagram disconnect pannanuma?'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Cancel'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('Disconnect'),
+            ),
+          ],
+        ),
+      );
+      if (yes == true) await SocialConnectService.disconnect();
+      return;
+    }
+
+    setState(() => _loading = true);
+    final error = await SocialConnectService.connect(widget.platform);
+    if (!mounted) return;
+    setState(() => _loading = false);
+
+    if (error != null) {
+      showDialog<void>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          content: Text(error),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('OK'),
+            ),
+          ],
+        ),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<bool>(
+      valueListenable: SocialConnectService.notifierFor(widget.platform),
+      builder: (context, connected, _) {
+        final color = connected ? Colors.green : Colors.red;
+
+        return SizedBox(
+          width: double.infinity,
+          height: 26.h,
+          child: OutlinedButton(
+            onPressed: _loading ? null : () => _onPressed(connected),
+            style: OutlinedButton.styleFrom(
+              padding: EdgeInsets.symmetric(horizontal: 2.w),
+              minimumSize: Size.zero,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              foregroundColor: color,
+              side: BorderSide(color: color),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(8.r),
+              ),
+            ),
+            child: _loading
+                ? SizedBox(
+              width: 12.w,
+              height: 12.w,
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                color: color,
+              ),
+            )
+                : FittedBox(
+              child: Text(
+                connected ? 'Connected' : 'Connect',
+                style: TextStyle(fontSize: 10.sp),
+              ),
+            ),
           ),
         );
       },

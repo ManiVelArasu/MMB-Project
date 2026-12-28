@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="facebook_app_id">3249666645244393</string>
+    <string name="facebook_client_token">96eb61d440f99b9d3eef08159bde90c2</string>
+    <string name="fb_login_protocol_scheme">fbAPP_ID</string>
+</resources>
