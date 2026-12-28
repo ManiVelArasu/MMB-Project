@@ -78,6 +78,112 @@ const double _kSheetHeightFactor = 0.5;
 /// Background). Change this one value to make them taller or shorter.
 const double _kBigSheetHeightFactor = 0.5;
 
+// ---- Premium style shared by the Media and Background sheets ----
+const Color _kBrandRed = Color(0xFFED1C24);
+const LinearGradient _kBrandGradient = LinearGradient(
+  colors: [Color(0xFFFF4B4B), _kBrandRed],
+);
+
+BoxDecoration _premiumSearchBox(bool isDark) => BoxDecoration(
+  color: isDark ? const Color(0xFF24262B) : const Color(0xFFF4F5F7),
+  borderRadius: BorderRadius.circular(16),
+);
+
+BoxDecoration _premiumChip(bool selected, bool isDark) => BoxDecoration(
+  gradient: selected ? _kBrandGradient : null,
+  color: selected
+      ? null
+      : (isDark ? const Color(0xFF24262B) : const Color(0xFFF4F5F7)),
+  borderRadius: BorderRadius.circular(24),
+  boxShadow: selected
+      ? const [
+          BoxShadow(
+            color: Color(0x40ED1C24),
+            blurRadius: 8,
+            offset: Offset(0, 3),
+          ),
+        ]
+      : null,
+);
+
+TextStyle _premiumChipText(bool selected, bool isDark) => TextStyle(
+  color: selected
+      ? Colors.white
+      : (isDark ? Colors.white70 : const Color(0xFF3A3D45)),
+  fontSize: AppFontSize.fontSize13,
+  fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+);
+
+/// Drag handle + big title + soft round close button.
+Widget _premiumHeader({
+  required String title,
+  required bool isDark,
+  required VoidCallback onClose,
+  VoidCallback? onBack,
+}) {
+  final fg = isDark ? Colors.white : const Color(0xFF15161A);
+  final soft = isDark ? const Color(0xFF24262B) : const Color(0xFFF2F3F5);
+  Widget round(IconData icon, VoidCallback onTap) => InkResponse(
+    onTap: onTap,
+    radius: 22,
+    child: Container(
+      width: 34,
+      height: 34,
+      decoration: BoxDecoration(color: soft, shape: BoxShape.circle),
+      child: Icon(icon, size: 19, color: fg),
+    ),
+  );
+  return Column(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      const SizedBox(height: 8),
+      Container(
+        width: 36,
+        height: 4,
+        decoration: BoxDecoration(
+          color: isDark ? Colors.white24 : const Color(0xFFDADCE1),
+          borderRadius: BorderRadius.circular(10),
+        ),
+      ),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 10, 14, 10),
+        child: Row(
+          children: [
+            if (onBack != null) ...[
+              round(Icons.arrow_back_rounded, onBack),
+              const SizedBox(width: 10),
+            ],
+            Expanded(
+              child: AppText(
+                title,
+                style: TextStyle(
+                  fontSize: AppFontSize.fontSize18,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: -0.2,
+                  color: fg,
+                ),
+              ),
+            ),
+            round(Icons.close_rounded, onClose),
+          ],
+        ),
+      ),
+    ],
+  );
+}
+
+/// Rounded track that holds the segmented tabs.
+Widget _premiumTabs(bool isDark, List<Widget> tabs) => Container(
+  height: 40,
+  margin: const EdgeInsets.symmetric(horizontal: 14),
+  padding: const EdgeInsets.all(4),
+  decoration: BoxDecoration(
+    color: isDark ? const Color(0xFF24262B) : const Color(0xFFF2F3F5),
+    borderRadius: BorderRadius.circular(14),
+  ),
+  child: Row(children: tabs),
+);
+
 /// Visible height of every open editor sheet (logical px from screen bottom).
 final Map<Object, double> _openSheets = <Object, double>{};
 final ValueNotifier<double> _sheetInset = ValueNotifier<double>(0);
@@ -101,6 +207,7 @@ class _EditorSheetRoute<T> extends ModalBottomSheetRoute<T> {
     super.backgroundColor,
     super.isDismissible,
     super.enableDrag,
+    super.sheetAnimationStyle,
   });
 
   @override
@@ -139,6 +246,10 @@ Future<T?> _showEditorSheet<T>({
     // Only the sheet's close button (or phone back) closes it.
     isDismissible: false,
     enableDrag: false,
+    sheetAnimationStyle: const AnimationStyle(
+      duration: Duration(milliseconds: 300),
+      reverseDuration: Duration(milliseconds: 220),
+    ),
     backgroundColor: backgroundColor,
     capturedThemes: InheritedTheme.capture(
       from: context,
@@ -158,8 +269,9 @@ Future<T?> _showEditorSheet<T>({
   );
 }
 
-/// Reports the sheet's visible height on every frame of its open / close /
-/// drag animation, so the editor moves exactly together with the sheet.
+/// Tells the editor the sheet height ONCE when it opens and once when it
+/// closes (no per-frame relayout = no lag), and draws the "floating card"
+/// open / close effect.
 class _SheetReporter extends StatefulWidget {
   final Widget child;
 
@@ -177,12 +289,14 @@ class _SheetReporterState extends State<_SheetReporter> {
     super.didChangeDependencies();
     final next = ModalRoute.of(context)?.animation;
     if (next != _animation) {
-      _animation?.removeListener(_report);
+      _animation?.removeStatusListener(_onStatus);
       _animation = next;
-      _animation?.addListener(_report);
+      _animation?.addStatusListener(_onStatus);
     }
     _reportAfterFrame();
   }
+
+  void _onStatus(AnimationStatus status) => _report();
 
   void _reportAfterFrame() {
     WidgetsBinding.instance.addPostFrameCallback((_) => _report());
@@ -192,14 +306,18 @@ class _SheetReporterState extends State<_SheetReporter> {
     if (!mounted) return;
     final box = context.findRenderObject();
     if (box is! RenderBox || !box.hasSize) return;
-    final t = (_animation?.value ?? 1.0).clamp(0.0, 1.0).toDouble();
-    // Same curve as the modal bottom sheet itself.
-    _reportSheet(this, box.size.height * Easing.legacyDecelerate.transform(t));
+    // "dismissed" must also count as closed: it fires at the end of the close
+    // animation, and reporting the full height there replayed the zoom.
+    final status = _animation?.status;
+    final closing =
+        status == AnimationStatus.reverse ||
+        status == AnimationStatus.dismissed;
+    _reportSheet(this, closing ? 0 : box.size.height);
   }
 
   @override
   void dispose() {
-    _animation?.removeListener(_report);
+    _animation?.removeStatusListener(_onStatus);
     final key = this;
     WidgetsBinding.instance.addPostFrameCallback(
       (_) => _reportSheet(key, null),
@@ -210,12 +328,30 @@ class _SheetReporterState extends State<_SheetReporter> {
   @override
   Widget build(BuildContext context) {
     // Content / keyboard changes can change the height.
-    return NotificationListener<SizeChangedLayoutNotification>(
+    final content = NotificationListener<SizeChangedLayoutNotification>(
       onNotification: (_) {
         _reportAfterFrame();
         return false;
       },
-      child: SizeChangedLayoutNotifier(child: widget.child),
+      // RepaintBoundary: the sheet is painted once, then only transformed.
+      child: SizeChangedLayoutNotifier(
+        child: RepaintBoundary(child: widget.child),
+      ),
+    );
+    // A narrow card rises from the bottom and widens to full width.
+    return AnimatedBuilder(
+      animation: _animation ?? kAlwaysCompleteAnimation,
+      child: content,
+      builder: (_, child) {
+        final t = Curves.easeOutCubic.transform(
+          (_animation?.value ?? 1.0).clamp(0.0, 1.0).toDouble(),
+        );
+        return Transform(
+          alignment: Alignment.bottomCenter,
+          transform: Matrix4.diagonal3Values(0.84 + 0.16 * t, 0.94 + 0.06 * t, 1),
+          child: child,
+        );
+      },
     );
   }
 }
@@ -224,41 +360,91 @@ class _SheetReporterState extends State<_SheetReporter> {
 class _SheetAwareBody extends StatefulWidget {
   final Widget child;
 
-  const _SheetAwareBody({required this.child});
+  /// Design size, used to work out how big the canvas really is on screen.
+  final Size canvas;
+
+  const _SheetAwareBody({required this.canvas, required this.child});
 
   @override
   State<_SheetAwareBody> createState() => _SheetAwareBodyState();
 }
 
-class _SheetAwareBodyState extends State<_SheetAwareBody> {
+class _SheetAwareBodyState extends State<_SheetAwareBody>
+    with SingleTickerProviderStateMixin {
   final GlobalKey _key = GlobalKey();
+  late final AnimationController _zoom = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 280),
+    value: 1,
+  );
+  double _bottom = 0;
+  double _fromScale = 1;
+  double _fromDy = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _sheetInset.addListener(_onSheet);
+  }
+
+  @override
+  void dispose() {
+    _sheetInset.removeListener(_onSheet);
+    _zoom.dispose();
+    super.dispose();
+  }
+
+  void _onSheet() {
+    final box = _key.currentContext?.findRenderObject();
+    if (!mounted || box is! RenderBox || !box.hasSize) return;
+    final screenH = MediaQuery.of(context).size.height;
+    final bodyBottom = box.localToGlobal(Offset(0, box.size.height)).dy;
+    // Only the part of the sheet that really covers the editor.
+    final covered = _sheetInset.value - (screenH - bodyBottom);
+    final next = covered
+        .clamp(0.0, math.max(0.0, box.size.height - 120))
+        .toDouble();
+    if (next == _bottom) return;
+    // On-screen scale of the canvas for a given free height (same fit as the
+    // zoom viewport: 28px padding on every side).
+    double fit(double height) => math.max(
+      0.01,
+      math.min(
+        (box.size.width - 56) / widget.canvas.width,
+        (height - 56) / widget.canvas.height,
+      ),
+    );
+    final oldH = box.size.height - _bottom;
+    final newH = box.size.height - next;
+    setState(() {
+      // First frame looks exactly like the old one, then glides to the new.
+      _fromScale = fit(oldH) / fit(newH);
+      _fromDy = (oldH - newH) / 2;
+      _bottom = next;
+    });
+    _zoom.forward(from: 0);
+  }
 
   @override
   Widget build(BuildContext context) {
-    final screenH = MediaQuery.of(context).size.height;
     return SizedBox.expand(
       key: _key,
-      child: ValueListenableBuilder<double>(
-        valueListenable: _sheetInset,
-        child: widget.child,
-        builder: (_, sheet, child) {
-          var bottom = 0.0;
-          final box = _key.currentContext?.findRenderObject();
-          if (sheet > 0 && box is RenderBox && box.hasSize) {
-            final bodyBottom = box
-                .localToGlobal(Offset(0, box.size.height))
-                .dy;
-            // Only the part of the sheet that really covers the editor.
-            final covered = sheet - (screenH - bodyBottom);
-            bottom = covered
-                .clamp(0.0, math.max(0.0, box.size.height - 120))
-                .toDouble();
-          }
-          return Padding(
-            padding: EdgeInsets.only(bottom: bottom),
-            child: child,
-          );
-        },
+      child: Padding(
+        padding: EdgeInsets.only(bottom: _bottom),
+        child: AnimatedBuilder(
+          animation: _zoom,
+          child: RepaintBoundary(child: widget.child),
+          builder: (_, child) {
+            final t = Curves.easeOutCubic.transform(_zoom.value);
+            return Transform.translate(
+              offset: Offset(0, _fromDy * (1 - t)),
+              child: Transform.scale(
+                scale: _fromScale + (1 - _fromScale) * t,
+                child: child,
+              ),
+            );
+          },
+        ),
       ),
     );
   }
@@ -4237,26 +4423,10 @@ class _EditorViewState extends State<EditorView> {
                       horizontal: 12,
                       vertical: 7,
                     ),
-                    decoration: BoxDecoration(
-                      color: selected
-                          ? const Color(0xFFFFE9E9)
-                          : (isDark ? const Color(0xFF24262B) : Colors.white),
-                      borderRadius: BorderRadius.circular(24),
-                      border: Border.all(
-                        color: selected
-                            ? Colors.redAccent
-                            : (isDark
-                                  ? Colors.white24
-                                  : const Color(0xFFE0E0E0)),
-                      ),
-                    ),
-                    child: AppText(
-                      title,
-                      style: TextStyle(
-                        color: isDark ? Colors.white70 : Colors.black87,
-                        fontSize: AppFontSize.fontSize14,
-                        fontWeight: FontWeight.w400,
-                      ),
+                    decoration: _premiumChip(selected, isDark),
+ child: AppText(
+ title,
+ style: _premiumChipText(selected, isDark),
                     ),
                   ),
                 );
@@ -4267,15 +4437,7 @@ class _EditorViewState extends State<EditorView> {
                 children: [
                   Container(
                     height: 42,
-                    decoration: BoxDecoration(
-                      color: isDark ? const Color(0xFF24262B) : Colors.white,
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(
-                        color: isDark
-                            ? Colors.white24
-                            : const Color(0xFFD9D9D9),
-                      ),
-                    ),
+                    decoration: _premiumSearchBox(isDark),
                     child: TextField(
                       controller: searchController,
                       onSubmitted: (value) {
@@ -4419,26 +4581,10 @@ class _EditorViewState extends State<EditorView> {
                       horizontal: 12,
                       vertical: 7,
                     ),
-                    decoration: BoxDecoration(
-                      color: selected
-                          ? const Color(0xFFFFE9E9)
-                          : (isDark ? const Color(0xFF24262B) : Colors.white),
-                      borderRadius: BorderRadius.circular(24),
-                      border: Border.all(
-                        color: selected
-                            ? Colors.redAccent
-                            : (isDark
-                                  ? Colors.white24
-                                  : const Color(0xFFE0E0E0)),
-                      ),
-                    ),
-                    child: AppText(
-                      title,
-                      style: TextStyle(
-                        color: isDark ? Colors.white70 : Colors.black87,
-                        fontSize: AppFontSize.fontSize14,
-                        fontWeight: FontWeight.w400,
-                      ),
+                    decoration: _premiumChip(selected, isDark),
+ child: AppText(
+ title,
+ style: _premiumChipText(selected, isDark),
                     ),
                   ),
                 );
@@ -4561,15 +4707,7 @@ class _EditorViewState extends State<EditorView> {
                 children: [
                   Container(
                     height: 42,
-                    decoration: BoxDecoration(
-                      color: isDark ? const Color(0xFF24262B) : Colors.white,
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(
-                        color: isDark
-                            ? Colors.white24
-                            : const Color(0xFFD9D9D9),
-                      ),
-                    ),
+                    decoration: _premiumSearchBox(isDark),
                     child: TextField(
                       controller: videoSearchController,
                       onSubmitted: search,
@@ -4641,62 +4779,27 @@ class _EditorViewState extends State<EditorView> {
                 top: false,
                 child: Column(
                   children: [
-                    const SizedBox(height: 10),
-                    Container(
-                      width: 42,
-                      height: 4,
-                      decoration: BoxDecoration(
-                        color: isDark ? Colors.white38 : Colors.black26,
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 14, 12, 4),
-                      child: Row(
-                        children: [
-                          if (expandedCategory != null)
-                            IconButton(
-                              onPressed: () =>
-                                  setSheetState(() => expandedCategory = null),
-                              icon: const Icon(Icons.arrow_back_rounded),
-                            ),
-                          Expanded(
-                            child: AppText(
-                              elementsOnly ? 'Elements' : 'Media',
-                              style: TextStyle(
-                                fontSize: AppFontSize.fontSize18,
-                                fontWeight: FontWeight.w600,
-                                color: isDark ? Colors.white : Colors.black,
-                              ),
-                            ),
-                          ),
-                          IconButton(
-                            onPressed: () {
-                              sheetOpen = false;
-                              Navigator.pop(modalContext);
-                            },
-                            icon: const Icon(
-                              Icons.close_rounded,
-                              color: Colors.red,
-                              size: 28,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    if (expandedCategory == null && !elementsOnly)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 16),
-                        child: Row(
-                          children: [
-                            _backgroundTab(
+                    _premiumHeader(
+              title: elementsOnly ? 'Elements' : 'Media',
+              isDark: isDark,
+              onBack: expandedCategory != null
+                  ? () => setSheetState(() => expandedCategory = null)
+                  : null,
+              onClose: () {
+                sheetOpen = false;
+                Navigator.pop(modalContext);
+              },
+            ),
+            if (expandedCategory == null && !elementsOnly)
+              _premiumTabs(isDark, [
+_backgroundTab(
                               title: 'UPLOADS',
                               selected: selectedTab == 0,
                               onTap: () {
                                 setSheetState(() => selectedTab = 0);
                               },
                             ),
-                            const SizedBox(width: 24),
+                            
                             _backgroundTab(
                               title: 'IMAGES',
                               selected: selectedTab == 2,
@@ -4714,7 +4817,7 @@ class _EditorViewState extends State<EditorView> {
                                 });
                               },
                             ),
-                            const SizedBox(width: 24),
+                            
                             _backgroundTab(
                               title: 'VIDEOS',
                               selected: selectedTab == 3,
@@ -4733,14 +4836,9 @@ class _EditorViewState extends State<EditorView> {
                                 });
                               },
                             ),
-                          ],
-                        ),
-                      ),
-                    Divider(
-                      height: 18,
-                      color: isDark ? Colors.white10 : Colors.black12,
-                    ),
-                    Expanded(
+                          ]),
+            const SizedBox(height: 12),
+            Expanded(
                       child: Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 16),
                         child: elementsOnly
@@ -4906,13 +5004,7 @@ class _EditorViewState extends State<EditorView> {
                   : searchController;
               return Container(
                 height: 42,
-                decoration: BoxDecoration(
-                  color: isDark ? const Color(0xFF24262B) : Colors.white,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
-                    color: isDark ? Colors.white24 : const Color(0xFFD9D9D9),
-                  ),
-                ),
+                decoration: _premiumSearchBox(isDark),
                 child: TextField(
                   controller: controller,
                   onSubmitted: (value) => forVideos
@@ -4973,26 +5065,10 @@ class _EditorViewState extends State<EditorView> {
                     horizontal: 12,
                     vertical: 7,
                   ),
-                  decoration: BoxDecoration(
-                    color: selected
-                        ? (isDark
-                              ? const Color(0xFF4A2024)
-                              : const Color(0xFFFFE7E7))
-                        : (isDark ? const Color(0xFF24262B) : Colors.white),
-                    borderRadius: BorderRadius.circular(18),
-                    border: Border.all(
-                      color: selected
-                          ? Colors.red.shade300
-                          : (isDark ? Colors.white24 : const Color(0xFFE2E2E2)),
-                    ),
-                  ),
-                  child: AppText(
-                    title,
-                    style: TextStyle(
-                      color: isDark ? Colors.white70 : Colors.black87,
-                      fontSize: AppFontSize.fontSize14,
-                      fontWeight: FontWeight.w400,
-                    ),
+                  decoration: _premiumChip(selected, isDark),
+ child: AppText(
+ title,
+ style: _premiumChipText(selected, isDark),
                   ),
                 ),
               );
@@ -5012,26 +5088,10 @@ class _EditorViewState extends State<EditorView> {
                     horizontal: 12,
                     vertical: 7,
                   ),
-                  decoration: BoxDecoration(
-                    color: selected
-                        ? (isDark
-                              ? const Color(0xFF4A2024)
-                              : const Color(0xFFFFE7E7))
-                        : (isDark ? const Color(0xFF24262B) : Colors.white),
-                    borderRadius: BorderRadius.circular(18),
-                    border: Border.all(
-                      color: selected
-                          ? Colors.red.shade300
-                          : (isDark ? Colors.white24 : const Color(0xFFE2E2E2)),
-                    ),
-                  ),
-                  child: AppText(
-                    title,
-                    style: TextStyle(
-                      color: isDark ? Colors.white70 : Colors.black87,
-                      fontSize: AppFontSize.fontSize14,
-                      fontWeight: FontWeight.w400,
-                    ),
+                  decoration: _premiumChip(selected, isDark),
+ child: AppText(
+ title,
+ style: _premiumChipText(selected, isDark),
                   ),
                 ),
               );
@@ -5052,7 +5112,7 @@ class _EditorViewState extends State<EditorView> {
                     color: isDark
                         ? const Color(0xFF24262B)
                         : const Color(0xFFF5F5F5),
-                    borderRadius: BorderRadius.circular(9),
+                    borderRadius: BorderRadius.circular(16),
                   ),
                   clipBehavior: Clip.antiAlias,
                   child: CachedNetworkImage(
@@ -5232,7 +5292,7 @@ class _EditorViewState extends State<EditorView> {
                         color: isDark
                             ? const Color(0xFF24262B)
                             : const Color(0xFFF4F4F4),
-                        borderRadius: BorderRadius.circular(10),
+                        borderRadius: BorderRadius.circular(16),
                       ),
                       clipBehavior: Clip.antiAlias,
                       child: Stack(
@@ -5273,107 +5333,59 @@ class _EditorViewState extends State<EditorView> {
                 top: false,
                 child: Column(
                   children: [
-                    const SizedBox(height: 10),
-                    Container(
-                      width: 42,
-                      height: 4,
-                      decoration: BoxDecoration(
-                        color: isDark ? Colors.white38 : Colors.black26,
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(6, 0, 6, 0),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: AppText(
-                              'Background',
-                              style: TextStyle(
-                                fontSize: AppFontSize.fontSize18,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ),
-                          IconButton(
-                            onPressed: () {
-                              sheetOpen = false;
-                              Navigator.pop(modalContext);
-                            },
-                            icon: const Icon(
-                              Icons.close_rounded,
-                              color: Colors.red,
-                              size: 30,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    SizedBox(height: 5),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(6, 0, 6, 0),
-                      // All four tabs stay visible; they shrink on small screens.
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        alignment: Alignment.centerLeft,
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            _backgroundTab(
+                    _premiumHeader(
+              title: 'Background',
+              isDark: isDark,
+              onClose: () {
+                sheetOpen = false;
+                Navigator.pop(modalContext);
+              },
+            ),
+            _premiumTabs(isDark, [
+_backgroundTab(
                               title: 'IMAGES',
                               selected: selectedTab == 0,
                               onTap: () => setSheetState(() => selectedTab = 0),
                             ),
-                            const SizedBox(width: 20),
-                            _backgroundTab(
+_backgroundTab(
                               title: 'VIDEOS',
                               selected: selectedTab == 1,
                               onTap: () => setSheetState(() => selectedTab = 1),
                             ),
-                            const SizedBox(width: 20),
-                            _backgroundTab(
+_backgroundTab(
                               title: 'COLORS',
                               selected: selectedTab == 2,
                               onTap: () => setSheetState(() => selectedTab = 2),
                             ),
-                            const SizedBox(width: 20),
-                            _backgroundTab(
+_backgroundTab(
                               title: 'GRADIENTS',
                               selected: selectedTab == 3,
                               onTap: () => setSheetState(() => selectedTab = 3),
                             ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    SizedBox(height: 5),
-                    Divider(
-                      height: 1,
-                      color: isDark ? Colors.white10 : Colors.black12,
-                    ),
-                    SizedBox(height: 5),
-                    if (selectedTab == 0) ...[
+]),
+            const SizedBox(height: 10),
+            if (selectedTab == 0) ...[
                       Padding(
-                        padding: const EdgeInsets.fromLTRB(6, 4, 6, 8),
+                        padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
                         child: searchBox(forVideos: false),
                       ),
                       SizedBox(
                         height: 38,
                         child: ListView(
-                          padding: const EdgeInsets.symmetric(horizontal: 6),
+                          padding: const EdgeInsets.symmetric(horizontal: 14),
                           scrollDirection: Axis.horizontal,
                           children: chips.map(chip).toList(),
                         ),
                       ),
                     ] else if (selectedTab == 1) ...[
                       Padding(
-                        padding: const EdgeInsets.fromLTRB(6, 4, 6, 8),
+                        padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
                         child: searchBox(forVideos: true),
                       ),
                       SizedBox(
                         height: 38,
                         child: ListView(
-                          padding: const EdgeInsets.symmetric(horizontal: 6),
+                          padding: const EdgeInsets.symmetric(horizontal: 14),
                           scrollDirection: Axis.horizontal,
                           children: videoChips.map(videoChip).toList(),
                         ),
@@ -5412,28 +5424,31 @@ class _EditorViewState extends State<EditorView> {
     required bool selected,
     required VoidCallback onTap,
   }) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          AppText(
-            title,
-            style: TextStyle(
-              fontSize: AppFontSize.fontSize13,
-              fontWeight: FontWeight.w600,
-              color: selected ? Colors.black : Colors.grey,
+    return Expanded(
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 200),
+          curve: Curves.easeOut,
+          alignment: Alignment.center,
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          decoration: BoxDecoration(
+            gradient: selected ? _kBrandGradient : null,
+            borderRadius: BorderRadius.circular(11),
+          ),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: AppText(
+              title,
+              style: TextStyle(
+                fontSize: AppFontSize.fontSize12,
+                fontWeight: FontWeight.w700,
+                color: selected ? Colors.white : const Color(0xFF8A8D96),
+              ),
             ),
           ),
-          const SizedBox(height: 4),
-          AnimatedContainer(
-            duration: const Duration(milliseconds: 180),
-            height: 2,
-            width: selected ? 46 : 0,
-            color: Colors.red,
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -6793,6 +6808,10 @@ class _EditorViewState extends State<EditorView> {
       ),
 
       body: _SheetAwareBody(
+        canvas: Size(
+          provider.canvasWidth > 0 ? provider.canvasWidth : 1080.0,
+          provider.canvasHeight > 0 ? provider.canvasHeight : 1080.0,
+        ),
         child: Stack(
         children: [
           _zoomViewport(
