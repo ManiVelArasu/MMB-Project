@@ -490,6 +490,42 @@ class _FixedHeightSheet extends StatelessWidget {
   }
 }
 
+/// Plays once when the editor first appears (after the loader):
+/// fade + slide (+ optional zoom). Later rebuilds do not replay it.
+class _EditorEntrance extends StatelessWidget {
+  final Widget child;
+
+  /// Start position, in logical px from the final position.
+  final Offset offset;
+  final double beginScale;
+
+  const _EditorEntrance({
+    required this.child,
+    required this.offset,
+    this.beginScale = 1,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return TweenAnimationBuilder<double>(
+      tween: Tween<double>(begin: 0, end: 1),
+      duration: const Duration(milliseconds: 550),
+      curve: Curves.easeOutCubic,
+      child: child,
+      builder: (_, t, child) => Opacity(
+        opacity: t,
+        child: Transform.translate(
+          offset: offset * (1 - t),
+          child: Transform.scale(
+            scale: beginScale + (1 - beginScale) * t,
+            child: child,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class TemplateEditScreen extends StatelessWidget {
   final String? resizeSize;
   final String? templateUid;
@@ -6693,7 +6729,11 @@ _backgroundTab(
       backgroundColor: isDark
           ? const Color(0xFF121212)
           : const Color(0xFFF0F2F5),
-      appBar: AppBar(
+      appBar: PreferredSize(
+        preferredSize: const Size.fromHeight(kToolbarHeight),
+        child: _EditorEntrance(
+          offset: const Offset(0, -56),
+          child: AppBar(
         backgroundColor: isDark ? const Color(0xFF1E1E1E) : Colors.white,
         elevation: 0,
         automaticallyImplyLeading: false,
@@ -6807,8 +6847,14 @@ _backgroundTab(
           ],
         ),
       ),
+        ),
+      ),
 
-      body: _SheetAwareBody(
+      // Canvas zooms + fades in.
+      body: _EditorEntrance(
+        offset: const Offset(0, 24),
+        beginScale: 0.88,
+        child: _SheetAwareBody(
         canvas: Size(
           provider.canvasWidth > 0 ? provider.canvasWidth : 1080.0,
           provider.canvasHeight > 0 ? provider.canvasHeight : 1080.0,
@@ -7148,14 +7194,18 @@ _backgroundTab(
         ],
       ),
       ),
+      ),
 
       // Docked panels (Animate, Mask, Outline, group) slide open / closed
       // with the same timing as the modal bottom sheets.
-      bottomNavigationBar: AnimatedSize(
-        duration: const Duration(milliseconds: 250),
-        curve: Easing.legacyDecelerate,
-        alignment: Alignment.topCenter,
-        child: _buildEditorBottomBar(context, provider, isDark),
+      bottomNavigationBar: _EditorEntrance(
+        offset: const Offset(0, 80),
+        child: AnimatedSize(
+          duration: const Duration(milliseconds: 250),
+          curve: Easing.legacyDecelerate,
+          alignment: Alignment.topCenter,
+          child: _buildEditorBottomBar(context, provider, isDark),
+        ),
       ),
     );
   }
