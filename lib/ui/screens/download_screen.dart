@@ -64,7 +64,15 @@ Future<List<ProjectListModel>> _fetchProjects({required bool video}) async {
     throw Exception(result.error?.message ?? 'Unable to load projects');
   }
 
-  return result.data!.data.where((p) => _isVideoProject(p) == video).toList();
+  final list = result.data!.data
+      .where((p) => _isVideoProject(p) == video)
+      .toList();
+
+  // Kadaisiya edit pannadhu mudhalla. Date illaadhadhu kadaisila.
+  final none = DateTime.fromMillisecondsSinceEpoch(0);
+  list.sort((a, b) => (b.updatedAt ?? none).compareTo(a.updatedAt ?? none));
+
+  return list;
 }
 
 /// Same type-ku rendu provider kudukka mudiyaadhu, so subclass.

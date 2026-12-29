@@ -48,6 +48,9 @@ class ApiHandler {
 
   late bool rethrowExceptions;
   late bool showToastOnError;
+
+  /// true na network error toast varaadhu (splash screen use pannum).
+  bool muteNetworkToasts = false;
   late ApiToastPosition defaultToastPosition;
 
   /// GET request fail aana (silent network error) max evlo thadavai try pannum.
@@ -273,6 +276,10 @@ class ApiHandler {
 
     final isGet = config.method == ApiMethod.get;
 
+    // Request start aagumbodhe eduthu vechukkurom. Splash close aana
+    // apparam fail aanaalum toast varaadhu.
+    final muted = muteNetworkToasts;
+
     for (var attempt = 1; attempt <= _maxNetworkAttempts; attempt++) {
       try {
         await _ensureFreshToken();
@@ -302,7 +309,10 @@ class ApiHandler {
         }
 
         final apiError = _mapDioError(e);
-        if (shouldToast && !silent) _showToast(apiError.message);
+        final mutedNetworkError = muted && e.response == null;
+        if (shouldToast && !silent && !mutedNetworkError) {
+          _showToast(apiError.message);
+        }
         if (shouldRethrow) rethrow;
         return ApiResult.failure(apiError);
       } catch (e) {

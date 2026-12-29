@@ -80,7 +80,7 @@ class FavoriteProvider extends ChangeNotifier {
         AppToast.show(
           context,
           newFav
-              ? 'Added to Favorites ❤️'
+              ? 'Saved to Favourites. ❤️'
               : 'Removed from Favorites',
           type:newFav? ToastType.success:ToastType.error,
         );

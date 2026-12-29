@@ -6476,8 +6476,9 @@ _backgroundTab(
       VoidCallback onTap, {
       bool active = false,
     }) {
-      return Tooltip(
-        message: tip,
+      return Semantics(
+        label: tip,
+        button: true,
         child: InkWell(
           customBorder: const CircleBorder(),
           onTap: onTap,
@@ -7794,6 +7795,7 @@ _backgroundTab(
     return Container(
       height: 78,
       padding: const EdgeInsets.symmetric(vertical: 10),
+      clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
         color: isDark ? const Color(0xFF1A1A1A) : Colors.black,
         borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
@@ -10451,7 +10453,8 @@ _backgroundTab(
     if (id == null) return const SizedBox.shrink();
 
     Widget tool(IconData icon, String label, VoidCallback onTap) {
-      return SizedBox(
+      return _CurvedScrollItem(
+        child: SizedBox(
         width: 64,
         child: InkWell(
           onTap: onTap,
@@ -10480,17 +10483,17 @@ _backgroundTab(
             ),
           ),
         ),
+      ),
       );
     }
 
     return Container(
-      height: 100,
-      padding: const EdgeInsets.fromLTRB(8, 7, 8, 5),
-      decoration: BoxDecoration(
+      height: 78,
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+      clipBehavior: Clip.antiAlias,
+      decoration: const BoxDecoration(
         color: Colors.black,
-        border: const Border(
-          bottom: BorderSide(color: Color(0xFF252525), width: 3),
-        ),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
@@ -11642,7 +11645,8 @@ _backgroundTab(
     bool danger = false,
   }) {
     final c = danger ? AppColors.appRed : _panelText;
-    return Padding(
+    return _CurvedScrollItem(
+      child: Padding(
       padding: const EdgeInsets.only(right: 8),
       child: InkWell(
         onTap: onTap,
@@ -11669,12 +11673,14 @@ _backgroundTab(
           ),
         ),
       ),
+      ),
     );
   }
 
   /// Same tile as [_shapeTile] but with a colour swatch instead of an icon.
   Widget _shapeSwatchTile(String label, Color color, VoidCallback onTap) {
-    return Padding(
+    return _CurvedScrollItem(
+      child: Padding(
       padding: const EdgeInsets.only(right: 8),
       child: InkWell(
         onTap: onTap,
@@ -11708,6 +11714,7 @@ _backgroundTab(
             ],
           ),
         ),
+      ),
       ),
     );
   }
@@ -11856,7 +11863,8 @@ _backgroundTab(
   }
 
   Widget _shapeColorTool(String label, Color color, VoidCallback onTap) {
-    return Padding(
+    return _CurvedScrollItem(
+      child: Padding(
       padding: const EdgeInsets.only(right: 8),
       child: InkWell(
         onTap: onTap,
@@ -11895,6 +11903,7 @@ _backgroundTab(
             ],
           ),
         ),
+      ),
       ),
     );
   }
@@ -12010,11 +12019,7 @@ _backgroundTab(
     }
     return Container(
       height: 124,
-      padding: const EdgeInsets.only(bottom: 6),
-      decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF1A1A1A) : Colors.black,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
-      ),
+      color: Colors.white,
       child: Column(
         children: [
           // Delete action sits above the image tools, matching the requested layout.
@@ -12047,13 +12052,20 @@ _backgroundTab(
               ),
             ),
           ),
-          SizedBox(
-            height: 64,
+          Container(
+            height: 74,
+            clipBehavior: Clip.antiAlias,
+            decoration: BoxDecoration(
+              color: isDark ? const Color(0xFF1A1A1A) : Colors.black,
+              borderRadius: const BorderRadius.vertical(
+                top: Radius.circular(20),
+              ),
+            ),
             child: ListView(
               key: PageStorageKey<String>('image-tools-$id'),
               scrollDirection: Axis.horizontal,
               controller: ScrollController(),
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
               children: [
                 _bottomTool(
                   Icons.close,
@@ -12199,6 +12211,7 @@ _backgroundTab(
           if (_showFlipOptions && !_showImageFilters)
             Container(
               width: double.infinity,
+              color: Colors.black,
               padding: const EdgeInsets.fromLTRB(14, 2, 14, 8),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -12496,11 +12509,7 @@ _backgroundTab(
   ) {
     return Container(
       height: 124,
-      padding: const EdgeInsets.only(bottom: 6),
-      decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF1A1A1A) : Colors.black,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
-      ),
+      color: Colors.white,
       child: Column(
         children: [
           Container(
@@ -12548,12 +12557,19 @@ _backgroundTab(
               ],
             ),
           ),
-          SizedBox(
-            height: 64,
+          Container(
+            height: 74,
+            clipBehavior: Clip.antiAlias,
+            decoration: BoxDecoration(
+              color: isDark ? const Color(0xFF1A1A1A) : Colors.black,
+              borderRadius: const BorderRadius.vertical(
+                top: Radius.circular(20),
+              ),
+            ),
             child: ListView(
               key: PageStorageKey<String>('mask-layer-tools-$id'),
               scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
               children: [
                 _bottomTool(
                   Icons.close,
@@ -13803,7 +13819,8 @@ _backgroundTab(
     bool selected = false,
     bool danger = false,
   }) {
-    return Padding(
+    return _CurvedScrollItem(
+      child: Padding(
       padding: const EdgeInsets.only(right: 5),
       child: InkWell(
         onTap: onTap,
@@ -13837,6 +13854,7 @@ _backgroundTab(
             ],
           ),
         ),
+      ),
       ),
     );
   }
@@ -15178,6 +15196,125 @@ _backgroundTab(
           ),
         );
       },
+    );
+  }
+}
+
+/// Horizontal toolbar item: scroll pannumbodhu side-ku pogum item
+/// chinnadhaagi mangum, centre-ku varum bodhu full size aagum.
+/// Toolbar scroll aagalana (ella item-um screen-la fit) effect illa.
+class _CurvedScrollItem extends SingleChildRenderObjectWidget {
+  const _CurvedScrollItem({required Widget super.child});
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderCurvedItem(
+    Scrollable.maybeOf(context, axis: Axis.horizontal)?.position,
+  );
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderCurvedItem renderObject) {
+    renderObject.position = Scrollable.maybeOf(
+      context,
+      axis: Axis.horizontal,
+    )?.position;
+  }
+}
+
+class _RenderCurvedItem extends RenderProxyBox {
+  _RenderCurvedItem(this._position);
+
+  static const double _start = 0.55; // centre-la irundhu inga varai full size
+  static const double _shrink = 0.35; // edge-la size korayura alavu
+  static const double _fade = 0.65; // edge-la mangura alavu
+
+  ScrollPosition? _position;
+  set position(ScrollPosition? value) {
+    if (value == _position) return;
+    if (attached) _position?.removeListener(markNeedsPaint);
+    _position = value;
+    if (attached) _position?.addListener(markNeedsPaint);
+    markNeedsPaint();
+  }
+
+  final LayerHandle<OpacityLayer> _opacityLayer = LayerHandle<OpacityLayer>();
+
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    _position?.addListener(markNeedsPaint);
+  }
+
+  @override
+  void detach() {
+    _position?.removeListener(markNeedsPaint);
+    super.detach();
+  }
+
+  @override
+  void dispose() {
+    _opacityLayer.layer = null;
+    super.dispose();
+  }
+
+  @override
+  bool get alwaysNeedsCompositing => child != null;
+
+  /// -1 (left edge) .. 0 (centre) .. 1 (right edge)
+  double get _distance {
+    final position = _position;
+    if (position == null ||
+        !position.hasContentDimensions ||
+        position.maxScrollExtent <= 0) {
+      return 0;
+    }
+    final viewport = RenderAbstractViewport.maybeOf(this);
+    if (viewport is! RenderBox) return 0;
+    final box = viewport as RenderBox;
+    final half = box.size.width / 2;
+    if (half <= 0) return 0;
+    final x = localToGlobal(size.center(Offset.zero), ancestor: box).dx;
+    return ((x - half) / half).clamp(-1.0, 1.0);
+  }
+
+  /// 0 (middle) .. 1 (edge)
+  double get _edge =>
+      ((_distance.abs() - _start) / (1 - _start)).clamp(0.0, 1.0);
+
+  Matrix4 get _transform {
+    final scale = 1 - _shrink * _edge;
+    final center = size.center(Offset.zero);
+    return Matrix4.translationValues(center.dx, center.dy, 0)
+      ..multiply(Matrix4.diagonal3Values(scale, scale, 1))
+      ..multiply(Matrix4.translationValues(-center.dx, -center.dy, 0));
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    if (child == null) return;
+    final alpha = (255 * (1 - _fade * _edge)).round();
+    final transform = _transform;
+    _opacityLayer.layer = context.pushOpacity(offset, alpha, (context, offset) {
+      context.pushTransform(
+        needsCompositing,
+        offset,
+        transform,
+        super.paint,
+      );
+    }, oldLayer: _opacityLayer.layer);
+  }
+
+  @override
+  void applyPaintTransform(RenderBox child, Matrix4 transform) {
+    transform.multiply(_transform);
+  }
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) {
+    return result.addWithPaintTransform(
+      transform: _transform,
+      position: position,
+      hitTest: (result, position) =>
+          super.hitTestChildren(result, position: position),
     );
   }
 }

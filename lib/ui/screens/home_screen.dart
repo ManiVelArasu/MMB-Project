@@ -1986,11 +1986,11 @@ class _HomeScreenView extends StatelessWidget {
     final cardColor = isDark ? const Color(0xFF1E1E1E) : Colors.grey.shade100;
 
     if (provider.isLoadingZoneTemplates) {
-      return _buildRowShimmer(isDark: isDark, height: 360.h, itemWidth: 310.w);
+      return _buildRowShimmer(isDark: isDark, height: 320.h, itemWidth: 290.w);
     }
 
     return SizedBox(
-      height: 360.h,
+      height: 320.h,
       child: zoneTemplates.isEmpty
           ? Container(
         margin: EdgeInsets.symmetric(horizontal: 25.w),
@@ -2003,7 +2003,7 @@ class _HomeScreenView extends StatelessWidget {
           child: _noImage(),
         ),
       )
-          : PageView.builder(
+          : _ZoneCarousel(
         controller: provider.zonePageController,
         itemCount: zoneTemplates.length,
         itemBuilder: (context, index) {
@@ -2012,10 +2012,22 @@ class _HomeScreenView extends StatelessWidget {
 
           return GestureDetector(
             behavior: HitTestBehavior.opaque,
-            // Tap on the image -> template quick view sheet.
-            onTap: () => _customizeTemplate(context, item),
+            // Centre image tap -> quick view sheet.
+            // Side image tap -> adha centre-ku kondu varum.
+            onTap: () {
+              final controller = provider.zonePageController;
+              if (index == _safePage(controller, zoneTemplates.length)) {
+                _customizeTemplate(context, item);
+              } else {
+                controller.animateToPage(
+                  index,
+                  duration: const Duration(milliseconds: 350),
+                  curve: Curves.easeOutCubic,
+                );
+              }
+            },
             child: Container(
-              margin: EdgeInsets.symmetric(horizontal: 25.w),
+              margin: EdgeInsets.symmetric(horizontal: 6.w),
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(16.r),
                 color: cardColor,
@@ -2480,6 +2492,82 @@ class _HomeScreenView extends StatelessWidget {
         height: 50.w,
         color: const Color(0xFFE91E63),
         child: const Icon(Icons.business, color: Colors.white),
+      ),
+    );
+  }
+}
+
+/// My Zone carousel (package illa): centre card perusa, rendu side card
+/// chinnadha konjam theriyum. Side cards theriya controller-ku
+/// `viewportFraction: 0.8` irukkanum.
+class _ZoneCarousel extends StatefulWidget {
+  final PageController controller;
+  final int itemCount;
+  final IndexedWidgetBuilder itemBuilder;
+
+  const _ZoneCarousel({
+    required this.controller,
+    required this.itemCount,
+    required this.itemBuilder,
+  });
+
+  @override
+  State<_ZoneCarousel> createState() => _ZoneCarouselState();
+}
+
+class _ZoneCarouselState extends State<_ZoneCarousel> {
+  static const double _shrink = 0.14; // side card evlo chinnadhu
+  static const double _fade = 0.35; // side card evlo mangum
+
+  @override
+  void initState() {
+    super.initState();
+    // Controller restore panna page-ku scale sariya varanum.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  /// Current page with fraction (swipe pannumbodhu 1.3, 1.6 ...).
+  double get _page {
+    final controller = widget.controller;
+    if (controller.hasClients) {
+      final position = controller.positions.last;
+      if (position.hasPixels && position.hasViewportDimension) {
+        final extent =
+            position.viewportDimension * controller.viewportFraction;
+        if (extent > 0) return position.pixels / extent;
+      }
+    }
+    return controller.initialPage.toDouble();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return PageView.builder(
+      controller: widget.controller,
+      itemCount: widget.itemCount,
+      physics: const BouncingScrollPhysics(),
+      // Pakkathu card munnadiye load aagum.
+      allowImplicitScrolling: true,
+      itemBuilder: (context, index) => AnimatedBuilder(
+        animation: widget.controller,
+        child: widget.itemBuilder(context, index),
+        builder: (context, child) {
+          final delta = (index - _page).clamp(-1.0, 1.0);
+          final distance = delta.abs();
+          return Opacity(
+            opacity: 1 - _fade * distance,
+            child: Transform.scale(
+              scale: 1 - _shrink * distance,
+              // Side card centre card pakkame ottikittu irukkum.
+              alignment: delta > 0
+                  ? Alignment.centerLeft
+                  : Alignment.centerRight,
+              child: child,
+            ),
+          );
+        },
       ),
     );
   }

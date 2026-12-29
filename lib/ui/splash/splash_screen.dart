@@ -33,6 +33,9 @@ class _SplashScreenState extends State<SplashScreen> {
   /// The app never waits longer than this for the video.
   static const Duration _maxVideoWait = Duration(seconds: 6);
 
+  /// Slow net-la API-kku idhukku mela wait panna maattom.
+  static const Duration _maxApiWait = Duration(seconds: 8);
+
   bool _isChecking = false;
 
   VideoPlayerController? _videoController;
@@ -41,6 +44,8 @@ class _SplashScreenState extends State<SplashScreen> {
   @override
   void initState() {
     super.initState();
+
+    ApiHandler.instance.muteNetworkToasts = true;
 
     _initVideo();
 
@@ -51,6 +56,7 @@ class _SplashScreenState extends State<SplashScreen> {
 
   @override
   void dispose() {
+    ApiHandler.instance.muteNetworkToasts = false;
     _videoController?.removeListener(_onVideoTick);
     _videoController?.dispose();
     super.dispose();
@@ -233,7 +239,11 @@ class _SplashScreenState extends State<SplashScreen> {
       final tokenInterceptor = TokenRefreshInterceptor(ApiHandler.instance.dio);
 
       final RefreshResult refreshResult = await tokenInterceptor
-          .refreshAccessTokenOnAppStart();
+          .refreshAccessTokenOnAppStart()
+          .timeout(
+        _maxApiWait,
+        onTimeout: () => RefreshResult.networkError,
+      );
 
       // ========================================================
       // REFRESH SUCCESS
@@ -330,7 +340,8 @@ class _SplashScreenState extends State<SplashScreen> {
 
       debugPrint("📡 CALLING GET ME API...");
 
-      final result = await GetMeRepository.instance.getMe();
+      final result =
+      await GetMeRepository.instance.getMe().timeout(_maxApiWait);
 
       if (!mounted) return;
 
@@ -357,56 +368,19 @@ class _SplashScreenState extends State<SplashScreen> {
                 "${error.message}",
           );
 
-          // ====================================================
-          // ERROR MESSAGE
-          // ====================================================
-
-          final String message = error.message.toString().toLowerCase();
-
-          // ====================================================
-          // NETWORK ERROR
-          // ====================================================
-
-          final bool isNetworkError =
-              message.contains('no internet') ||
-                  message.contains('network') ||
-                  message.contains('connection') ||
-                  message.contains('failed host lookup') ||
-                  message.contains('socketexception') ||
-                  message.contains('timeout') ||
-                  message.contains('timed out');
-
-          if (isNetworkError) {
-            debugPrint("======================================");
-
-            debugPrint("🌐 GET ME NETWORK ERROR");
-
-            debugPrint("⚠️ KEEPING SESSION");
-
-            debugPrint("❌ NOT CLEARING TOKENS");
-
-            debugPrint("======================================");
-
-            return;
-          }
-
           final int? statusCode = error.statusCode;
 
-          if (statusCode == 401 || statusCode == 403) {
-            debugPrint("======================================");
-
-            debugPrint("🔐 GET ME AUTHENTICATION FAILED");
-
-            debugPrint("🔐 STATUS: $statusCode");
-
-            debugPrint("➡️ CLEARING SESSION");
-
-            debugPrint("======================================");
-
+          // Refresh network-la fail aagi vara 401-ku logout panna koodadhu.
+          if ((statusCode == 401 || statusCode == 403) &&
+              refreshResult != RefreshResult.networkError) {
+            debugPrint("🔐 AUTH FAILED ($statusCode) → CLEARING SESSION");
             await _clearSessionAndLogin();
-
             return;
           }
+
+          // Network / timeout / server error: session vechutte Home-ku po.
+          debugPrint("⚠️ KEEPING SESSION → CustomBottomNavScreen");
+          _goHome();
         },
       );
     } catch (e, stackTrace) {
@@ -419,6 +393,8 @@ class _SplashScreenState extends State<SplashScreen> {
         "⚠️ Unexpected splash error "
             "→ KEEP SESSION",
       );
+
+      _goHome();
     } finally {
       _isChecking = false;
     }
@@ -537,7 +513,9 @@ class _SplashScreenState extends State<SplashScreen> {
         // app start on it.
         if (accountType == "business") {
           try {
-            await CommonProvider.instance.loadBusiness(forceRefresh: true);
+            await CommonProvider.instance
+                .loadBusiness(forceRefresh: true)
+                .timeout(_maxApiWait);
           } catch (e) {
             debugPrint("⚠️ BUSINESS LOAD FAILED (ignored): $e");
           }
@@ -652,9 +630,9 @@ class _SplashScreenState extends State<SplashScreen> {
         // BUSINESS API
         // ======================================================
 
-        final bool businessSuccess = await commonProvider.loadBusiness(
-          forceRefresh: true,
-        );
+        final bool businessSuccess = await commonProvider
+            .loadBusiness(forceRefresh: true)
+            .timeout(_maxApiWait);
 
         // ======================================================
         // BUSINESS API FAILED / NO DATA
@@ -750,11 +728,23 @@ class _SplashScreenState extends State<SplashScreen> {
       // ========================================================
 
       debugPrint("⚠️ UNKNOWN ACCOUNT TYPE: $accountType");
+      _goHome();
     } catch (e, stackTrace) {
       debugPrint("❌ SPLASH GET ME HANDLING ERROR: $e");
 
       debugPrintStack(stackTrace: stackTrace);
+      _goHome();
     }
+  }
+
+  void _goHome() {
+    if (!mounted) return;
+
+    Navigator.pushNamedAndRemoveUntil(
+      context,
+      '/CustomBottomNavScreen',
+          (route) => false,
+    );
   }
 
   // ============================================================

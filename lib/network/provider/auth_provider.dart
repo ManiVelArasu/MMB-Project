@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:mmb_app/component/app_toast.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -104,6 +105,40 @@ class AuthProvider extends ChangeNotifier with MyNotifier {
     return number;
   }
 
+  /// OTP send aanadhum kaatura message.
+  void _showOtpSentMessage(String phone, {bool resent = false}) {
+    final number = phone.startsWith('+91') ? phone.substring(3) : phone;
+    try {
+      AppToast.global(
+        resent
+            ? "New OTP sent to +91 $number."
+            : "We've sent an OTP to +91 $number.",
+        type: ToastType.success,
+      );
+    } catch (e) {
+      // Toast fail aanaalum OTP flow nikka koodadhu.
+      debugPrint('OTP toast error: $e');
+    }
+  }
+
+  /// Verify OTP fail aana server response-a paathu namma message tharum.
+  /// Vera error (network, server down) na server message appadiye.
+  String _otpErrorMessage(dynamic error) {
+    final int? status = error.statusCode;
+    if (status == null || status >= 500 || status == 429) return error.message;
+
+    final text = '${error.message} ${error.serverData}'.toLowerCase();
+    final wrong = RegExp(r'invalid|incorrect|wrong|mismatch|match');
+
+    if (text.contains('expire') && !wrong.hasMatch(text)) {
+      return "This OTP has expired. Please request a new one.";
+    }
+    if (wrong.hasMatch(text)) {
+      return "That OTP doesn't match. Please check and try again.";
+    }
+    return error.message;
+  }
+
   bool _isUpdateMobileLoading = false;
   bool get isUpdateMobileLoading => _isUpdateMobileLoading;
 
@@ -115,7 +150,7 @@ class AuthProvider extends ChangeNotifier with MyNotifier {
 
     final input = newMobileInput.trim();
     if (input.length != 10) {
-      mobileError = "Enter a valid 10-digit number";
+      mobileError = "Please enter a valid 10-digit mobile number.";
       notifyListeners();
       return false;
     }
@@ -151,6 +186,7 @@ class AuthProvider extends ChangeNotifier with MyNotifier {
       // verifyOtpApi uses this exact value, so store the same +91 number
       // that the OTP was sent to.
       _mobileNumber = formattedPhone;
+      _showOtpSentMessage(formattedPhone);
 
       // New number -> old OTP clear, test number na refill
       _autoVerifyDone = false;
@@ -230,6 +266,7 @@ class AuthProvider extends ChangeNotifier with MyNotifier {
 
       return await result.when(
         success: (data) {
+          _showOtpSentMessage(formattedPhone);
           return true;
         },
         failure: (error) {
@@ -276,7 +313,10 @@ class AuthProvider extends ChangeNotifier with MyNotifier {
       notifyListeners();
 
       return await result.when(
-        success: (data) => data.message,
+        success: (data) {
+          _showOtpSentMessage(formattedPhone, resent: true);
+          return data.message;
+        },
         failure: (error) {
           _errorMessage = error.toString();
           notifyListeners();
@@ -326,12 +366,14 @@ class AuthProvider extends ChangeNotifier with MyNotifier {
     notifyListeners();
 
     try {
-      final result = await AuthRepository.instance.verifyOtp(
-        _mobileNumber,
-        "login",
-        enteredOtp,
-        "android",
-      );
+      // Server error toast ("Invalid OTP") vendaam: namma message
+      // errorMessage vazhiya screen-la varum.
+      final api = ApiHandler.instance;
+      final toastBefore = api.showToastOnError;
+      api.showToastOnError = false;
+      final result = await AuthRepository.instance
+          .verifyOtp(_mobileNumber, "login", enteredOtp, "android")
+          .whenComplete(() => api.showToastOnError = toastBefore);
 
       return await result.when(
         success: (data) async {
@@ -728,7 +770,7 @@ class AuthProvider extends ChangeNotifier with MyNotifier {
         // =========================================================
         failure: (error) {
           _isVerifyLoading = false;
-          _errorMessage = error.message;
+          _errorMessage = _otpErrorMessage(error);
 
           debugPrint(
             "❌ OTP VERIFICATION FAILED: "
