@@ -72,6 +72,9 @@ class _TemplateListScreenViewState extends State<_TemplateListScreenView> {
   /// Start date picked by the user. null = default list.
   DateTime? _from;
 
+  /// Festival picked in the filter chips. null = "All" (festival cards).
+  String? _selectedName;
+
   DateTime get _to => DateTime(_from!.year, _from!.month, _from!.day + 6);
 
   String get _rangeText => '${_prettyDate(_from!)} - ${_prettyDate(_to)}';
@@ -87,6 +90,7 @@ class _TemplateListScreenViewState extends State<_TemplateListScreenView> {
     }
     return provider.loadSpecialDays(
       type: widget.type,
+      range: widget.range,
       fromDate: _formatApiDate(_from!),
       toDate: _formatApiDate(_to),
       showOverlayLoader: showLoader,
@@ -100,12 +104,18 @@ class _TemplateListScreenViewState extends State<_TemplateListScreenView> {
       selected: _from,
     );
     if (date == null || !mounted) return;
-    setState(() => _from = date);
+    setState(() {
+      _from = date;
+      _selectedName = null;
+    });
     await _load();
   }
 
   void _resetDates() {
-    setState(() => _from = null);
+    setState(() {
+      _from = null;
+      _selectedName = null;
+    });
     _load();
   }
 
@@ -134,10 +144,14 @@ class _TemplateListScreenViewState extends State<_TemplateListScreenView> {
     final isDark = context.watch<CustomThemeProvider>().isDarkMode;
 
     return PopScope(
-      canPop: !_showCategories,
+      canPop: !_showCategories && _selectedName == null,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && _showCategories) {
+        if (didPop) return;
+        if (_showCategories) {
           _closeCategories();
+        } else if (_selectedName != null) {
+          // Back from a filtered festival -> "All".
+          setState(() => _selectedName = null);
         }
       },
       child: Scaffold(
@@ -180,6 +194,13 @@ class _TemplateListScreenViewState extends State<_TemplateListScreenView> {
                     debugPrint('Festival: ${item.name}');
                     debugPrint('Templates Count: ${item.templates.length}');
                   }
+
+                  // Filter picked -> only that festival's card, even with 0
+                  // templates. "All" -> the cards as before.
+                  final selected = specialDays
+                      .where((e) => (e.name ?? '') == _selectedName)
+                      .toList();
+                  final cards = selected.isNotEmpty ? selected : festivals;
 
                   // Browse Categories grid (search screen-la irukkura adhe widget)
                   if (_showCategories) {
@@ -317,10 +338,27 @@ class _TemplateListScreenViewState extends State<_TemplateListScreenView> {
                               ),
                             ),
                           ),
-                        SizedBox(height: 15.h),
+                        SizedBox(height: 12.h),
+
+                        if (specialDays.isNotEmpty) ...[
+                          _FestivalFilter(
+                            names: specialDays
+                                .map((e) => e.name ?? '')
+                                .where((n) => n.isNotEmpty)
+                                .toSet()
+                                .toList(),
+                            selected: selected.isEmpty ? null : _selectedName,
+                            isDark: isDark,
+                            onSelected: (name) {
+                              FocusManager.instance.primaryFocus?.unfocus();
+                              setState(() => _selectedName = name);
+                            },
+                          ),
+                          SizedBox(height: 12.h),
+                        ],
 
                         Expanded(
-                          child: festivals.isEmpty
+                          child: cards.isEmpty
                               ? _buildEmptyState(
                             context,
                             _openCategories,
@@ -342,9 +380,9 @@ class _TemplateListScreenViewState extends State<_TemplateListScreenView> {
                                 mainAxisSpacing: 10.h,
                                 childAspectRatio: 0.78,
                               ),
-                              itemCount: festivals.length,
+                              itemCount: cards.length,
                               itemBuilder: (context, index) {
-                                final item = festivals[index];
+                                final item = cards[index];
 
                                 return _TemplateCard(
                                   specialDay: item,
@@ -629,6 +667,81 @@ class _TemplateCard extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+// ============================================================
+// FESTIVAL FILTER CHIPS
+// ============================================================
+
+class _FestivalFilter extends StatelessWidget {
+  final List<String> names;
+  final String? selected;
+  final bool isDark;
+  final ValueChanged<String?> onSelected;
+
+  const _FestivalFilter({
+    required this.names,
+    required this.selected,
+    required this.isDark,
+    required this.onSelected,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: 36.h,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        physics: const BouncingScrollPhysics(),
+        itemCount: names.length + 1,
+        separatorBuilder: (_, __) => SizedBox(width: 8.w),
+        itemBuilder: (context, index) {
+          final String? name = index == 0 ? null : names[index - 1];
+          final active = name == selected;
+
+          return GestureDetector(
+            onTap: () => onSelected(name),
+            child: Container(
+              alignment: Alignment.center,
+              padding: EdgeInsets.symmetric(horizontal: 16.w),
+              // The selected festival has a close icon (back to "All").
+              decoration: BoxDecoration(
+                color: active
+                    ? _kRed
+                    : (isDark ? const Color(0xFF3A2929) : _kRedSoft),
+                borderRadius: BorderRadius.circular(20.r),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  AppText(
+                    name ?? 'All',
+                    style: TextStyle(
+                      fontSize: AppFontSize.fontSize13,
+                      fontWeight: FontWeight.w600,
+                      color: active ? Colors.white : _kRed,
+                    ),
+                  ),
+                  if (active && name != null) ...[
+                    SizedBox(width: 6.w),
+                    GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () => onSelected(null),
+                      child: Icon(
+                        Icons.close_rounded,
+                        size: 16.sp,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          );
+        },
       ),
     );
   }

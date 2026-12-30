@@ -44,28 +44,23 @@ class TemplateListProvider extends ChangeNotifier {
     _safeNotify();
 
     try {
-      final ApiResult<SpecialDays> response;
+      // caller enna kuduthaalum festival thaan pogum
+      final r = (range == null || range.isEmpty) ? defaultRange : range;
 
-      // Date range selected: send only from and to dates.
-      if (fromDate != null && toDate != null) {
-        response = await HomeRepository.instance.specialDaysApi(
-          from: fromDate,
-          to: toDate,
-        );
-      } else if (selectedDate != null && selectedDate!.isNotEmpty) {
-        response = await HomeRepository.instance.specialDaysApi(
-          from: selectedDate!,
-          to: selectedDate!,
-        );
-      } else {
-        // caller enna kuduthaalum festival thaan pogum
-        final r = (range == null || range.isEmpty) ? defaultRange : range;
+      // Picked date range first, otherwise the date of the screen (if any).
+      final bool hasRange = fromDate != null && toDate != null;
+      final bool hasDay = selectedDate != null && selectedDate!.isNotEmpty;
+      final String? from = hasRange ? fromDate : (hasDay ? selectedDate : null);
+      final String? to = hasRange ? toDate : (hasDay ? selectedDate : null);
 
-        response = await HomeRepository.instance.specialDaysApi(
-          type: defaultType,
-          range: r,
-        );
-      }
+      // type and range are always sent, with or without dates.
+      final ApiResult<SpecialDays> response =
+      await HomeRepository.instance.specialDaysApi(
+        from: from,
+        to: to,
+        type: defaultType,
+        range: r,
+      );
 
       if (response.data != null) {
         _specialDays = response.data;

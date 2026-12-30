@@ -218,6 +218,9 @@ class _EditorSheetRoute<T> extends ModalBottomSheetRoute<T> {
 /// opened by that tap shrinks back into this point when it closes.
 Offset? _sheetOrigin;
 
+/// Button that opened the color picker (the picker lives in another file).
+Offset? _colorOrigin;
+
 /// Editor sheets that are open now.
 final List<ModalRoute<dynamic>> _editorSheetRoutes = <ModalRoute<dynamic>>[];
 
@@ -295,6 +298,13 @@ class _SheetReporter extends StatefulWidget {
 class _SheetReporterState extends State<_SheetReporter> {
   Animation<double>? _animation;
   Size _size = Size.zero;
+  Offset? _origin;
+
+  @override
+  void initState() {
+    super.initState();
+    _origin = widget.origin; // kept while the sheet closes
+  }
 
   @override
   void didChangeDependencies() {
@@ -357,7 +367,7 @@ class _SheetReporterState extends State<_SheetReporter> {
       child: content,
       builder: (context, child) {
         final value = (_animation?.value ?? 1.0).clamp(0.0, 1.0).toDouble();
-        final origin = widget.origin;
+        final origin = _origin;
 
         // Open (and normal close): a narrow card that widens to full width.
         final t = Curves.easeOutCubic.transform(value);
@@ -372,7 +382,10 @@ class _SheetReporterState extends State<_SheetReporter> {
           opacity = 0; // not measured yet (first frame)
         } else if (origin != null) {
           final screen = MediaQuery.of(context).size;
-          final p = Curves.easeInOutCubic.transform(1 - value);
+          // Opening: quick start, soft landing. Closing: smooth both ends.
+          final p = _animation?.status == AnimationStatus.forward
+              ? 1 - Curves.easeOutCubic.transform(value)
+              : Curves.easeInOutCubic.transform(1 - value);
           // The route itself also slides the sheet down (with this curve).
           // Cancel that, otherwise the sheet never reaches the button.
           final slide =
@@ -539,36 +552,93 @@ class _FixedHeightSheet extends StatelessWidget {
 
 /// Plays once when the editor first appears (after the loader):
 /// fade + slide (+ optional zoom). Later rebuilds do not replay it.
-class _EditorEntrance extends StatelessWidget {
+class _EditorEntrance extends StatefulWidget {
   final Widget child;
 
   /// Start position, in logical px from the final position.
   final Offset offset;
   final double beginScale;
 
+  /// 0..1: how late this part starts, so the screen builds up in steps.
+  final double delay;
+
   const _EditorEntrance({
     required this.child,
     required this.offset,
     this.beginScale = 1,
+    this.delay = 0,
   });
 
   @override
+  State<_EditorEntrance> createState() => _EditorEntranceState();
+}
+
+class _EditorEntranceState extends State<_EditorEntrance>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 700),
+    reverseDuration: const Duration(milliseconds: 240),
+  );
+  late final CurvedAnimation _curve = CurvedAnimation(
+    parent: _controller,
+    curve: Interval(widget.delay, 1, curve: Curves.easeOutCubic),
+    reverseCurve: Curves.easeOutCubic,
+  );
+  Animation<double>? _route;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller.forward();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final next = ModalRoute.of(context)?.animation;
+    if (next != _route) {
+      _route?.removeStatusListener(_onRoute);
+      _route = next;
+      _route?.addStatusListener(_onRoute);
+    }
+  }
+
+  /// Leaving the editor plays the entrance backwards.
+  void _onRoute(AnimationStatus status) {
+    if (status == AnimationStatus.reverse) {
+      _controller.reverse();
+    } else if (status == AnimationStatus.forward) {
+      _controller.forward();
+    }
+  }
+
+  @override
+  void dispose() {
+    _route?.removeStatusListener(_onRoute);
+    _curve.dispose();
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return TweenAnimationBuilder<double>(
-      tween: Tween<double>(begin: 0, end: 1),
-      duration: const Duration(milliseconds: 550),
-      curve: Curves.easeOutCubic,
-      child: child,
-      builder: (_, t, child) => Opacity(
-        opacity: t,
-        child: Transform.translate(
-          offset: offset * (1 - t),
-          child: Transform.scale(
-            scale: beginScale + (1 - beginScale) * t,
-            child: child,
+    return AnimatedBuilder(
+      animation: _curve,
+      child: widget.child,
+      builder: (_, child) {
+        final t = _curve.value;
+        return Opacity(
+          opacity: t.clamp(0.0, 1.0).toDouble(),
+          child: Transform.translate(
+            offset: widget.offset * (1 - t),
+            child: Transform.scale(
+              scale: widget.beginScale + (1 - widget.beginScale) * t,
+              child: child,
+            ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 }
@@ -744,7 +814,7 @@ class _EditorViewState extends State<EditorView> {
   bool _animatePanelCollapsed = false;
 
   /// Button that opened the panel; it grows from / shrinks into this point.
-  Offset? _animatePanelOrigin;
+  Offset? _panelOrigin;
 
   // GROUP animation (multi-select) settings.
   ItemAnimationType _grpType = ItemAnimationType.none;
@@ -5567,7 +5637,8 @@ _backgroundTab(
     super.initState();
     GestureBinding.instance.pointerRouter.addGlobalRoute(_trackFingers);
     // Color picker sheet also moves the editor up, like the other sheets.
-    canvaSheetWrapper = (child) => _SheetReporter(child: child);
+    canvaSheetWrapper = (child) =>
+        _SheetReporter(origin: _colorOrigin, child: child);
 
     SubscriptionRefresh.instance.addListener(_onSubscriptionChangedInEditor);
 
@@ -6783,6 +6854,7 @@ _backgroundTab(
         preferredSize: const Size.fromHeight(kToolbarHeight),
         child: _EditorEntrance(
           offset: const Offset(0, -56),
+          delay: 0.2,
           child: AppBar(
         backgroundColor: isDark ? const Color(0xFF1E1E1E) : Colors.white,
         elevation: 0,
@@ -6904,6 +6976,7 @@ _backgroundTab(
       body: _EditorEntrance(
         offset: const Offset(0, 24),
         beginScale: 0.88,
+        delay: 0.08,
         child: _SheetAwareBody(
         canvas: Size(
           provider.canvasWidth > 0 ? provider.canvasWidth : 1080.0,
@@ -7250,6 +7323,7 @@ _backgroundTab(
       // with the same timing as the modal bottom sheets.
       bottomNavigationBar: _EditorEntrance(
         offset: const Offset(0, 80),
+        delay: 0.3,
         child: AnimatedSize(
           duration: const Duration(milliseconds: 250),
           curve: Easing.legacyDecelerate,
@@ -7836,44 +7910,68 @@ _backgroundTab(
     );
   }
 
-  /// Makes the EFFECTS / ANIMATE panel grow from its button and shrink back.
+  /// Makes the EFFECTS / ANIMATE / MASK / OUTLINE panels grow from its button and shrink back.
   Widget _animatedBottomBar(
     BuildContext context,
     EditorProvider provider,
     bool isDark,
   ) {
     final bar = _buildEditorBottomBar(context, provider, isDark);
-    final isPanel =
-        _animatePanelItemId != null &&
-        _animatePanelItemId == provider.selectedItemId;
-    final origin = _animatePanelOrigin;
-    final x = origin == null
-        ? 0.0
-        : origin.dx / MediaQuery.of(context).size.width * 2 - 1;
+    // Which panel is showing ('bar' = the normal toolbar).
+    final selected = provider.selectedItemId;
+    var panel = 'bar';
+    if (selected != null) {
+      if (_animatePanelItemId == selected) panel = 'animate';
+      if (_maskPickerItemId == selected) panel = 'mask';
+      if (_imageOutlineItemId == selected) panel = 'outline';
+    }
+    final origin = _panelOrigin;
+    final screen = MediaQuery.of(context).size;
+    // The tapped button, measured from the bottom center of the panel (the
+    // panel is docked at the bottom of the screen).
+    final target = origin == null
+        ? Offset.zero
+        : Offset(origin.dx - screen.width / 2, origin.dy - screen.height);
 
     return AnimatedSwitcher(
       duration: const Duration(milliseconds: 340),
-      switchInCurve: Curves.easeInOutCubic,
-      switchOutCurve: Curves.easeInOutCubic,
+      // A closing panel stays ON TOP of the toolbar, otherwise the toolbar
+      // hides it and it only looks like it slid down.
       layoutBuilder: (current, previous) => Stack(
         alignment: Alignment.bottomCenter,
-        children: [...previous, if (current != null) current],
+        children: [
+          if (panel == 'bar' && current != null) current,
+          ...previous,
+          if (panel != 'bar' && current != null) current,
+        ],
       ),
       transitionBuilder: (child, animation) {
-        if (child.key != const ValueKey(true)) return child;
-        return FadeTransition(
-          opacity: CurvedAnimation(
-            parent: animation,
-            curve: const Interval(0, 0.35),
-          ),
-          child: ScaleTransition(
-            alignment: Alignment(x, 0.8),
-            scale: animation,
-            child: child,
-          ),
+        if (child.key == const ValueKey('bar')) return child;
+        return AnimatedBuilder(
+          animation: animation,
+          child: child,
+          builder: (_, panelChild) {
+            final value = animation.value.clamp(0.0, 1.0).toDouble();
+            final closing =
+                animation.status == AnimationStatus.reverse ||
+                animation.status == AnimationStatus.dismissed;
+            final curve = closing
+                ? Curves.easeInOutCubic
+                : const Cubic(0.2, 0.9, 0.3, 1.12); // slight bounce
+            final scale = 0.14 + 0.86 * curve.transform(value);
+            return Opacity(
+              opacity: (value / 0.35).clamp(0.0, 1.0).toDouble(),
+              child: Transform(
+                alignment: Alignment.bottomCenter,
+                origin: target,
+                transform: Matrix4.diagonal3Values(scale, scale, 1),
+                child: panelChild,
+              ),
+            );
+          },
         );
       },
-      child: KeyedSubtree(key: ValueKey(isPanel), child: bar),
+      child: KeyedSubtree(key: ValueKey(panel), child: bar),
     );
   }
 
@@ -8220,6 +8318,7 @@ _backgroundTab(
     String id,
     bool isDark,
   ) async {
+    _colorOrigin = _sheetOrigin;
     await showCanvaColorPicker(
       context,
       initial: provider.textColor(id),
@@ -8228,6 +8327,7 @@ _backgroundTab(
       captureCanvas: _captureCanvasForPicker,
       onChanged: (c) => provider.updateTextColor(id, c), // live
     );
+    _colorOrigin = null;
   }
 
   // ===================== REAL GROUP (Group elements) =====================
@@ -9465,7 +9565,7 @@ _backgroundTab(
   void _openAnimatePanel(EditorProvider provider, String id, {int tab = 1}) {
     setState(() {
       _animatePanelItemId = id;
-      _animatePanelOrigin = _sheetOrigin;
+      _panelOrigin = _sheetOrigin;
       _animatePanelTab = tab;
       // Animate opens as a slim bar so the canvas stays big; the tune
       // button expands the full settings.
@@ -10612,6 +10712,7 @@ _backgroundTab(
           builder: (toolContext) => InkWell(
           onTap: () {
             final box = toolContext.findRenderObject() as RenderBox;
+            HapticFeedback.selectionClick();
             _sheetOrigin = box.localToGlobal(box.size.center(Offset.zero));
             onTap();
             _sheetOrigin = null;
@@ -11350,6 +11451,7 @@ _backgroundTab(
     EditorProvider provider,
     String itemId,
   ) {
+    _panelOrigin = _sheetOrigin;
     setState(() => _maskPickerItemId = itemId);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) provider.fetchElementCategory('masks', page: 1, limit: 30);
@@ -11841,8 +11943,15 @@ _backgroundTab(
     return _CurvedScrollItem(
       child: Padding(
       padding: const EdgeInsets.only(right: 8),
-      child: InkWell(
-        onTap: onTap,
+      child: Builder(
+        builder: (tileContext) => InkWell(
+        onTap: () {
+          final box = tileContext.findRenderObject() as RenderBox;
+          HapticFeedback.selectionClick();
+          _sheetOrigin = box.localToGlobal(box.size.center(Offset.zero));
+          onTap();
+          _sheetOrigin = null;
+        },
         borderRadius: BorderRadius.circular(14),
         child: Container(
           width: 64,
@@ -11873,6 +11982,7 @@ _backgroundTab(
             ],
           ),
         ),
+      ),
       ),
       ),
     );
@@ -12106,6 +12216,7 @@ _backgroundTab(
       }
     }
 
+    _colorOrigin = _sheetOrigin;
     final picked = await showCanvaColorPicker(
       context,
       initial: current,
@@ -12115,6 +12226,7 @@ _backgroundTab(
       captureCanvas: _captureCanvasForPicker,
       onChanged: apply, // live preview on the page
     );
+    _colorOrigin = null;
     // "Remove color" (image fill) comes back as transparent.
     if (picked != null && isImageFill && picked.a == 0) apply(picked);
   }
@@ -12776,6 +12888,7 @@ _backgroundTab(
   // ---- Image OUTLINE: same inline design as the shape toolbar ----
 
   void _openImageOutline(EditorProvider provider, String id) {
+    _panelOrigin = _sheetOrigin;
     setState(() {
       _imageOutlineItemId = id;
       _shapeTab = 'style';
@@ -13985,6 +14098,7 @@ _backgroundTab(
         builder: (toolContext) => InkWell(
         onTap: () {
           final box = toolContext.findRenderObject() as RenderBox;
+          HapticFeedback.selectionClick();
           _sheetOrigin = box.localToGlobal(box.size.center(Offset.zero));
           onTap();
           // Not used by this tap (no sheet opened): forget it.

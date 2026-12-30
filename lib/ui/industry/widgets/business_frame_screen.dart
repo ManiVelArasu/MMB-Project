@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -577,7 +578,8 @@ class _BusinessFramesViewState extends State<BusinessFramesView> {
         final contentJson = frameContentJson(detail);
         FrameContent.assetPrefix = frameAssetPrefix(detail);
         FrameContent.frameUid = (detail?['uid'] ?? '').toString();
-        final parsed = FrameContent.parse(contentJson);
+        // Only the preview is squared; saving / sharing keep the original json.
+        final parsed = FrameContent.parse(_fitToSquare(contentJson));
         final vs = detail?['versions'];
         if (vs is List) {
           for (final v in vs) {
@@ -628,11 +630,8 @@ class _BusinessFramesViewState extends State<BusinessFramesView> {
                       detail: detail,
                     ));
 
-        // preview height follows the frame's own aspect ratio
-        final previewWidth = MediaQuery.of(context).size.width - 32.w;
-        final previewHeight = content != null
-            ? previewWidth * content.height / content.width
-            : 340.h;
+        // same size for every frame: height = width
+        final previewHeight = MediaQuery.of(context).size.width - 32.w;
 
         final detailImage = detail == null ? '' : frameDetailImageUrl(detail);
         final previewImage = detailImage.isNotEmpty
@@ -739,6 +738,51 @@ class _BusinessFramesViewState extends State<BusinessFramesView> {
         );
       },
     );
+  }
+
+  /// Makes the frame page square without stretching anything: objects in the
+  /// bottom half move with the bottom edge (same rule as the editor).
+  String? _fitToSquare(String? raw) {
+    if (raw == null || raw.trim().isEmpty) return raw;
+
+    double n(dynamic v, [double d = 0]) =>
+        v is num ? v.toDouble() : (double.tryParse('${v ?? ''}') ?? d);
+
+    try {
+      final root = jsonDecode(raw);
+      if (root is! Map) return raw;
+      final pages = root['pages'];
+      if (pages is! List || pages.isEmpty || pages.first is! Map) return raw;
+
+      final page = pages.first as Map;
+      final pw = n(page['width']);
+      final ph = n(page['height']);
+      if (pw <= 0 || ph <= 0 || (pw - ph).abs() < 0.5) return raw;
+
+      final shift = pw - ph;
+      final fabric = page['fabric'];
+      final objects = fabric is Map && fabric['objects'] is List
+          ? fabric['objects'] as List
+          : const [];
+
+      for (final o in objects) {
+        if (o is! Map) continue;
+        final top = n(o['top']);
+        final h = n(o['height']) * n(o['scaleY'], 1);
+        final originY = o['originY'];
+        final centerY = originY == 'center'
+            ? top
+            : originY == 'bottom'
+            ? top - h / 2
+            : top + h / 2;
+        if (centerY > ph / 2) o['top'] = top + shift;
+      }
+
+      page['height'] = pw;
+      return jsonEncode(root);
+    } catch (_) {
+      return raw;
+    }
   }
 
   Widget _buildTitleRow(dynamic activeFrame, Set<String>? slots) {

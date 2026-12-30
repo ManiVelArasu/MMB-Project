@@ -140,7 +140,9 @@ class HomeRepository {
 
     if (range != null && range.isNotEmpty) {
       queryParams["range"] = range;
-    } else if (from != null && from.isNotEmpty && to != null && to.isNotEmpty) {
+    }
+    // Sent along with range (not instead of it).
+    if (from != null && from.isNotEmpty && to != null && to.isNotEmpty) {
       queryParams["from"] = from;
       queryParams["to"] = to;
     }
