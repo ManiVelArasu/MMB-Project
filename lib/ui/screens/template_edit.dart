@@ -214,6 +214,10 @@ class _EditorSheetRoute<T> extends ModalBottomSheetRoute<T> {
   Widget buildModalBarrier() => const SizedBox.shrink();
 }
 
+/// Center of the bottom tool that was just tapped (global position). The sheet
+/// opened by that tap shrinks back into this point when it closes.
+Offset? _sheetOrigin;
+
 /// Editor sheets that are open now.
 final List<ModalRoute<dynamic>> _editorSheetRoutes = <ModalRoute<dynamic>>[];
 
@@ -230,6 +234,8 @@ Future<T?> _showEditorSheet<T>({
   double heightFactor = _kSheetHeightFactor,
 }) {
   final navigator = Navigator.of(context);
+  final origin = _sheetOrigin;
+  _sheetOrigin = null;
 
   // Opened from the editor (not from inside a sheet): close the old sheet,
   // so sheets do not pile up on each other.
@@ -246,9 +252,10 @@ Future<T?> _showEditorSheet<T>({
     // Only the sheet's close button (or phone back) closes it.
     isDismissible: false,
     enableDrag: false,
-    sheetAnimationStyle: const AnimationStyle(
-      duration: Duration(milliseconds: 300),
-      reverseDuration: Duration(milliseconds: 220),
+    sheetAnimationStyle: AnimationStyle(
+      duration: const Duration(milliseconds: 300),
+      // A little slower when shrinking into the button, so it can be seen.
+      reverseDuration: Duration(milliseconds: origin == null ? 220 : 340),
     ),
     backgroundColor: backgroundColor,
     capturedThemes: InheritedTheme.capture(
@@ -256,6 +263,7 @@ Future<T?> _showEditorSheet<T>({
       to: navigator.context,
     ),
     builder: (_) => _SheetReporter(
+      origin: origin,
       child: _FixedHeightSheet(
         fitContent: fitContent,
         heightFactor: heightFactor,
@@ -275,7 +283,10 @@ Future<T?> _showEditorSheet<T>({
 class _SheetReporter extends StatefulWidget {
   final Widget child;
 
-  const _SheetReporter({required this.child});
+  /// Where the sheet goes when it closes. null = normal slide down.
+  final Offset? origin;
+
+  const _SheetReporter({required this.child, this.origin});
 
   @override
   State<_SheetReporter> createState() => _SheetReporterState();
@@ -283,6 +294,7 @@ class _SheetReporter extends StatefulWidget {
 
 class _SheetReporterState extends State<_SheetReporter> {
   Animation<double>? _animation;
+  Size _size = Size.zero;
 
   @override
   void didChangeDependencies() {
@@ -308,6 +320,7 @@ class _SheetReporterState extends State<_SheetReporter> {
     if (box is! RenderBox || !box.hasSize) return;
     // "dismissed" must also count as closed: it fires at the end of the close
     // animation, and reporting the full height there replayed the zoom.
+    _size = box.size;
     final status = _animation?.status;
     final closing =
         status == AnimationStatus.reverse ||
@@ -342,14 +355,52 @@ class _SheetReporterState extends State<_SheetReporter> {
     return AnimatedBuilder(
       animation: _animation ?? kAlwaysCompleteAnimation,
       child: content,
-      builder: (_, child) {
-        final t = Curves.easeOutCubic.transform(
-          (_animation?.value ?? 1.0).clamp(0.0, 1.0).toDouble(),
-        );
-        return Transform(
-          alignment: Alignment.bottomCenter,
-          transform: Matrix4.diagonal3Values(0.84 + 0.16 * t, 0.94 + 0.06 * t, 1),
-          child: child,
+      builder: (context, child) {
+        final value = (_animation?.value ?? 1.0).clamp(0.0, 1.0).toDouble();
+        final status = _animation?.status;
+        final origin = widget.origin;
+        final shrinking =
+            origin != null &&
+            !_size.isEmpty &&
+            (status == AnimationStatus.reverse ||
+                status == AnimationStatus.dismissed);
+
+        // Open (and normal close): a narrow card that widens to full width.
+        final t = Curves.easeOutCubic.transform(value);
+        var move = Offset.zero;
+        var scaleX = 0.84 + 0.16 * t;
+        var scaleY = 0.94 + 0.06 * t;
+        var alignment = Alignment.bottomCenter;
+        var opacity = 1.0;
+
+        // Close: the sheet gets smaller and moves into the tapped button.
+        if (shrinking) {
+          final screen = MediaQuery.of(context).size;
+          final p = Curves.easeInOutCubic.transform(1 - value);
+          // The route itself also slides the sheet down (with this curve).
+          // Cancel that, otherwise the sheet never reaches the button.
+          final slide =
+              _size.height * (1 - Easing.legacyDecelerate.transform(value));
+          final from = Offset(
+            screen.width / 2,
+            screen.height - _size.height / 2,
+          );
+          move = (origin - from) * p - Offset(0, slide);
+          scaleX = ui.lerpDouble(1, 62 / _size.width, p)!;
+          scaleY = ui.lerpDouble(1, 52 / _size.height, p)!;
+          alignment = Alignment.center;
+          // Stays solid, then fades just as it reaches the button.
+          opacity = (value / 0.35).clamp(0.0, 1.0).toDouble();
+        }
+
+        // Always the same widget tree, so the sheet content keeps its state.
+        return Transform.translate(
+          offset: move,
+          child: Transform(
+            alignment: alignment,
+            transform: Matrix4.diagonal3Values(scaleX, scaleY, 1),
+            child: Opacity(opacity: opacity, child: child),
+          ),
         );
       },
     );
@@ -10516,8 +10567,14 @@ _backgroundTab(
       return _CurvedScrollItem(
         child: SizedBox(
         width: 64,
-        child: InkWell(
-          onTap: onTap,
+        child: Builder(
+          builder: (toolContext) => InkWell(
+          onTap: () {
+            final box = toolContext.findRenderObject() as RenderBox;
+            _sheetOrigin = box.localToGlobal(box.size.center(Offset.zero));
+            onTap();
+            _sheetOrigin = null;
+          },
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 7),
             child: Column(
@@ -10542,6 +10599,7 @@ _backgroundTab(
               ],
             ),
           ),
+        ),
         ),
       ),
       );
@@ -13882,8 +13940,15 @@ _backgroundTab(
     return _CurvedScrollItem(
       child: Padding(
       padding: const EdgeInsets.only(right: 5),
-      child: InkWell(
-        onTap: onTap,
+      child: Builder(
+        builder: (toolContext) => InkWell(
+        onTap: () {
+          final box = toolContext.findRenderObject() as RenderBox;
+          _sheetOrigin = box.localToGlobal(box.size.center(Offset.zero));
+          onTap();
+          // Not used by this tap (no sheet opened): forget it.
+          _sheetOrigin = null;
+        },
         borderRadius: BorderRadius.circular(10),
         child: Container(
           width: 62,
@@ -13914,6 +13979,7 @@ _backgroundTab(
             ],
           ),
         ),
+      ),
       ),
       ),
     );
