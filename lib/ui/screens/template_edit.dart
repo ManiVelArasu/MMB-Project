@@ -253,8 +253,8 @@ Future<T?> _showEditorSheet<T>({
     isDismissible: false,
     enableDrag: false,
     sheetAnimationStyle: AnimationStyle(
-      duration: const Duration(milliseconds: 300),
-      // A little slower when shrinking into the button, so it can be seen.
+      // A little slower when growing from / shrinking into a button.
+      duration: Duration(milliseconds: origin == null ? 300 : 340),
       reverseDuration: Duration(milliseconds: origin == null ? 220 : 340),
     ),
     backgroundColor: backgroundColor,
@@ -283,7 +283,7 @@ Future<T?> _showEditorSheet<T>({
 class _SheetReporter extends StatefulWidget {
   final Widget child;
 
-  /// Where the sheet goes when it closes. null = normal slide down.
+  /// The sheet grows from and shrinks into this point. null = normal slide.
   final Offset? origin;
 
   const _SheetReporter({required this.child, this.origin});
@@ -357,13 +357,7 @@ class _SheetReporterState extends State<_SheetReporter> {
       child: content,
       builder: (context, child) {
         final value = (_animation?.value ?? 1.0).clamp(0.0, 1.0).toDouble();
-        final status = _animation?.status;
         final origin = widget.origin;
-        final shrinking =
-            origin != null &&
-            !_size.isEmpty &&
-            (status == AnimationStatus.reverse ||
-                status == AnimationStatus.dismissed);
 
         // Open (and normal close): a narrow card that widens to full width.
         final t = Curves.easeOutCubic.transform(value);
@@ -373,8 +367,10 @@ class _SheetReporterState extends State<_SheetReporter> {
         var alignment = Alignment.bottomCenter;
         var opacity = 1.0;
 
-        // Close: the sheet gets smaller and moves into the tapped button.
-        if (shrinking) {
+        // Opened from a button: grow out of it, and shrink back into it.
+        if (origin != null && _size.isEmpty) {
+          opacity = 0; // not measured yet (first frame)
+        } else if (origin != null) {
           final screen = MediaQuery.of(context).size;
           final p = Curves.easeInOutCubic.transform(1 - value);
           // The route itself also slides the sheet down (with this curve).
@@ -389,7 +385,7 @@ class _SheetReporterState extends State<_SheetReporter> {
           scaleX = ui.lerpDouble(1, 62 / _size.width, p)!;
           scaleY = ui.lerpDouble(1, 52 / _size.height, p)!;
           alignment = Alignment.center;
-          // Stays solid, then fades just as it reaches the button.
+          // Solid most of the way, faded only next to the button.
           opacity = (value / 0.35).clamp(0.0, 1.0).toDouble();
         }
 
@@ -746,6 +742,9 @@ class _EditorViewState extends State<EditorView> {
   int _exportSeconds = _kMinExportSeconds;
   // Compact docked panel so the canvas stays big while an animation plays.
   bool _animatePanelCollapsed = false;
+
+  /// Button that opened the panel; it grows from / shrinks into this point.
+  Offset? _animatePanelOrigin;
 
   // GROUP animation (multi-select) settings.
   ItemAnimationType _grpType = ItemAnimationType.none;
@@ -7255,7 +7254,7 @@ _backgroundTab(
           duration: const Duration(milliseconds: 250),
           curve: Easing.legacyDecelerate,
           alignment: Alignment.topCenter,
-          child: _buildEditorBottomBar(context, provider, isDark),
+          child: _animatedBottomBar(context, provider, isDark),
         ),
       ),
     );
@@ -7834,6 +7833,47 @@ _backgroundTab(
           ),
         ),
       ),
+    );
+  }
+
+  /// Makes the EFFECTS / ANIMATE panel grow from its button and shrink back.
+  Widget _animatedBottomBar(
+    BuildContext context,
+    EditorProvider provider,
+    bool isDark,
+  ) {
+    final bar = _buildEditorBottomBar(context, provider, isDark);
+    final isPanel =
+        _animatePanelItemId != null &&
+        _animatePanelItemId == provider.selectedItemId;
+    final origin = _animatePanelOrigin;
+    final x = origin == null
+        ? 0.0
+        : origin.dx / MediaQuery.of(context).size.width * 2 - 1;
+
+    return AnimatedSwitcher(
+      duration: const Duration(milliseconds: 340),
+      switchInCurve: Curves.easeInOutCubic,
+      switchOutCurve: Curves.easeInOutCubic,
+      layoutBuilder: (current, previous) => Stack(
+        alignment: Alignment.bottomCenter,
+        children: [...previous, if (current != null) current],
+      ),
+      transitionBuilder: (child, animation) {
+        if (child.key != const ValueKey(true)) return child;
+        return FadeTransition(
+          opacity: CurvedAnimation(
+            parent: animation,
+            curve: const Interval(0, 0.35),
+          ),
+          child: ScaleTransition(
+            alignment: Alignment(x, 0.8),
+            scale: animation,
+            child: child,
+          ),
+        );
+      },
+      child: KeyedSubtree(key: ValueKey(isPanel), child: bar),
     );
   }
 
@@ -9425,6 +9465,7 @@ _backgroundTab(
   void _openAnimatePanel(EditorProvider provider, String id, {int tab = 1}) {
     setState(() {
       _animatePanelItemId = id;
+      _animatePanelOrigin = _sheetOrigin;
       _animatePanelTab = tab;
       // Animate opens as a slim bar so the canvas stays big; the tune
       // button expands the full settings.
