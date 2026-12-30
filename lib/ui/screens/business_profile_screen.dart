@@ -178,26 +178,18 @@ class BusinessProfileView extends StatelessWidget {
                                         );
                                       }
                                           : null,
-                                      // contain: full logo is visible (no crop)
+                                      // cover: image fills the whole circle
                                       child: hasLogo
-                                          ? Container(
-                                        color: Colors.white,
-                                        padding: EdgeInsets.all(
-                                          8.r,
-                                        ),
-                                        child: Image.network(
-                                          logoUrl,
-                                          fit: BoxFit.contain,
-                                          filterQuality:
-                                          FilterQuality.high,
-                                          // Image failed to load -> first letter instead.
-                                          errorBuilder:
-                                              (
-                                              context,
-                                              error,
-                                              stackTrace,
-                                              ) => initialAvatar(),
-                                        ),
+                                          ? Image.network(
+                                        logoUrl,
+                                        width: double.infinity,
+                                        height: double.infinity,
+                                        fit: BoxFit.cover,
+                                        filterQuality: FilterQuality.high,
+                                        // Image failed to load -> first letter instead.
+                                        errorBuilder:
+                                            (context, error, stackTrace) =>
+                                            initialAvatar(),
                                       )
                                           : initialAvatar(),
                                     ),

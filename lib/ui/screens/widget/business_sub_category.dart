@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:mmb_app/Repository/get_me_repository.dart';
+import 'package:mmb_app/component/app_toast.dart';
 import 'package:mmb_app/component/appbar_widget.dart';
+import 'package:mmb_app/network/provider/common_provider.dart';
 
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../component/custom_widget.dart';
 import '../../../network/provider/business_change_provider.dart';
@@ -57,11 +60,26 @@ class _BusinessSubCategoryViewState extends State<BusinessSubCategoryView> {
 
     setState(() => _isContinuing = true);
     try {
+      String? uid;
       try {
-        await GetMeRepository.instance.businessApi();
+        await CommonProvider.instance.loadBusiness(forceRefresh: true);
+        uid = CommonProvider.instance.business?.uid?.trim();
       } catch (e) {
-        debugPrint('⚠️ businessApi error: $e');
+        debugPrint('⚠️ loadBusiness error: $e');
       }
+      if (!mounted) return;
+
+      if (uid == null || uid.isEmpty) {
+        AppToast.show(
+          context,
+          'Unable to load business details. Please try again.',
+          type: ToastType.error,
+        );
+        return;
+      }
+
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('business_uid', uid);
       if (!mounted) return;
 
       account.businessPatchApi(

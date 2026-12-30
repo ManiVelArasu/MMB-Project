@@ -33,6 +33,13 @@ class ActiveBrandFrame extends ChangeNotifier {
   bool get isActive =>
       enabled && contentJson != null && contentJson!.trim().isNotEmpty;
 
+  /// "https://www.mybrand.com/" -> "www.mybrand.com", so the website fits on
+  /// one line in the frame.
+  static String shortWebsite(String url) => url
+      .trim()
+      .replaceFirst(RegExp(r'^https?://', caseSensitive: false), '')
+      .replaceFirst(RegExp(r'/+$'), '');
+
   void update({
     required String? uid,
     required String? contentJson,
@@ -41,10 +48,14 @@ class ActiveBrandFrame extends ChangeNotifier {
     required File? logoFile,
     required String logoUrl,
   }) {
+    final texts = Map<String, String>.from(slotTexts);
+    final web = texts['web'];
+    if (web != null) texts['web'] = shortWebsite(web);
+
     final same = this.uid == uid &&
         this.contentJson == contentJson &&
         this.enabled == enabled &&
-        mapEquals(this.slotTexts, slotTexts) &&
+        mapEquals(this.slotTexts, texts) &&
         this.logoFile?.path == logoFile?.path &&
         this.logoUrl == logoUrl;
     if (same) return;
@@ -52,7 +63,7 @@ class ActiveBrandFrame extends ChangeNotifier {
     this.uid = uid;
     this.contentJson = contentJson;
     this.enabled = enabled;
-    this.slotTexts = Map<String, String>.from(slotTexts);
+    this.slotTexts = texts;
     this.logoFile = logoFile;
     this.logoUrl = logoUrl;
     notifyListeners();

@@ -27,6 +27,13 @@ const Map<String, String> _kVideoHeaders = {
   'Accept': 'video/webm,video/ogg,video/mp4;q=0.9,*/*;q=0.8',
 };
 
+// Android texture view shows a green strip (decoder padding) for some video
+// sizes. The platform view crops it correctly.
+final VideoViewType _kVideoViewType =
+defaultTargetPlatform == TargetPlatform.android
+    ? VideoViewType.platformView
+    : VideoViewType.textureView;
+
 final Map<String, VideoPlayerController> _preloadedVideos = {};
 final Map<String, Future<void>> _preloadingVideos = {};
 
@@ -46,6 +53,7 @@ Future<void> preloadEditorVideo(
       c = VideoPlayerController.networkUrl(
         Uri.parse(key),
         httpHeaders: _kVideoHeaders,
+        viewType: _kVideoViewType,
       );
       await c.initialize().timeout(timeout);
       await c.setLooping(true);
@@ -267,10 +275,8 @@ class _EditorVideoWidgetState extends State<EditorVideoWidget> {
     // Send browser-like headers to avoid 403 Forbidden.
     final controller = VideoPlayerController.networkUrl(
       Uri.parse(url),
-      httpHeaders: {
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)',
-        'Accept': 'video/webm,video/ogg,video/mp4;q=0.9,*/*;q=0.8',
-      },
+      httpHeaders: _kVideoHeaders,
+      viewType: _kVideoViewType,
     );
     _controller = controller;
 

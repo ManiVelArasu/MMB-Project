@@ -87,7 +87,7 @@ class _HomeCustomAppBarState extends State<HomeCustomAppBar> {
       if (success) {
         debugPrint(
           "🔔 HOME UNREAD COUNT : "
-          "${commonProvider.unreadCount}",
+              "${commonProvider.unreadCount}",
         );
       } else {
         debugPrint("❌ HOME UNREAD COUNT API FAILED");
@@ -120,11 +120,11 @@ class _HomeCustomAppBarState extends State<HomeCustomAppBar> {
         debugPrint("Personal Name : ${personal?.data.name}");
         debugPrint(
           "Profile Photo : "
-          "${personal?.data.profilePhotoS3Key}",
+              "${personal?.data.profilePhotoS3Key}",
         );
         debugPrint(
           "Email         : "
-          "${personal?.data.email}",
+              "${personal?.data.email}",
         );
         debugPrint("======================================");
       } else {
@@ -165,17 +165,17 @@ class _HomeCustomAppBarState extends State<HomeCustomAppBar> {
         debugPrint("Logo S3 Key   : ${business?.logoS3Key}");
         debugPrint(
           "Industry      : "
-          "${business?.businessCategory?.name}",
+              "${business?.businessCategory?.name}",
         );
         debugPrint(
           "Industry Slug : "
-          "${business?.businessCategory?.slug}",
+              "${business?.businessCategory?.slug}",
         );
         debugPrint("======================================");
       } else {
         debugPrint(
           "❌ HOME BUSINESS API FAILED: "
-          "${commonProvider.businessError}",
+              "${commonProvider.businessError}",
         );
       }
     } catch (e, stackTrace) {
@@ -211,11 +211,11 @@ class _HomeCustomAppBarState extends State<HomeCustomAppBar> {
 
         final String displayName = isPersonal
             ? (personal?.data.name?.trim().isNotEmpty == true
-                  ? personal!.data.name!.trim()
-                  : "")
+            ? personal!.data.name!.trim()
+            : "")
             : (business?.name?.trim().isNotEmpty == true
-                  ? business!.name!.trim()
-                  : "");
+            ? business!.name!.trim()
+            : "");
 
         // =========================================================
         // CATEGORY
@@ -224,8 +224,8 @@ class _HomeCustomAppBarState extends State<HomeCustomAppBar> {
         final String businessCategory = isPersonal
             ? ""
             : (business?.businessCategory?.name?.trim().isNotEmpty == true
-                  ? business!.businessCategory!.name!.trim()
-                  : "");
+            ? business!.businessCategory!.name!.trim()
+            : "");
 
         // =========================================================
         // IMAGE KEY
@@ -275,21 +275,21 @@ class _HomeCustomAppBarState extends State<HomeCustomAppBar> {
                     child: ClipOval(
                       child: imageS3Key != null && imageS3Key.isNotEmpty
                           ? CachedNetworkImage(
-                              imageUrl: getS3ImageUrl(imageS3Key),
+                        imageUrl: getS3ImageUrl(imageS3Key),
 
-                              cacheKey: imageS3Key,
-                              width: double.infinity,
-                              height: double.infinity,
-                              fit: BoxFit.contain,
-                              placeholder: (context, url) => _defaultLogo(),
-                              errorWidget: (context, url, error) {
-                                debugPrint(
-                                  "❌ Profile image load failed: $error",
-                                );
-                                debugPrint("Image URL: $url");
-                                return _defaultLogo();
-                              },
-                            )
+                        cacheKey: imageS3Key,
+                        width: double.infinity,
+                        height: double.infinity,
+                        fit: BoxFit.cover,
+                        placeholder: (context, url) => _defaultLogo(),
+                        errorWidget: (context, url, error) {
+                          debugPrint(
+                            "❌ Profile image load failed: $error",
+                          );
+                          debugPrint("Image URL: $url");
+                          return _defaultLogo();
+                        },
+                      )
                           : _defaultLogo(),
                     ),
                   ),
@@ -345,8 +345,8 @@ class _HomeCustomAppBarState extends State<HomeCustomAppBar> {
                 // =================================================
                 InkWell(
                   onTap:
-                      widget.onNotificationTap ??
-                      () {
+                  widget.onNotificationTap ??
+                          () {
                         Navigator.pushNamed(context, "/NotificationScreen");
                       },
                   borderRadius: BorderRadius.circular(24.r),

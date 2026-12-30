@@ -526,6 +526,19 @@ class FrameContentView extends StatelessWidget {
       }
     }
 
+    // Website (profile value or the frame's own placeholder): always on one
+    // line and without "https://", so it never breaks into two lines.
+    final isWeb = (replaceable && slot == 'web') ||
+        FrameContent._guessFromText(o) == 'web';
+    if (isWeb) {
+      text = text
+          .replaceAll(RegExp(r'[\r\n]+'), '')
+          .trim()
+          .replaceFirst(RegExp(r'^https?:\s*//\s*', caseSensitive: false), '')
+          .replaceFirst(RegExp(r'/+$'), '');
+    }
+    final oneLine = isSlotText || isWeb;
+
     final fs = _num(o['fontSize'], 16) * sy;
 
     var weight = 400.0;
@@ -567,12 +580,12 @@ class FrameContentView extends StatelessWidget {
       text,
       textAlign: align,
       style: style,
-      softWrap: !isSlotText,
-      maxLines: isSlotText ? 1 : null,
+      softWrap: !oneLine,
+      maxLines: oneLine ? 1 : null,
     );
 
-    // slot values (phone / website) shrink to fit instead of wrapping
-    if (isSlotText) {
+    // slot values and websites shrink to fit instead of wrapping
+    if (oneLine) {
       t = FittedBox(
         fit: BoxFit.scaleDown,
         alignment: align == TextAlign.center

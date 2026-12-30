@@ -3797,7 +3797,14 @@ class EditorProvider extends ChangeNotifier with MyNotifier {
   }
 
   FontWeight _parseFontWeight(dynamic value) {
-    final weight = int.tryParse(value?.toString() ?? '700') ?? 700;
+    final raw = value?.toString().trim().toLowerCase() ?? '';
+    // Fabric's default weight is "normal".
+    if (raw.isEmpty || raw == 'normal' || raw == 'lighter') {
+      return FontWeight.normal;
+    }
+    if (raw == 'bold' || raw == 'bolder') return FontWeight.bold;
+
+    final weight = int.tryParse(raw) ?? 400;
     if (weight < 600) return FontWeight.normal;
     if (weight >= 900) return FontWeight.w900;
     if (weight >= 800) return FontWeight.w800;

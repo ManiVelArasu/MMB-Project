@@ -7531,6 +7531,16 @@ _backgroundTab(
 
         return Positioned.fill(
           child: IgnorePointer(
+            child: MediaQuery(
+              data: MediaQuery.of(context).copyWith(
+                textScaler: TextScaler.noScaling,
+                boldText: false,
+              ),
+              child: DefaultTextStyle(
+                style: const TextStyle(),
+                softWrap: false, // oree line
+                overflow: TextOverflow.visible,
+
             child: FrameContentView(
               content: fc,
               showSlots: true,
@@ -7557,7 +7567,7 @@ _backgroundTab(
               },
             ),
           ),
-        );
+        )));
       },
     );
   }

@@ -2028,44 +2028,44 @@ class _HomeScreenView extends StatelessWidget {
             },
             child: Container(
               margin: EdgeInsets.symmetric(horizontal: 6.w),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(16.r),
-                color: cardColor,
-              ),
-              // Everything inside this boundary is what gets downloaded.
-              child: RepaintBoundary(
-                key: provider.zoneKey(index),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(16.r),
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      buildProfileImage(imageUrl),
+              // Card takes the image's own shape, so nothing is cropped.
+              // Everything inside the RepaintBoundary is what gets downloaded.
+              child: _FitToImage(
+                url: imageUrl,
+                child: RepaintBoundary(
+                  key: provider.zoneKey(index),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(16.r),
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        buildProfileImage(imageUrl),
 
-                      // Only the user's own frame; nothing when there is none.
-                      ListenableBuilder(
-                        listenable: ZoneFrame.instance,
-                        builder: (context, _) => ZoneFrame.instance.isVisible
-                            ? const ZoneFrameOverlay()
-                            : const SizedBox.shrink(),
-                      ),
+                        // Only the user's own frame; nothing when there is none.
+                        ListenableBuilder(
+                          listenable: ZoneFrame.instance,
+                          builder: (context, _) => ZoneFrame.instance.isVisible
+                              ? const ZoneFrameOverlay()
+                              : const SizedBox.shrink(),
+                        ),
 
-                      // Watermark: only while a LOCKED post is being
-                      // captured for download (see _onDownloadMyZone).
-                      ValueListenableBuilder<int?>(
-                        valueListenable: _zoneWatermarkPage,
-                        builder: (context, page, _) => page == index
-                            ? IgnorePointer(
-                          child: Image.asset(
-                            _kWatermarkAsset,
-                            fit: BoxFit.cover,
-                            errorBuilder: (_, __, ___) =>
-                            const SizedBox.shrink(),
-                          ),
-                        )
-                            : const SizedBox.shrink(),
-                      ),
-                    ],
+                        // Watermark: only while a LOCKED post is being
+                        // captured for download (see _onDownloadMyZone).
+                        ValueListenableBuilder<int?>(
+                          valueListenable: _zoneWatermarkPage,
+                          builder: (context, page, _) => page == index
+                              ? IgnorePointer(
+                            child: Image.asset(
+                              _kWatermarkAsset,
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, __, ___) =>
+                              const SizedBox.shrink(),
+                            ),
+                          )
+                              : const SizedBox.shrink(),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -2673,6 +2673,62 @@ class _SpecialDateStripState extends State<_SpecialDateStrip> {
       ),
     );
   }
+}
+
+/// Sizes [child] to the image's own aspect ratio, so nothing is cropped.
+class _FitToImage extends StatefulWidget {
+  final String url;
+  final Widget child;
+
+  const _FitToImage({required this.url, required this.child});
+
+  @override
+  State<_FitToImage> createState() => _FitToImageState();
+}
+
+class _FitToImageState extends State<_FitToImage> {
+  double _aspect = 1; // until the image size is known
+  ImageStream? _stream;
+  late final ImageStreamListener _listener = ImageStreamListener(
+        (info, _) {
+      final aspect = info.image.width / info.image.height;
+      info.dispose();
+      if (mounted && aspect != _aspect) setState(() => _aspect = aspect);
+    },
+    onError: (_, __) {},
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    _resolve();
+  }
+
+  @override
+  void didUpdateWidget(covariant _FitToImage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.url != widget.url) _resolve();
+  }
+
+  void _resolve() {
+    _stream?.removeListener(_listener);
+    _stream = null;
+    if (widget.url.isEmpty) return;
+    _stream = CachedNetworkImageProvider(widget.url)
+        .resolve(ImageConfiguration.empty)
+      ..addListener(_listener);
+  }
+
+  @override
+  void dispose() {
+    _stream?.removeListener(_listener);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: AspectRatio(aspectRatio: _aspect, child: widget.child),
+  );
 }
 
 /// Smooth rising curve on the left side of the bottom strip.

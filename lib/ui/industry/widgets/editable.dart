@@ -1431,16 +1431,28 @@ class EditableItemWidget extends StatelessWidget {
         ? math.max(12.0, effectiveWrapWidth(item, editorProvider, item.width))
         : double.infinity;
 
-    return SizedBox(
-      width: isMultiline && !isCurved ? renderWidth : null,
-      child: Align(
-        alignment: switch (editorProvider.textAlignment(id)) {
-          TextAlign.center => Alignment.topCenter,
-          TextAlign.right => Alignment.topRight,
-          TextAlign.justify => Alignment.topLeft,
-          _ => Alignment.topLeft,
-        },
-        child: textWidget,
+    // Draw with the same settings the box was measured with (TextPainter).
+    // Otherwise the phone's font size / bold text setting makes the drawn text
+    // wider than the box and the last letter drops to the next line.
+    return MediaQuery(
+      data: MediaQuery.of(context).copyWith(
+        textScaler: TextScaler.noScaling,
+        boldText: false,
+      ),
+      child: DefaultTextStyle(
+        style: const TextStyle(),
+        child: SizedBox(
+          width: isMultiline && !isCurved ? renderWidth : null,
+          child: Align(
+            alignment: switch (editorProvider.textAlignment(id)) {
+              TextAlign.center => Alignment.topCenter,
+              TextAlign.right => Alignment.topRight,
+              TextAlign.justify => Alignment.topLeft,
+              _ => Alignment.topLeft,
+            },
+            child: textWidget,
+          ),
+        ),
       ),
     );
   }
