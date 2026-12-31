@@ -465,67 +465,83 @@ class _SearchViewState extends State<_SearchView> {
                 ),
               ],
             ),
-            const SizedBox(height: 10),
-            Wrap(
-              spacing: 8,
-              runSpacing: 10,
-              children: provider.recentSearches.map((item) {
-                return Container(
-                  decoration: BoxDecoration(
-                    color: isDark ? const Color(0xFF252525) : Colors.white,
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(
-                      color: isDark ? Colors.white24 : Colors.grey.shade300,
+            const SizedBox(height: 8),
+            _recentCard(provider, isDark, fg, sub),
+          ],
+        ],
+      ),
+    );
+  }
+
+  /// Recent searches as rows in one card (same look as the suggestions).
+  Widget _recentCard(
+      SearchProvider provider,
+      bool isDark,
+      Color fg,
+      Color sub,
+      ) {
+    final items = provider.recentSearches.toList();
+    final soft = isDark ? const Color(0xFF2A2A2A) : const Color(0xFFF4F4F6);
+
+    return Material(
+      color: isDark ? const Color(0xFF1E1E1E) : Colors.white,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(
+          color: isDark ? Colors.white12 : const Color(0xFFEDEDED),
+        ),
+      ),
+      child: Column(
+        children: [
+          for (var i = 0; i < items.length; i++) ...[
+            InkWell(
+              onTap: () {
+                provider.controller.text = items[i];
+                provider.submit(items[i]);
+                FocusScope.of(context).unfocus();
+              },
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(12, 6, 4, 6),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 34,
+                      height: 34,
+                      decoration: BoxDecoration(
+                        color: soft,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Icon(Icons.history_rounded, size: 18, color: sub),
                     ),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      InkWell(
-                        borderRadius: const BorderRadius.horizontal(
-                          left: Radius.circular(20),
-                        ),
-                        onTap: () {
-                          provider.controller.text = item;
-                          provider.submit(item);
-                        },
-                        child: Padding(
-                          padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
-                          child: ConstrainedBox(
-                            constraints: BoxConstraints(
-                              maxWidth: MediaQuery.of(context).size.width * .55,
-                            ),
-                            child: Text(
-                              item,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: AppFontSize.fontSize13,
-                                color: fg,
-                              ),
-                            ),
-                          ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        items[i],
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: AppFontSize.fontSize14,
+                          color: fg,
                         ),
                       ),
-                      InkWell(
-                        borderRadius: const BorderRadius.horizontal(
-                          right: Radius.circular(20),
-                        ),
-                        onTap: () => provider.removeRecent(item),
-                        child: Padding(
-                          padding: const EdgeInsets.fromLTRB(4, 8, 10, 8),
-                          child: Icon(
-                            Icons.close_rounded,
-                            size: 15,
-                            color: sub,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                );
-              }).toList(),
+                    ),
+                    IconButton(
+                      visualDensity: VisualDensity.compact,
+                      onPressed: () => provider.removeRecent(items[i]),
+                      icon: Icon(Icons.close_rounded, size: 17, color: sub),
+                    ),
+                  ],
+                ),
+              ),
             ),
+            if (i != items.length - 1)
+              Divider(
+                height: 1,
+                thickness: 1,
+                indent: 58,
+                color: isDark ? Colors.white10 : const Color(0xFFEFEFEF),
+              ),
           ],
         ],
       ),

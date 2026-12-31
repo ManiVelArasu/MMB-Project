@@ -5,10 +5,10 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:gal/gal.dart';
 import 'package:http/http.dart' as http;
 import 'package:mmb_app/component/custom_widget.dart';
-import 'package:mmb_app/ui/screens/template_edit.dart';
 import 'package:mmb_app/ui/screens/widget/empty_state.dart';
 import 'package:mmb_app/ui/screens/widget/favorite_button.dart';
 import 'package:mmb_app/ui/screens/widget/search_filter.dart';
+import 'package:mmb_app/ui/screens/widget/template_single_view_sheet.dart';
 import 'package:provider/provider.dart';
 
 import '../../Api Model/Template_model.dart';
@@ -437,7 +437,7 @@ class _TemplateDetailBodyState extends State<_TemplateDetailBody> {
         SizedBox(width: 10.w),
         _roundIconButton(
           isDark: isDark,
-          onTap: () => _openEditor(provider),
+          onTap: () => _openQuickView(provider),
           child: Image.asset('assets/images/frame_edit.png'),
         ),
       ],
@@ -509,7 +509,8 @@ class _TemplateDetailBodyState extends State<_TemplateDetailBody> {
     );
   }
 
-  void _openEditor(TemplateDetailProvider provider) {
+  /// Edit button -> quick view sheet; "USE THIS TEMPLATE" opens the editor.
+  void _openQuickView(TemplateDetailProvider provider) {
     final template = provider.selectedTemplate;
     if (template == null) return;
 
@@ -523,18 +524,12 @@ class _TemplateDetailBodyState extends State<_TemplateDetailBody> {
       return;
     }
 
-    final size = _parseKey(provider.selectedResizeSize);
-
-    Navigator.push(
+    TemplateQuickViewSheet.show(
       context,
-      MaterialPageRoute(
-        builder: (_) => TemplateEditScreen(
-          templateUid: uid,
-          resizeSize: provider.selectedResizeSize,
-          canvasWidth: size.width,
-          canvasHeight: size.height,
-        ),
-      ),
+      templateUid: uid,
+      categoryId: context
+          .findAncestorWidgetOfExactType<TemplateDetailScreen>()
+          ?.categoryId,
     );
   }
 

@@ -761,27 +761,35 @@ class _CanvaCropScreenState extends State<CanvaCropScreen> {
     );
   }
 
+  static const Color _ink = Color(0xFF1B1B1B);
+
+  /// Same box as the STYLE tiles of the editor's Outline panel.
+  BoxDecoration _box(double radius, bool selected) => BoxDecoration(
+    color: selected ? const Color(0xFFFFE3E3) : Colors.white,
+    borderRadius: BorderRadius.circular(radius),
+    border: Border.all(
+      color: selected ? AppColors.appRed : const Color(0xFFE2E2E2),
+    ),
+  );
+
   Widget _buildTabs() {
     Widget tab(String label, _CropTab t) {
       final sel = _tab == t;
       return Padding(
         padding: const EdgeInsets.symmetric(horizontal: 4),
         child: InkWell(
-          borderRadius: BorderRadius.circular(22),
+          borderRadius: BorderRadius.circular(16),
           onTap: () => _selectTab(t),
           child: Container(
             alignment: Alignment.center,
             padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
-            decoration: BoxDecoration(
-              color: sel ? AppColors.appRed : Colors.transparent,
-              borderRadius: BorderRadius.circular(22),
-            ),
+            decoration: _box(16, sel),
             child: AppText(
               label,
               style: TextStyle(
-                color: sel ? AppColors.appWhite :  AppColors.appRed,
+                color: sel ? AppColors.appRed : _ink,
                 fontSize: 15,
-                fontWeight: sel ? FontWeight.w700 : FontWeight.w500,
+                fontWeight: FontWeight.w700,
               ),
             ),
           ),
@@ -822,10 +830,12 @@ class _CanvaCropScreenState extends State<CanvaCropScreen> {
                   style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
                 ),
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.appRed,
-                  foregroundColor: Colors.white,
+                  backgroundColor: const Color(0xFFFFE3E3),
+                  foregroundColor: AppColors.appRed,
+                  elevation: 0,
+                  side: const BorderSide(color: AppColors.appRed),
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(24),
+                    borderRadius: BorderRadius.circular(16),
                   ),
                 ),
               ),
@@ -894,14 +904,7 @@ class _CanvaCropScreenState extends State<CanvaCropScreen> {
                 width: 76,
                 height: 76,
                 alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: const Color(0xFFF1F2F4),
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(
-                    color: sel ? AppColors.appRed : const Color(0xFFD7DAE0),
-                    width: sel ? 2 : 1,
-                  ),
-                ),
+                decoration: _box(10, sel),
                 child: icon(o, sel),
               ),
               const SizedBox(height: 4),
@@ -909,8 +912,8 @@ class _CanvaCropScreenState extends State<CanvaCropScreen> {
                 o.label,
                 style: TextStyle(
                   fontSize: 13,
-                  color: const Color(0xFF1F2430),
-                  fontWeight: sel ? FontWeight.w700 : FontWeight.w500,
+                  color: sel ? AppColors.appRed : _ink,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
             ],

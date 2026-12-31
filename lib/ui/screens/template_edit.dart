@@ -6963,26 +6963,18 @@ _backgroundTab(
               },
             ),
             const SizedBox(width: 8),
-            _editorToolbarButton(
-              icon: Icons.layers_rounded,
-              backgroundColor: const Color(0xFFE0E0E0),
-              iconColor: const Color(0xFF555555),
-              tooltip: 'Pages',
-              image: 'assets/images/duplicate.png',
-              onPressed: () async {
-                await _captureCurrentPageThumb(provider);
-                if (!mounted) return;
-                _showPagesSheet(this.context, provider, isDark);
-              },
-              onLongPress: () {
-                provider.copyCurrentPage();
-                _toast(
-                  'Page copied. Go to another page and paste.',
-                  ToastType.success,
-                );
-              },
-            ),
-            const SizedBox(width: 8),
+            // Size & language: only for designs made from a template.
+            if (_currentTemplateUid().isNotEmpty) ...[
+              _editorToolbarButton(
+                icon: Icons.aspect_ratio_rounded,
+                backgroundColor: const Color(0xFFE0E0E0),
+                iconColor: const Color(0xFF555555),
+                tooltip: 'Size & language',
+                onPressed: () =>
+                    _showSizeLanguageSheet(this.context, provider, isDark),
+              ),
+              const SizedBox(width: 8),
+            ],
             _editorToolbarButton(
               icon: Icons.file_download_outlined,
               backgroundColor: const Color(0xFFE0E0E0),
@@ -7450,25 +7442,190 @@ _backgroundTab(
       ),
     );
     if (choice == null || !mounted) return;
+    if (!await _confirmSwitchTemplate(isDark) || !mounted) return;
+    await _switchTemplate(provider, choice);
+  }
 
-    _toast('Loading...', ToastType.info);
-    final ok = await provider.loadTemplateByUid(
-      choice.uid,
-      canvasWidth: choice.width,
-      canvasHeight: choice.height,
+  /// "Switch template?" alert. true = Switch.
+  Future<bool> _confirmSwitchTemplate(bool isDark) async {
+    final fg = isDark ? Colors.white : const Color(0xFF1B1B1B);
+    final result = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: isDark ? const Color(0xFF1E2026) : Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: AppText(
+          'Switch template?',
+          style: TextStyle(
+            fontSize: AppFontSize.fontSize18,
+            fontWeight: FontWeight.w700,
+            color: fg,
+          ),
+        ),
+        content: AppText(
+          'Your edits won\u2019t carry over to the new template. '
+          'Your current design will be saved in Downloads.',
+          style: TextStyle(
+            fontSize: 13,
+            height: 1.35,
+            color: isDark ? Colors.white60 : const Color(0xFF7A7A7A),
+          ),
+        ),
+        actions: [
+          OutlinedButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: fg,
+              side: const BorderSide(color: Color(0xFFE2E2E2)),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+            child: const Text('Keep Editing'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.appRed,
+              foregroundColor: Colors.white,
+              elevation: 0,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+            child: const Text('Switch'),
+          ),
+        ],
+      ),
     );
-    if (!mounted) return;
-    if (!ok) {
-      _toast(
-        provider.templateDetailError ?? 'Unable to load template',
-        ToastType.error,
+    return result == true;
+  }
+
+  /// Saves the current project, then opens the chosen version as a NEW
+  /// project, so the old design stays untouched in Downloads.
+  Future<void> _switchTemplate(
+    EditorProvider provider,
+    SizeLanguageChoice choice,
+  ) async {
+    final projectProvider = context.read<ProjectProvider>();
+    if ((projectProvider.projectUid?.trim() ?? '').isEmpty) return;
+
+    final navigator = Navigator.of(context, rootNavigator: true);
+    // Blocks edits and back while switching.
+    unawaited(
+      showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => const PopScope(
+          canPop: false,
+          child: Center(
+            child: CircularProgressIndicator(color: AppColors.appRed),
+          ),
+        ),
+      ),
+    );
+
+    var switched = false;
+    try {
+      // 1. Save the current design (wait for a save that is already running).
+      _projectSaveTimer?.cancel();
+      while (_projectSaveRunning && mounted) {
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      }
+      await _saveProjectNow(force: true);
+      if (!mounted) return;
+      if (_projectSaveStatus == 'Save failed') {
+        _toast(
+          'Could not save the current design. Try again.',
+          ToastType.error,
+        );
+        return;
+      }
+
+      // 2. No autosave until the new project exists, otherwise the new
+      // template would overwrite the old project.
+      _projectAutoSaveReady = false;
+      _projectSaveTimer?.cancel();
+
+      // Kept to put the old design back if anything fails.
+      final oldContent = jsonEncode(_projectJson(provider));
+      final oldWidth = provider.canvasWidth;
+      final oldHeight = provider.canvasHeight;
+      final oldMeta = _projectMeta;
+      final oldUid = _pickedTemplateUid;
+      final oldLocked = _pickedTemplateLocked;
+
+      void restore() {
+        provider.loadProjectContent(
+          oldContent,
+          canvasWidth: oldWidth,
+          canvasHeight: oldHeight,
+        );
+        _projectMeta = oldMeta;
+        _pickedTemplateUid = oldUid;
+        _pickedTemplateLocked = oldLocked;
+      }
+
+      // 3. Load the chosen version.
+      final ok = await provider.loadTemplateByUid(
+        choice.uid,
+        canvasWidth: choice.width,
+        canvasHeight: choice.height,
       );
-      return;
+      if (!mounted) return;
+      final items = provider.templateDetail?.data.items;
+      if (!ok || items == null || items.isEmpty) {
+        restore();
+        _toast(
+          provider.templateDetailError ?? 'Unable to load template',
+          ToastType.error,
+        );
+        return;
+      }
+      provider.setCanvasSize(choice.width, choice.height);
+      _onTemplatePicked(provider, choice.uid);
+
+      // 4. New project for the new design.
+      final data = items.first;
+      final templateId = int.tryParse(data.id ?? '');
+      final templateName = data.name?.toString().trim().isNotEmpty == true
+          ? data.name.toString().trim()
+          : 'Untitled design';
+      final created = await projectProvider.createProject(
+        name: _webProjectName(templateName, Size(choice.width, choice.height)),
+        content: jsonEncode(_projectJson(provider)),
+        id: templateId,
+      );
+      if (!mounted) return;
+      if (!created) {
+        restore();
+        _toast(
+          projectProvider.errorMessage ?? 'Unable to create project',
+          ToastType.error,
+        );
+        return;
+      }
+      projectProvider.setTemplateId(templateId);
+      _customProjectName = null;
+      switched = true;
+    } catch (e, st) {
+      debugPrintStack(stackTrace: st);
+      _toast('Unable to switch template', ToastType.error);
+    } finally {
+      if (mounted) {
+        // Also turns autosave back on for the old design after a failure.
+        if (!_projectAutoSaveReady) _enableProjectAutoSave();
+        navigator.pop(); // loading dialog
+        setState(() {});
+      }
     }
-    provider.setCanvasSize(choice.width, choice.height);
-    _onTemplatePicked(provider, choice.uid);
-    unawaited(_preloadCanvasAssets());
-    setState(() {});
+
+    if (!switched || !mounted) return;
+    // Save once more when the images are in, so Downloads gets a thumbnail.
+    await _preloadCanvasAssets();
+    if (!mounted) return;
+    _lastSavedProjectContent = null;
+    await _saveProjectNow(force: true);
   }
 
   /// Template uid of what is on the canvas right now.
@@ -8139,13 +8296,25 @@ _backgroundTab(
               'TEMPLATES',
               () => _showTemplatesBottomSheet(context, provider, isDark),
             ),
-            // Only for designs made from a template.
-            if (_currentTemplateUid().isNotEmpty)
-              _bottomTool(
-                Icons.aspect_ratio_rounded,
-                'SIZE & LANG',
-                () => _showSizeLanguageSheet(context, provider, isDark),
+            // Long press copies the current page.
+            GestureDetector(
+              onLongPress: () {
+                provider.copyCurrentPage();
+                _toast(
+                  'Page copied. Go to another page and paste.',
+                  ToastType.success,
+                );
+              },
+              child: _bottomTool(
+                Image.asset('assets/images/duplicate.png', color: Colors.white),
+                'PAGES',
+                () async {
+                  await _captureCurrentPageThumb(provider);
+                  if (!mounted) return;
+                  _showPagesSheet(this.context, provider, isDark);
+                },
               ),
+            ),
             _bottomTool(
               Image.asset("assets/images/brush.png"),
               'FRAMES',
@@ -11972,11 +12141,9 @@ _backgroundTab(
               ),
             ),
             const SizedBox(height: 10),
-            Container(
-              height: 74,
+            SizedBox(
+              height: 58,
               width: double.infinity,
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-              decoration: _panelBox(16),
               child: panel,
             ),
           ],
@@ -13153,21 +13320,14 @@ _backgroundTab(
               ),
             ),
             const SizedBox(height: 10),
-            Container(
-              height: 74,
+            SizedBox(
+              height: 58,
               width: double.infinity,
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-              decoration: _panelBox(16),
               child: panel,
             ),
             if (showThickness) ...[
               const SizedBox(height: 8),
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                decoration: _panelBox(16),
-                child: thicknessSlider(),
-              ),
+              thicknessSlider(),
             ],
           ],
         ),
@@ -14172,61 +14332,68 @@ _backgroundTab(
               setSheetState(() => picked = key);
             }
 
+            Widget tile(List<String> action) {
+              final selected = picked == action[0];
+              return Expanded(
+                child: InkWell(
+                  onTap: () => run(action[0]),
+                  borderRadius: BorderRadius.circular(10),
+                  child: Container(
+                    height: 52,
+                    decoration: _panelBox(10, selected: selected),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Image.asset(
+                          'assets/images/${action[0]}.png',
+                          width: 20,
+                          height: 20,
+                          fit: BoxFit.contain,
+                        ),
+                        const SizedBox(width: 8),
+                        Flexible(
+                          child: AppText(
+                            action[1],
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: selected ? AppColors.appRed : _panelText,
+                              fontSize: AppFontSize.fontSize12,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            }
+
             return _sheetShell(
               isDark: isDark,
               title: 'Layer',
               shrink: true,
-              child: Container(
-                height: 74,
-                width: double.infinity,
-                margin: const EdgeInsets.only(top: 8),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 8,
-                ),
-                decoration: _panelBox(16),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
+              child: Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    for (final action in actions) ...[
-                      if (action != actions.first) const SizedBox(width: 8),
-                      Expanded(
-                        child: InkWell(
-                          onTap: () => run(action[0]),
-                          borderRadius: BorderRadius.circular(10),
-                          child: Container(
-                            decoration: _panelBox(
-                              10,
-                              selected: picked == action[0],
-                            ),
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Image.asset(
-                                  'assets/images/${action[0]}.png',
-                                  width: 20,
-                                  height: 20,
-                                  fit: BoxFit.contain,
-                                ),
-                                const SizedBox(height: 4),
-                                AppText(
-                                  action[1],
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    color: picked == action[0]
-                                        ? AppColors.appRed
-                                        : _panelText,
-                                    fontSize: AppFontSize.fontSize8,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
+                    Row(
+                      children: [
+                        tile(actions[0]),
+                        const SizedBox(width: 10),
+                        tile(actions[1]),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        tile(actions[2]),
+                        const SizedBox(width: 10),
+                        tile(actions[3]),
+                      ],
+                    ),
                   ],
                 ),
               ),

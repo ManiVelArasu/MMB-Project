@@ -504,6 +504,11 @@ class BusinessProfileView extends StatelessWidget {
       ) {
     final frames = provider.displayFrames;
 
+    // Outside the fixed 145.h box, so the text and button never overflow.
+    if (!provider.isDisplayLoading && frames.isEmpty) {
+      return _noFramesCard(context, isDark);
+    }
+
     return SizedBox(
       height: 145.h,
       child: provider.isDisplayLoading
@@ -516,16 +521,6 @@ class BusinessProfileView extends StatelessWidget {
           separatorBuilder: (_, __) => SizedBox(width: 12.w),
           itemBuilder: (_, __) =>
               ShimmerBox(width: 110.w, height: 145.h, radius: 10.r),
-        ),
-      )
-          : frames.isEmpty
-          ? Center(
-        child: Text(
-          "No frames added yet",
-          style: TextStyle(
-            color: isDark ? Colors.white60 : Colors.grey,
-            fontSize: AppFontSize.fontSize12,
-          ),
         ),
       )
           : ListView.builder(
@@ -590,6 +585,58 @@ class BusinessProfileView extends StatelessWidget {
             ),
           );
         },
+      ),
+    );
+  }
+
+  /// Shown when the user has no brand frame yet.
+  Widget _noFramesCard(BuildContext context, bool isDark) {
+    return Container(
+      width: double.infinity,
+      padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 18.h),
+      decoration: BoxDecoration(
+        color: isDark ? const Color(0xFF1E1E1E) : Colors.white,
+        borderRadius: BorderRadius.circular(12.r),
+        border: Border.all(
+          color: isDark ? Colors.grey.shade800 : Colors.grey.shade300,
+        ),
+      ),
+      child: Column(
+        children: [
+          AppText(
+            "No brand frames yet",
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: isDark ? Colors.white : Colors.black87,
+              fontSize: AppFontSize.fontSize15,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          SizedBox(height: 6.h),
+          AppText(
+            "Create one with your logo and contact details. "
+                "It only takes a minute.",
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: isDark ? Colors.white60 : Colors.grey.shade600,
+              fontSize: AppFontSize.fontSize12,
+            ),
+          ),
+          SizedBox(height: 12.h),
+          ElevatedButton.icon(
+            onPressed: () => _openBrowseFrames(context),
+            icon: Icon(Icons.add_rounded, size: 18.sp),
+            label: const Text("Add Frame"),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFFE53935),
+              foregroundColor: Colors.white,
+              elevation: 0,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10.r),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
