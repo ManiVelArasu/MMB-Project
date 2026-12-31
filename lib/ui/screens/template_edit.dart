@@ -50,6 +50,7 @@ import '../../Api Model/editor_model.dart';
 import '../../Repository/freePic.dart';
 import '../../Repository/project.dart';
 import '../../Repository/template_edit_repository.dart';
+import 'package:mmb_app/ui/screens/widget/editor_size_language_sheet.dart';
 import '../../component/custom_widget.dart';
 import '../../core/api/api_endpoints.dart';
 import '../../network/provider/editor_provider.dart';
@@ -6655,6 +6656,7 @@ _backgroundTab(
         final isDark = Theme.of(context).brightness == Brightness.dark;
         _showLayerSheet(context, provider, selected!.id ?? '', isDark);
       },
+      onMultiSelect: () => _toggleMultiSelectMode(provider),
     );
   }
 
@@ -6688,6 +6690,11 @@ _backgroundTab(
       );
     }
 
+    // Nothing to show: no empty pill on the canvas.
+    if (!provider.multiSelectMode && provider.selectedItemId == null) {
+      return const SizedBox.shrink();
+    }
+
     return Positioned(
       left: 12,
       bottom: 12,
@@ -6700,14 +6707,13 @@ _backgroundTab(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              btn(
-                Icons.library_add_check_rounded,
-                provider.multiSelectMode
-                    ? 'Exit multi-select'
-                    : 'Select multiple (group animation)',
-                () => _toggleMultiSelectMode(provider),
-                active: provider.multiSelectMode,
-              ),
+              if (provider.multiSelectMode)
+                btn(
+                  Icons.library_add_check_rounded,
+                  'Exit multi-select',
+                  () => _toggleMultiSelectMode(provider),
+                  active: true,
+                ),
               if (provider.enteredGroupId != null &&
                   provider.selectedItemId != null)
                 btn(
@@ -7426,6 +7432,45 @@ _backgroundTab(
     provider.markEdited();
   }
 
+  /// Change the size / language of the template on the canvas.
+  Future<void> _showSizeLanguageSheet(
+    BuildContext context,
+    EditorProvider provider,
+    bool isDark,
+  ) async {
+    final choice = await _showEditorSheet<SizeLanguageChoice>(
+      context: context,
+      fitContent: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => EditorSizeLanguageSheet(
+        templateUid: _currentTemplateUid(),
+        canvasWidth: provider.canvasWidth,
+        canvasHeight: provider.canvasHeight,
+        isDark: isDark,
+      ),
+    );
+    if (choice == null || !mounted) return;
+
+    _toast('Loading...', ToastType.info);
+    final ok = await provider.loadTemplateByUid(
+      choice.uid,
+      canvasWidth: choice.width,
+      canvasHeight: choice.height,
+    );
+    if (!mounted) return;
+    if (!ok) {
+      _toast(
+        provider.templateDetailError ?? 'Unable to load template',
+        ToastType.error,
+      );
+      return;
+    }
+    provider.setCanvasSize(choice.width, choice.height);
+    _onTemplatePicked(provider, choice.uid);
+    unawaited(_preloadCanvasAssets());
+    setState(() {});
+  }
+
   /// Template uid of what is on the canvas right now.
   String _currentTemplateUid() {
     if (_pickedTemplateUid.isNotEmpty) return _pickedTemplateUid;
@@ -8094,6 +8139,13 @@ _backgroundTab(
               'TEMPLATES',
               () => _showTemplatesBottomSheet(context, provider, isDark),
             ),
+            // Only for designs made from a template.
+            if (_currentTemplateUid().isNotEmpty)
+              _bottomTool(
+                Icons.aspect_ratio_rounded,
+                'SIZE & LANG',
+                () => _showSizeLanguageSheet(context, provider, isDark),
+              ),
             _bottomTool(
               Image.asset("assets/images/brush.png"),
               'FRAMES',
@@ -15784,10 +15836,14 @@ class _TransformSelectionOverlay extends StatefulWidget {
   /// Opens the Layer sheet for this item (toolbar layer button).
   final VoidCallback? onLayer;
 
+  /// Starts multi-select with this item already picked.
+  final VoidCallback? onMultiSelect;
+
   const _TransformSelectionOverlay({
     super.key,
     this.origin = Offset.zero,
     this.onLayer,
+    this.onMultiSelect,
     required this.item,
     required this.scaleX,
     required this.scaleY,
@@ -16027,7 +16083,10 @@ class _TransformSelectionOverlayState
     final ac = math.cos(_rotation).abs(), as_ = math.sin(_rotation).abs();
     final ex = (width * ac + height * as_) / 2;
     final ey = (width * as_ + height * ac) / 2;
-    final barCount = (_isText ? 3 : 2) + (widget.onLayer != null ? 1 : 0);
+    final barCount =
+        (_isText ? 3 : 2) +
+        (widget.onLayer != null ? 1 : 0) +
+        (widget.onMultiSelect != null ? 1 : 0);
     final barW = barCount * 44.0 + 16.0;
     const barH = 44.0;
 
@@ -16083,6 +16142,8 @@ class _TransformSelectionOverlayState
               () => _provider.duplicateItem(itemId),
               image: "assets/images/copy.png",
             ),
+            if (widget.onMultiSelect != null)
+              barBtn(Icons.library_add_check_rounded, widget.onMultiSelect!),
             barBtn(
               Icons.delete_outline_rounded,
               () => _provider.removeItem(itemId),
