@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 import 'package:mmb_app/component/app_toast.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -263,6 +264,36 @@ class ApiHandler {
       e.type == DioExceptionType.connectionError ||
           (e.type == DioExceptionType.unknown && e.error is SocketException);
 
+  /// App minimize aagi irukka? (null = startup, foreground thaan)
+  bool get _inBackground {
+    final state = WidgetsBinding.instance.lifecycleState;
+    return state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden;
+  }
+
+  /// App thirumbi open aagura varai wait pannum.
+  Future<void> _waitForForeground() async {
+    while (_inBackground) {
+      await Future.delayed(const Duration(milliseconds: 500));
+    }
+  }
+
+  /// "No internet" toast-ku munnadi nijamaave net illaiya nu check pannum.
+  /// Resume aana udane network vara konjam neram aagum, so 3 thadavai try.
+  Future<bool> _hasInternet() async {
+    for (var i = 0; i < 3; i++) {
+      try {
+        final result = await InternetAddress.lookup('google.com')
+            .timeout(const Duration(seconds: 4));
+        if (result.isNotEmpty) return true;
+      } catch (_) {
+        // innum network varala
+      }
+      if (i < 2) await Future.delayed(const Duration(seconds: 2));
+    }
+    return false;
+  }
+
   // ───────────────────────────────────────────────────────────────
   // REQUEST
   // ───────────────────────────────────────────────────────────────
@@ -305,14 +336,20 @@ class ApiHandler {
         if (canRetry) {
           debugPrint('🔁 Retry $attempt: ${e.error}');
           await Future.delayed(Duration(seconds: attempt));
+          // Background-la retry panni attempts waste aagakoodadhu
+          await _waitForForeground();
           continue;
         }
 
         final apiError = _mapDioError(e);
         final mutedNetworkError = muted && e.response == null;
-        if (shouldToast && !silent && !mutedNetworkError) {
-          _showToast(apiError.message);
+        var showToast = shouldToast && !silent && !mutedNetworkError;
+        if (showToast && _isConnectionError(e)) {
+          // Background-la fail aanaalo, net thirumbi vandhutaalo toast vendaam
+          showToast =
+              !_inBackground && !await _hasInternet() && !_inBackground;
         }
+        if (showToast) _showToast(apiError.message);
         if (shouldRethrow) rethrow;
         return ApiResult.failure(apiError);
       } catch (e) {
