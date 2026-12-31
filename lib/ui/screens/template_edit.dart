@@ -525,7 +525,10 @@ class _FixedHeightSheet extends StatelessWidget {
   Widget build(BuildContext context) {
     final mq = MediaQuery.of(context);
     final keyboard = mq.viewInsets.bottom;
-    final available = mq.size.height - keyboard - mq.viewPadding.top;
+    // Read the status bar from the view: the sheet route removes the top
+    // padding from MediaQuery, and a full height sheet would go under it.
+    final statusBar = MediaQueryData.fromView(View.of(context)).viewPadding.top;
+    final available = mq.size.height - keyboard - statusBar;
 
     // The sheet moves above the keyboard, so search fields stay visible.
     return Padding(
@@ -2961,10 +2964,12 @@ class _EditorViewState extends State<EditorView> {
     provider.fetchEditorTemplateCategories();
     final chipScroll = ScrollController();
     final searchQuery = ValueNotifier<String>('');
+    // Template being loaded now (spinner on its card, blocks double taps).
+    final loadingUid = ValueNotifier<String>('');
 
     _showEditorSheet(
       context: context,
-      heightFactor: _kBigSheetHeightFactor,
+      heightFactor: 1.0, // full screen, up to the status bar
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (modalContext) {
@@ -3077,10 +3082,21 @@ class _EditorViewState extends State<EditorView> {
                     onTap: uid.isEmpty
                         ? null
                         : () async {
+                            if (loadingUid.value.isNotEmpty) return;
+                            loadingUid.value = uid;
                             final ok = await provider.loadTemplateByUid(uid);
                             if (!mounted) return;
                             if (ok) _onTemplatePicked(provider, uid);
                             setState(() {});
+                            // Sheet covers the canvas: close it to show the
+                            // new design.
+                            if (!modalContext.mounted) return;
+                            loadingUid.value = '';
+                            if (ok &&
+                                (ModalRoute.of(modalContext)?.isCurrent ??
+                                    false)) {
+                              Navigator.pop(modalContext);
+                            }
                           },
                     child: Container(
                       decoration: BoxDecoration(
@@ -3095,7 +3111,10 @@ class _EditorViewState extends State<EditorView> {
                         ),
                       ),
                       clipBehavior: Clip.antiAlias,
-                      child: imageUrl.isEmpty
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          imageUrl.isEmpty
                           ? const Center(
                               child: Icon(
                                 Icons.image_outlined,
@@ -3115,6 +3134,22 @@ class _EditorViewState extends State<EditorView> {
                                 ),
                               ),
                             ),
+                          ValueListenableBuilder<String>(
+                            valueListenable: loadingUid,
+                            builder: (_, loading, __) =>
+                                loading == uid && uid.isNotEmpty
+                                ? const ColoredBox(
+                                    color: Colors.black38,
+                                    child: Center(
+                                      child: CircularProgressIndicator(
+                                        color: Colors.white,
+                                      ),
+                                    ),
+                                  )
+                                : const SizedBox.shrink(),
+                          ),
+                        ],
+                      ),
                     ),
                   );
                 }
@@ -12950,6 +12985,22 @@ _backgroundTab(
         ? _shapeTab
         : tabs.first[0];
 
+    // STYLE tab shows the thickness slider when an outline is selected.
+    final showThickness = activeTab == 'style' && outlineStyle != 'none';
+
+    Widget thicknessSlider() => _shapeStepSlider(
+      valueText: item.outlineWidth.round().toString(),
+      value: item.outlineWidth.clamp(0.0, 30.0).toDouble(),
+      min: 1,
+      max: 30,
+      step: 1,
+      onChanged: (v) {
+        _ensureImageOutlineOn(provider, id);
+        final cur = provider.items.firstWhere((e) => e.id == id);
+        provider.updateOutline(id, v, cur.outlineColor);
+      },
+    );
+
     Widget panel;
     switch (activeTab) {
       case 'join':
@@ -12961,9 +13012,9 @@ _backgroundTab(
       case 'width':
         panel = _shapeStepSlider(
           valueText: item.outlineWidth.round().toString(),
-          value: item.outlineWidth.clamp(0.0, 20.0).toDouble(),
+          value: item.outlineWidth.clamp(0.0, 30.0).toDouble(),
           min: 0,
-          max: 20,
+          max: 30,
           step: 1,
           onChanged: (v) {
             if (v > 0) _ensureImageOutlineOn(provider, id);
@@ -13057,6 +13108,15 @@ _backgroundTab(
               decoration: _panelBox(16),
               child: panel,
             ),
+            if (showThickness) ...[
+              const SizedBox(height: 8),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: _panelBox(16),
+                child: thicknessSlider(),
+              ),
+            ],
           ],
         ),
       ),
@@ -13334,8 +13394,8 @@ _backgroundTab(
       context: context,
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
+      fitContent: true,
       builder: (ctx) {
-        final current = provider.items.firstWhere((e) => e.id == id);
         return SafeArea(
           child: StatefulBuilder(
             builder: (ctx, setSheetState) {
@@ -13343,7 +13403,9 @@ _backgroundTab(
               return _sheetShell(
                 isDark: isDark,
                 title: 'Adjust',
+                shrink: true,
                 child: Column(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
                     _compactAdjustSlider('Opacity', item.opacity, 0, 1, (v) {
                       provider.updateOpacity(id, v);
@@ -13369,19 +13431,63 @@ _backgroundTab(
                         ),
                       ),
                     ),
+                    const SizedBox(height: 10),
                     Row(
                       children: [
                         Expanded(
-                          child: TextButton.icon(
+                          child: OutlinedButton.icon(
                             onPressed: () => provider.flipImageHorizontal(id),
-                            icon: const Icon(Icons.flip),
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: isDark
+                                  ? Colors.white
+                                  : const Color(0xFF222222),
+                              side: BorderSide(
+                                color: isDark
+                                    ? Colors.white24
+                                    : const Color(0xFFE2E2E2),
+                              ),
+                              padding: const EdgeInsets.symmetric(vertical: 12),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                            ),
+                            icon: const RotatedBox(
+                              quarterTurns: 0,
+                              child: Icon(
+                                Icons.flip,
+                                size: 20,
+                                color: AppColors.appRed,
+                              ),
+                            ),
                             label: const Text('HORIZONTAL'),
                           ),
                         ),
+                        const SizedBox(width: 10),
                         Expanded(
-                          child: TextButton.icon(
+                          child: OutlinedButton.icon(
                             onPressed: () => provider.flipImageVertical(id),
-                            icon: const Icon(Icons.flip),
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: isDark
+                                  ? Colors.white
+                                  : const Color(0xFF222222),
+                              side: BorderSide(
+                                color: isDark
+                                    ? Colors.white24
+                                    : const Color(0xFFE2E2E2),
+                              ),
+                              padding: const EdgeInsets.symmetric(vertical: 12),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                            ),
+                            icon: const RotatedBox(
+                              quarterTurns: 1,
+                              child: Icon(
+                                Icons.flip,
+                                size: 20,
+                                color: AppColors.appRed,
+                              ),
+                            ),
                             label: const Text('VERTICAL'),
                           ),
                         ),
@@ -13419,14 +13525,12 @@ _backgroundTab(
         ),
         Expanded(
           child: SliderTheme(
-            data: label == 'Opacity' || label == 'Rotate'
-                ? SliderTheme.of(context).copyWith(
-                    activeTrackColor: AppColors.appRed,
-                    inactiveTrackColor: AppColors.appRed.withValues(alpha: .2),
-                    thumbColor: AppColors.appRed,
-                    overlayColor: AppColors.appRed.withValues(alpha: .12),
-                  )
-                : SliderTheme.of(context),
+            data: SliderTheme.of(context).copyWith(
+              activeTrackColor: AppColors.appRed,
+              inactiveTrackColor: AppColors.appRed.withValues(alpha: .2),
+              thumbColor: AppColors.appRed,
+              overlayColor: AppColors.appRed.withValues(alpha: .12),
+            ),
             child: Slider(
               min: min,
               max: max,
@@ -13750,13 +13854,18 @@ _backgroundTab(
               title: 'Filters',
               child: Column(
                 children: [
-                  SizedBox(
-                    height: 154,
-                    child: ListView.separated(
+                  LayoutBuilder(
+                    builder: (_, box) {
+                      // 3 full cards + half of the 4th, so it looks scrollable.
+                      const gap = 10.0;
+                      final cardWidth = (box.maxWidth - gap * 3) / 3.5;
+                      return SizedBox(
+                        height: cardWidth + 26,
+                        child: ListView.separated(
                       scrollDirection: Axis.horizontal,
-                      padding: const EdgeInsets.symmetric(horizontal: 2),
+                      padding: EdgeInsets.zero,
                       itemCount: filters.length,
-                      separatorBuilder: (_, __) => const SizedBox(width: 12),
+                      separatorBuilder: (_, __) => const SizedBox(width: gap),
                       itemBuilder: (context, index) {
                         final filter = filters[index];
                         final selected =
@@ -13768,23 +13877,29 @@ _backgroundTab(
                             setSheetState(() {});
                           },
                           child: SizedBox(
-                            width: 146,
+                            width: cardWidth,
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.center,
                               children: [
                                 Container(
-                                  height: 112,
-                                  width: 116,
+                                  height: cardWidth,
+                                  width: cardWidth,
+                                  padding: const EdgeInsets.all(3),
                                   decoration: BoxDecoration(
+                                    borderRadius: BorderRadius.circular(12),
                                     border: Border.all(
                                       color: selected
-                                          ? Colors.blue
-                                          : Colors.black12,
+                                          ? AppColors.appRed
+                                          : isDark
+                                          ? Colors.white24
+                                          : const Color(0xFFE2E2E2),
                                       width: selected ? 2 : 1,
                                     ),
                                   ),
-                                  clipBehavior: Clip.antiAlias,
-                                  child: source.isEmpty
+                                  child: ClipRRect(
+                                    borderRadius: BorderRadius.circular(8),
+                                    child: SizedBox.expand(
+                                      child: source.isEmpty
                                       ? Container(
                                           color: Colors.grey.shade300,
                                           child: const Icon(
@@ -13828,6 +13943,8 @@ _backgroundTab(
                                                       ),
                                                 ),
                                         ),
+                                    ),
+                                  ),
                                 ),
                                 const SizedBox(height: 5),
                                 AppText(
@@ -13837,7 +13954,9 @@ _backgroundTab(
                                   style: TextStyle(
                                     fontSize: AppFontSize.fontSize12,
                                     fontWeight: FontWeight.w600,
-                                    color: isDark
+                                    color: selected
+                                        ? AppColors.appRed
+                                        : isDark
                                         ? Colors.white
                                         : Colors.black87,
                                   ),
@@ -13848,10 +13967,24 @@ _backgroundTab(
                         );
                       },
                     ),
+                      );
+                    },
                   ),
+                  const SizedBox(height: 8),
                   Expanded(
-                    child: ListView(
-                      children: [
+                    child: Container(
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: isDark
+                              ? Colors.white24
+                              : const Color(0xFFE2E2E2),
+                        ),
+                      ),
+                      clipBehavior: Clip.antiAlias,
+                      child: ListView(
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                        children: [
                         _compactAdjustSlider(
                           'Intensity',
                           provider.imageFilterIntensity(id),
@@ -13915,8 +14048,10 @@ _backgroundTab(
                           },
                         ),
                       ],
+                      ),
                     ),
                   ),
+                  const SizedBox(height: 8),
                   SizedBox(
                     width: double.infinity,
                     child: OutlinedButton(
@@ -13951,106 +14086,100 @@ _backgroundTab(
     String id,
     bool isDark,
   ) {
-    final grayText = isDark ? Colors.white70 : const Color(0xFF6B6B6B);
+    // Last tapped button, highlighted like the selected JOIN tile.
+    var picked = '';
     _showEditorSheet<void>(
       context: context,
       backgroundColor: Colors.transparent,
-      fitContent: true, // 1. add this line
+      fitContent: true,
       builder: (ctx) => SafeArea(
-        child: _sheetShell(
-          isDark: isDark,
-          title: 'Layer',
-          shrink: true, // 2. add this line
-          child: Column(
-            mainAxisSize: MainAxisSize.min, // 3. add this line
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: ElevatedButton.icon(
-                      onPressed: () {
-                        provider.bringForward(id);
-                      },
-                      icon: Image.asset(
-                        "assets/images/forward-item.png",
-                        width: 20,
-                        height: 20,
-                      ),
+        child: StatefulBuilder(
+          builder: (ctx, setSheetState) {
+            _panelDark = isDark;
+            const actions = <List<String>>[
+              ['forward-item', 'FORWARD'],
+              ['backward-item', 'BACKWARD'],
+              ['to_front', 'TO FRONT'],
+              ['to_back', 'TO BACK'],
+            ];
+            void run(String key) {
+              switch (key) {
+                case 'forward-item':
+                  provider.bringForward(id);
+                  break;
+                case 'backward-item':
+                  provider.sendBackward(id);
+                  break;
+                case 'to_front':
+                  provider.bringToFront(id);
+                  break;
+                case 'to_back':
+                  provider.sendToBack(id);
+                  break;
+              }
+              setSheetState(() => picked = key);
+            }
 
-                      label: AppText(
-                        'Forward',
-                        style: TextStyle(color: grayText),
+            return _sheetShell(
+              isDark: isDark,
+              title: 'Layer',
+              shrink: true,
+              child: Container(
+                height: 74,
+                width: double.infinity,
+                margin: const EdgeInsets.only(top: 8),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 8,
+                ),
+                decoration: _panelBox(16),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (final action in actions) ...[
+                      if (action != actions.first) const SizedBox(width: 8),
+                      Expanded(
+                        child: InkWell(
+                          onTap: () => run(action[0]),
+                          borderRadius: BorderRadius.circular(10),
+                          child: Container(
+                            decoration: _panelBox(
+                              10,
+                              selected: picked == action[0],
+                            ),
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Image.asset(
+                                  'assets/images/${action[0]}.png',
+                                  width: 20,
+                                  height: 20,
+                                  fit: BoxFit.contain,
+                                ),
+                                const SizedBox(height: 4),
+                                AppText(
+                                  action[1],
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: picked == action[0]
+                                        ? AppColors.appRed
+                                        : _panelText,
+                                    fontSize: AppFontSize.fontSize8,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
                       ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: ElevatedButton.icon(
-                      onPressed: () {
-                        provider.sendBackward(id);
-                      },
-                      icon: Image.asset(
-                        "assets/images/backward-item.png",
-                        width: 20,
-                        height: 20,
-                      ),
-                      label: AppText(
-                        'Backward',
-                        style: TextStyle(color: grayText),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              Row(
-                children: [
-                  Expanded(
-                    child: ElevatedButton.icon(
-                      onPressed: () {
-                        provider.bringToFront(id);
-                      },
-                      icon: Image.asset(
-                        "assets/images/to_front.png",
-                        width: 20,
-                        height: 20,
-                      ),
-                      label: AppText(
-                        'To Front',
-                        style: TextStyle(color: grayText),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: ElevatedButton.icon(
-                      onPressed: () {
-                        provider.sendToBack(id);
-                      },
-                      icon: Image.asset(
-                        "assets/images/to_back.png",
-                        width: 20,
-                        height: 20,
-                      ),
-                      label: AppText(
-                        'To Back',
-                        style: TextStyle(color: grayText),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              /*  const Align(
-                alignment: Alignment.centerLeft,
-                child: AppText(
-                  'Nudge',
-                  style: TextStyle(fontWeight: FontWeight.w600),
+                    ],
+                  ],
                 ),
               ),
-              const Text(
-                'Use arrow keys or drag the selected image to adjust its position.',
-              ),*/
-            ],
-          ),
+            );
+          },
         ),
       ),
     );
