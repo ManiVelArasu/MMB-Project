@@ -65,8 +65,6 @@ class CanvaCropScreen extends StatefulWidget {
 }
 
 class _CanvaCropScreenState extends State<CanvaCropScreen> {
-  static const Color _purple = Color(0xFF7D2AE8);
-  static const Color _purpleSoft = Color(0xFFE9DDFB);
   static const Color _stageBg = Color(0xFFDDE2EA);
   static const double _pad = 28;
   static const double _minFrame = 48;
@@ -614,7 +612,13 @@ class _CanvaCropScreenState extends State<CanvaCropScreen> {
   @override
   Widget build(BuildContext context) {
     final mq = MediaQuery.of(context);
-    final bottomSafe = mq.padding.bottom;
+    // Room for the phone's navigation bar. Read it from the view too: some
+    // parents report 0 here and the tab buttons were cut off at the bottom.
+    final navBar = math.max(
+      mq.viewPadding.bottom,
+      MediaQueryData.fromView(View.of(context)).viewPadding.bottom,
+    );
+    final bottomSafe = (mq.viewInsets.bottom > 0 ? 0.0 : navBar) + 10;
     final panelTotal = _panelH + bottomSafe;
 
     return Scaffold(
@@ -849,12 +853,16 @@ class _CanvaCropScreenState extends State<CanvaCropScreen> {
 
   Widget _buildRatioRow() {
     Widget icon(_RatioOption o, bool sel) {
-      final color = sel ? _purple : const Color(0xFF1F2430);
+      final color = sel ? AppColors.appRed : const Color(0xFF1F2430);
       if (o.key == 'free') {
         return Icon(Icons.crop_free_rounded, color: color, size: 28);
       }
       if (o.key == 'original') {
-        return Icon(Icons.image_outlined, color: color, size: 28);
+        return const Icon(
+          Icons.image_outlined,
+          color: AppColors.appRed,
+          size: 28,
+        );
       }
       final r = o.ratio!;
       const m = 24.0;
@@ -932,10 +940,10 @@ class _CanvaCropScreenState extends State<CanvaCropScreen> {
               Expanded(
                 child: SliderTheme(
                   data: SliderTheme.of(context).copyWith(
-                    activeTrackColor: _purple,
+                    activeTrackColor: AppColors.appRed,
                     inactiveTrackColor: const Color(0xFFD7DAE0),
-                    thumbColor: _purple,
-                    overlayColor: _purple.withValues(alpha: 0.12),
+                    thumbColor: AppColors.appRed,
+                    overlayColor: AppColors.appRed.withValues(alpha: 0.12),
                     trackHeight: 3,
                   ),
                   child: Slider(
