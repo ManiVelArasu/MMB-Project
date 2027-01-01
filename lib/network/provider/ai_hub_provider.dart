@@ -617,6 +617,7 @@ class AiHubProvider extends ChangeNotifier {
     required File image,
     required String prompt,
     required String style,
+    required String aspectRatio,
   }) async {
     if (isChangingBg) return null;
 
@@ -656,6 +657,7 @@ class AiHubProvider extends ChangeNotifier {
       final start = await AiRepository.instance.changeBackground(
         productImage: uploadUid,
         prompt: '$prompt. Style: $style.',
+        aspectRatio: aspectRatio,
       );
       if (!start.isSuccess) {
         throw _BgError(start.error?.message ?? 'Unable to start AI job.');

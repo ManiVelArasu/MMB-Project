@@ -3610,6 +3610,7 @@ class EditorProvider extends ChangeNotifier with MyNotifier {
         ..add(_items.map((e) => e.copyWith()).toList());
       _pageIds.clear();
       _pageNames.clear();
+      _hiddenPageIds.clear();
       _currentPageIndex = 0;
       notifyListeners();
     } catch (e, stackTrace) {
@@ -4975,6 +4976,8 @@ class EditorProvider extends ChangeNotifier with MyNotifier {
           ? null
           : {'title': _selectedMusicTitle, 'localPath': _selectedMusicPath},
       'items': _items.map(itemJson).toList(),
+      // Single-page project whose only page is hidden.
+      if (allPages.length <= 1 && isPageHidden(pageIdAt(0))) 'hidden': true,
       // Multi-page projects: every page is saved (not only the open one).
       if (allPages.length > 1) ...{
         'pageCount': allPages.length,
@@ -4983,6 +4986,7 @@ class EditorProvider extends ChangeNotifier with MyNotifier {
           for (var i = 0; i < allPages.length; i++)
             {
               'name': pageNameAt(i),
+              if (isPageHidden(pageIdAt(i))) 'hidden': true,
               'items': allPages[i].map(itemJson).toList(),
             },
         ],
@@ -5305,9 +5309,11 @@ class EditorProvider extends ChangeNotifier with MyNotifier {
       final pagesRaw = root['editorPages'];
       final loadedPages = <List<EditorItem>>[];
       final loadedNames = <String?>[];
+      final loadedHidden = <bool>[];
       if (pagesRaw is List && pagesRaw.length > 1) {
         for (final pg in pagesRaw) {
           loadedNames.add(pg is Map ? pg['name']?.toString() : null);
+          loadedHidden.add(pg is Map && pg['hidden'] == true);
           final list = (pg is Map && pg['items'] is List)
               ? pg['items'] as List
               : const [];
@@ -5315,6 +5321,7 @@ class EditorProvider extends ChangeNotifier with MyNotifier {
         }
       } else {
         loadedPages.add(parsePageItems(root['items'] as List));
+        loadedHidden.add(root['hidden'] == true);
       }
       final savedPage = (_toDouble(root['currentPage']) ?? 0).round();
       final openPage = savedPage.clamp(0, loadedPages.length - 1).toInt();
@@ -5331,6 +5338,10 @@ class EditorProvider extends ChangeNotifier with MyNotifier {
       for (var i = 0; i < loadedNames.length && i < _pageNames.length; i++) {
         final n = loadedNames[i]?.trim() ?? '';
         if (n.isNotEmpty) _pageNames[i] = n;
+      }
+      _hiddenPageIds.clear();
+      for (var i = 0; i < loadedHidden.length && i < _pageIds.length; i++) {
+        if (loadedHidden[i]) _hiddenPageIds.add(_pageIds[i]);
       }
       _items
         ..clear()
@@ -6613,6 +6624,17 @@ class EditorProvider extends ChangeNotifier with MyNotifier {
     if (_pageNames.length > n) _pageNames.removeRange(n, _pageNames.length);
   }
 
+  // ---- hidden pages (saved with the project) ----
+  final Set<String> _hiddenPageIds = <String>{};
+
+  bool isPageHidden(String pageId) => _hiddenPageIds.contains(pageId);
+
+  void togglePageHidden(String pageId) {
+    if (!_hiddenPageIds.remove(pageId)) _hiddenPageIds.add(pageId);
+    _editRevision++;
+    notifyListeners();
+  }
+
   /// Stable id of a page (survives reordering). Used to cache thumbnails.
   String pageIdAt(int index) {
     _ensurePageMeta();
@@ -6763,7 +6785,11 @@ class EditorProvider extends ChangeNotifier with MyNotifier {
     }
     final at = index + 1;
     _pages.insert(at, copied);
-    _pageIds.insert(at, 'pg_${stamp}_${_pageIdSeq++}');
+    final newPageId = 'pg_${stamp}_${_pageIdSeq++}';
+    if (_hiddenPageIds.contains(_pageIds[index])) {
+      _hiddenPageIds.add(newPageId);
+    }
+    _pageIds.insert(at, newPageId);
     _pageNames.insert(at, '$sourceName copy');
     _currentPageIndex = at;
     _items
@@ -6784,7 +6810,7 @@ class EditorProvider extends ChangeNotifier with MyNotifier {
     }
     _resetHistory();
     final wasOpen = index == _currentPageIndex;
-    _pageIds.removeAt(index);
+    _hiddenPageIds.remove(_pageIds.removeAt(index));
     _pageNames.removeAt(index);
     _pages.removeAt(index);
     if (index < _currentPageIndex) {
@@ -6824,7 +6850,7 @@ class EditorProvider extends ChangeNotifier with MyNotifier {
     }
     _resetHistory();
     _ensurePageMeta();
-    _pageIds.removeAt(_currentPageIndex);
+    _hiddenPageIds.remove(_pageIds.removeAt(_currentPageIndex));
     _pageNames.removeAt(_currentPageIndex);
     _pages.removeAt(_currentPageIndex);
     if (_currentPageIndex >= _pages.length) {

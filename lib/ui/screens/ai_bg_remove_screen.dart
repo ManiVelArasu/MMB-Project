@@ -80,6 +80,7 @@ class _AiRemoveBgScreenState extends State<AiRemoveBgScreen> with AiThemeColors<
   String _style = 'Studio';
   String _ratio = '1:1';
   String _usedPrompt = '';
+  String _usedRatio = '1:1';
 
   // Result screen toggle: false = "Background Removed", true = "Original".
   bool _showOriginal = false;
@@ -768,17 +769,20 @@ class _AiRemoveBgScreenState extends State<AiRemoveBgScreen> with AiThemeColors<
       return;
     }
     final previous = _changedImage;
+    final ratio = _ratio;
     final file = await provider.changeBackground(
       image: image,
       prompt: prompt,
       style: _style,
+      aspectRatio: ratio,
     );
-    // Ignore the result if the user went back or changed the image meanwhile.
+// Ignore the result if the user went back or changed the image meanwhile.
     if (file == null || !mounted || !_showChangeForm) return;
     if (_changedImage != previous) return;
     if (image != (provider.removedBgImage ?? provider.selectedBgImage)) return;
     setState(() {
       _usedPrompt = prompt;
+      _usedRatio = ratio;
       _changedImage = file;
     });
   }

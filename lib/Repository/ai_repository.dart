@@ -31,9 +31,11 @@ class AiRepository {
   Future<ApiResult<dynamic>> changeBackground({
     required String productImage,
     required String prompt,
+    required String aspectRatio,
   }) => _operation('image.product_background', {
     "product_image": productImage,
     "prompt": prompt,
+    "aspect_ratio": aspectRatio,
   });
 
   /// POST ai/operations/image.standard  -> job id

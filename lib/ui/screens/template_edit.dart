@@ -1487,7 +1487,7 @@ class _EditorViewState extends State<EditorView> {
       if (boundary is! RenderRepaintBoundary) return;
       final w = boundary.size.width;
       if (w <= 0) return;
-      final image = await boundary.toImage(pixelRatio: 160 / w);
+      final image = await boundary.toImage(pixelRatio: 720 / w);
       try {
         final data = await image.toByteData(format: ui.ImageByteFormat.png);
         if (data != null) {
@@ -1499,6 +1499,460 @@ class _EditorViewState extends State<EditorView> {
         image.dispose();
       }
     } catch (_) {}
+  }
+
+  // ───────────────── PAGES (slider + page menu) ─────────────────
+
+  /// Blank page tap -> floating pill (add / delete / more).
+  bool _pageBarOpen = false;
+
+  /// +1 = next page slides in from the right, -1 = from the left.
+  int _pageSlideDir = 1;
+
+  /// Page picked with "Copy page" (stable id).
+  String? _copiedPageId;
+
+  int _canvasPointers = 0;
+  bool _canvasMultiTouch = false;
+
+  /// Page swipe: the page follows the finger. Global positions are used
+  /// because the canvas itself moves during the drag.
+  final ValueNotifier<({double dx, bool animate})> _swipe = ValueNotifier((
+    dx: 0.0,
+    animate: false,
+  ));
+  Offset? _swipeStart;
+  bool _swiping = false;
+
+  /// True while the page is sliding to its place after the finger lifts.
+  bool _turningPage = false;
+  static const double _pageGap = 20;
+
+  bool _canSwipePages(EditorProvider provider) =>
+      !_turningPage &&
+      provider.pageCount > 1 &&
+      provider.selectedItemId == null &&
+      !provider.multiSelectMode &&
+      _canvasZoom <= 1.01;
+
+  void _cancelSwipe() {
+    _swipeStart = null;
+    if (!_swiping) return;
+    _swiping = false;
+    _swipe.value = (dx: 0.0, animate: true);
+  }
+
+  void _updateSwipe(EditorProvider provider, Offset position) {
+    final start = _swipeStart;
+    if (start == null || _canvasMultiTouch || !_canSwipePages(provider)) return;
+    var dx = position.dx - start.dx;
+    if (!_swiping) {
+      final dy = position.dy - start.dy;
+      if (dx.abs() < 12 || dx.abs() < dy.abs() * 1.5) return;
+      _swiping = true;
+    }
+    // First / last page: pull only a little, like a rubber band.
+    final index = provider.currentPageIndex;
+    if ((dx > 0 && index == 0) ||
+        (dx < 0 && index == provider.pageCount - 1)) {
+      dx *= 0.25;
+    }
+    _swipe.value = (dx: dx, animate: false);
+  }
+
+  /// Distance between two pages. Big enough to keep the next page just
+  /// outside the screen while nothing is being dragged.
+  double _pageStep(double viewWidth, double pageWidth) =>
+      math.max(pageWidth + _pageGap, (viewWidth + pageWidth) / 2 + 1);
+
+  Future<void> _endSwipe(EditorProvider provider, Offset position) async {
+    final start = _swipeStart;
+    final wasSwiping = _swiping;
+    _swipeStart = null;
+    _swiping = false;
+    if (start == null || !wasSwiping) return;
+    final dx = position.dx - start.dx;
+    final quick = DateTime.now().millisecondsSinceEpoch - _tapDownMs < 300;
+    final far = dx.abs() > MediaQuery.sizeOf(context).width * 0.22;
+    final next = provider.currentPageIndex + (dx < 0 ? 1 : -1);
+    if (!((far || (quick && dx.abs() > 40)) &&
+        next >= 0 &&
+        next < provider.pageCount)) {
+      _swipe.value = (dx: 0.0, animate: true);
+      return;
+    }
+
+    _turningPage = true;
+    try {
+      final nextId = provider.pageIdAt(next);
+      final step = _pageStep(_zoomViewSize.width, _zoomFit.width);
+      // 1. Finish the slide so the next page reaches the centre.
+      _swipe.value = (dx: dx < 0 ? -step : step, animate: true);
+      await Future.wait([
+        _captureCurrentPageThumb(provider),
+        Future<void>.delayed(const Duration(milliseconds: 210)),
+      ]);
+      if (!mounted) return;
+      if (next >= provider.pageCount || provider.pageIdAt(next) != nextId) {
+        _swipe.value = (dx: 0.0, animate: true);
+        return;
+      }
+      // 2. Swap to the real page in the same frame, without a second slide.
+      _pageSlideDir = 0;
+      provider.clearSelection();
+      provider.switchPage(next);
+      _swipe.value = (dx: 0.0, animate: false);
+      setState(() => _pageBarOpen = false);
+    } finally {
+      _turningPage = false;
+    }
+  }
+
+  /// Picture of the page before / after the current one, shown while swiping.
+  Widget _buildNeighbourPage(EditorProvider provider, int side) {
+    final index = provider.currentPageIndex + side;
+    if (index < 0 || index >= provider.pageCount || _canvasZoom > 1.01) {
+      return const Positioned(left: 0, top: 0, child: SizedBox.shrink());
+    }
+    final thumb = _pageThumbs[provider.pageIdAt(index)];
+    return Positioned.fill(
+      child: IgnorePointer(
+        child: LayoutBuilder(
+          builder: (context, c) {
+            final size = _zoomFit;
+            if (size.width <= 0) return const SizedBox.shrink();
+            return Transform.translate(
+              offset: Offset(side * _pageStep(c.maxWidth, size.width), 0),
+              child: Center(
+                child: Container(
+                  width: size.width,
+                  height: size.height,
+                  color: provider.backgroundColor,
+                  child: thumb == null
+                      ? Center(child: Text('Page ${index + 1}'))
+                      : Image.memory(
+                          thumb,
+                          fit: BoxFit.fill,
+                          gaplessPlayback: true,
+                        ),
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  Future<void> _goToPage(EditorProvider provider, int index) async {
+    if (index < 0 ||
+        index >= provider.pageCount ||
+        index == provider.currentPageIndex) {
+      return;
+    }
+    await _captureCurrentPageThumb(provider);
+    if (!mounted || index >= provider.pageCount) return;
+    _pageSlideDir = index > provider.currentPageIndex ? 1 : -1;
+    provider.clearSelection();
+    provider.switchPage(index);
+    setState(() => _pageBarOpen = false);
+  }
+
+  void _afterPageChange(EditorProvider provider) {
+    _lastPageCount = provider.pageCount;
+    setState(() => _pageBarOpen = false);
+    _saveProjectNow(force: true);
+  }
+
+  void _addNewPage(EditorProvider provider) {
+    _pageSlideDir = 1;
+    provider.clearSelection();
+    provider.addPage();
+    _afterPageChange(provider);
+  }
+
+  void _duplicateCurrentPage(EditorProvider provider) {
+    _pageSlideDir = 1;
+    provider.clearSelection();
+    provider.duplicatePageAt(provider.currentPageIndex);
+    _afterPageChange(provider);
+  }
+
+  void _copyPage(EditorProvider provider) {
+    _copiedPageId = provider.pageIdAt(provider.currentPageIndex);
+    _toast('Page copied. Go to another page and paste.', ToastType.success);
+  }
+
+  int _copiedPageIndex(EditorProvider provider) {
+    for (var i = 0; i < provider.pageCount; i++) {
+      if (provider.pageIdAt(i) == _copiedPageId) return i;
+    }
+    return -1;
+  }
+
+  /// Copied page is added right after the page on screen.
+  void _pastePage(EditorProvider provider) {
+    final source = _copiedPageIndex(provider);
+    if (source < 0) return;
+    final anchorId = provider.pageIdAt(provider.currentPageIndex);
+    _pageSlideDir = 1;
+    provider.clearSelection();
+    provider.duplicatePageAt(source);
+    final from = provider.currentPageIndex;
+    var anchor = 0;
+    while (anchor < provider.pageCount - 1 &&
+        provider.pageIdAt(anchor) != anchorId) {
+      anchor++;
+    }
+    // Same index rule as ReorderableListView.onReorder.
+    if (from != anchor + 1) provider.reorderPage(from, anchor + 1);
+    _afterPageChange(provider);
+  }
+
+  Future<void> _deleteCurrentPage(EditorProvider provider, bool isDark) async {
+    if (provider.pageCount <= 1) {
+      _toast('The last page cannot be deleted', ToastType.info);
+      return;
+    }
+    final index = provider.currentPageIndex;
+    final id = provider.pageIdAt(index);
+    final ok = await _confirmDeletePage(
+      context,
+      provider.pageNameAt(index),
+      isDark,
+    );
+    if (!ok || !mounted) return;
+    if (index >= provider.pageCount || provider.pageIdAt(index) != id) return;
+    provider.clearSelection();
+    provider.deletePageAt(index);
+    _pageThumbs.remove(id);
+    _afterPageChange(provider);
+  }
+
+  void _togglePageHidden(EditorProvider provider) {
+    final id = provider.pageIdAt(provider.currentPageIndex);
+    provider.togglePageHidden(id);
+    setState(() => _pageBarOpen = false);
+    _saveProjectNow(force: true);
+  }
+
+  Future<void> _showPageMenuSheet(EditorProvider provider, bool isDark) async {
+    final fg = isDark ? Colors.white : const Color(0xFF1B1B1B);
+    final id = provider.pageIdAt(provider.currentPageIndex);
+    final hidden = provider.isPageHidden(id);
+
+    final action = await _showEditorSheet<String>(
+      context: context,
+      fitContent: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheetContext) {
+        Widget row(
+          String value,
+          IconData icon,
+          String label, {
+          bool enabled = true,
+        }) {
+          final color = enabled ? fg : Colors.grey;
+          return InkWell(
+            onTap: enabled
+                ? () => Navigator.of(sheetContext).pop(value)
+                : null,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: 20,
+                vertical: 13,
+              ),
+              child: Row(
+                children: [
+                  Icon(icon, size: 22, color: color),
+                  const SizedBox(width: 16),
+                  AppText(
+                    label,
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: color,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        }
+
+        return Container(
+          decoration: BoxDecoration(
+            color: isDark ? const Color(0xFF17191E) : Colors.white,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+          ),
+          child: SafeArea(
+            top: false,
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.only(top: 12, bottom: 8),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 42,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: Colors.grey.shade500,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 10, 12, 4),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: AppText(
+                            'Page ${provider.currentPageIndex + 1} of '
+                            '${provider.pageCount}',
+                            style: TextStyle(
+                              fontSize: AppFontSize.fontSize18,
+                              fontWeight: FontWeight.w600,
+                              color: fg,
+                            ),
+                          ),
+                        ),
+                        _sheetCloseButton(sheetContext, isDark: isDark),
+                      ],
+                    ),
+                  ),
+                  row('add', Icons.note_add_outlined, 'Add page'),
+                  row('copy', Icons.copy_rounded, 'Copy page'),
+                  row(
+                    'paste',
+                    Icons.content_paste_rounded,
+                    'Paste page',
+                    enabled: _copiedPageIndex(provider) >= 0,
+                  ),
+                  row('duplicate', Icons.library_add_outlined, 'Duplicate page'),
+                  row(
+                    'delete',
+                    Icons.delete_outline_rounded,
+                    'Delete page',
+                    enabled: provider.pageCount > 1,
+                  ),
+                  row(
+                    'hide',
+                    hidden
+                        ? Icons.visibility_outlined
+                        : Icons.visibility_off_outlined,
+                    hidden ? 'Show page' : 'Hide page',
+                  ),
+                  if (provider.pageCount > 1)
+                    row('all', Icons.view_list_rounded, 'Reorder pages'),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+
+    if (action == null || !mounted) return;
+    switch (action) {
+      case 'add':
+        _addNewPage(provider);
+      case 'copy':
+        _copyPage(provider);
+      case 'paste':
+        _pastePage(provider);
+      case 'duplicate':
+        _duplicateCurrentPage(provider);
+      case 'delete':
+        await _deleteCurrentPage(provider, isDark);
+      case 'hide':
+        _togglePageHidden(provider);
+      case 'all':
+        await _captureCurrentPageThumb(provider);
+        if (!mounted) return;
+        _showPagesSheet(context, provider, isDark);
+    }
+  }
+
+  /// Floating pill on top of the page: add / delete / more.
+  Widget _buildPagePill(EditorProvider provider, bool isDark) {
+    if (!_pageBarOpen ||
+        provider.selectedItemId != null ||
+        provider.multiSelectMode) {
+      return const SizedBox.shrink();
+    }
+    final fg = isDark ? Colors.white : Colors.black;
+    Widget button(IconData icon, String tooltip, VoidCallback onTap) =>
+        IconButton(
+          tooltip: tooltip,
+          onPressed: onTap,
+          icon: Icon(icon, color: fg, size: 22),
+        );
+    return Material(
+      color: isDark ? const Color(0xFF2A2C32) : Colors.white,
+      elevation: 4,
+      borderRadius: BorderRadius.circular(30),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 6),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            button(
+              Icons.note_add_outlined,
+              'Add page',
+              () => _addNewPage(provider),
+            ),
+            button(
+              Icons.delete_outline_rounded,
+              'Delete page',
+              () => _deleteCurrentPage(provider, isDark),
+            ),
+            button(
+              Icons.more_horiz_rounded,
+              'Page options',
+              () => _showPageMenuSheet(provider, isDark),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Slider dots under the page. Active page = long dot.
+  Widget _buildPageDots(EditorProvider provider, bool isDark) {
+    if (provider.pageCount <= 1) return const SizedBox.shrink();
+    final on = isDark ? Colors.white : const Color(0xFF6B7280);
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        for (var i = 0; i < provider.pageCount; i++)
+          Flexible(
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => _goToPage(provider, i),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 4,
+                  vertical: 8,
+                ),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 200),
+                  width: i == provider.currentPageIndex ? 20 : 8,
+                  height: 8,
+                  decoration: BoxDecoration(
+                    color: i == provider.currentPageIndex
+                        ? on
+                        : on.withAlpha(
+                            provider.isPageHidden(provider.pageIdAt(i))
+                                ? 30
+                                : 80,
+                          ),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
   }
 
   String? _lastSavedProjectContent;
@@ -5713,6 +6167,7 @@ _backgroundTab(
     GestureBinding.instance.pointerRouter.removeGlobalRoute(_trackFingers);
     _ai.dispose();
     _touching.dispose();
+    _swipe.dispose();
     SubscriptionRefresh.instance.removeListener(_onSubscriptionChangedInEditor);
     _projectSaveTimer?.cancel();
 
@@ -7017,7 +7472,27 @@ _backgroundTab(
         ),
         child: Stack(
         children: [
-          _zoomViewport(
+          _PageSlideIn(
+            pageId: provider.pageIdAt(provider.currentPageIndex),
+            direction: _pageSlideDir,
+            child: ValueListenableBuilder<({double dx, bool animate})>(
+            valueListenable: _swipe,
+            builder: (context, swipe, child) => AnimatedContainer(
+              duration: swipe.animate
+                  ? const Duration(milliseconds: 200)
+                  : Duration.zero,
+              curve: Curves.easeOutCubic,
+              transform: Matrix4.translationValues(swipe.dx, 0, 0),
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  _buildNeighbourPage(provider, -1),
+                  Positioned.fill(child: child!),
+                  _buildNeighbourPage(provider, 1),
+                ],
+              ),
+            ),
+            child: _zoomViewport(
             aspectRatio: aspectRatio,
             canvasSize: canvasSize,
             overlayBuilder: (sx, sy, origin) => Positioned.fill(
@@ -7075,15 +7550,44 @@ _backgroundTab(
 
                       return Listener(
                         behavior: HitTestBehavior.translucent,
+                        onPointerCancel: (_) {
+                          _canvasPointers = 0;
+                          _canvasMultiTouch = false;
+                          _tapDownPos = null;
+                          _cancelSwipe();
+                        },
                         onPointerDown: (e) {
+                          _canvasPointers++;
+                          if (_canvasPointers > 1) {
+                            _canvasMultiTouch = true;
+                            _cancelSwipe();
+                          } else {
+                            _swipeStart = e.position;
+                          }
                           _tapDownPos = e.localPosition;
                           _tapDownMs = DateTime.now().millisecondsSinceEpoch;
                           _tapSelectedByCanvas = false;
                         },
+                        onPointerMove: (e) =>
+                            _updateSwipe(provider, e.position),
                         onPointerUp: (e) {
                           final down = _tapDownPos;
                           _tapDownPos = null;
+                          final multiTouch = _canvasMultiTouch;
+                          if (_canvasPointers > 0) _canvasPointers--;
+                          if (_canvasPointers == 0) _canvasMultiTouch = false;
                           if (down == null) return;
+                          final idle =
+                              !multiTouch &&
+                              provider.selectedItemId == null &&
+                              !provider.multiSelectMode &&
+                              _canvasZoom <= 1.01;
+                          // Swipe = next / previous page.
+                          if (_swiping) {
+                            _endSwipe(provider, e.position);
+                            return;
+                          }
+                          _swipeStart = null;
                           final quick =
                               DateTime.now().millisecondsSinceEpoch -
                                   _tapDownMs <
@@ -7098,7 +7602,16 @@ _backgroundTab(
                           );
                           _lastTapCanvasPos = dbgPt;
                           final id = _pickItemAt(provider, dbgPt);
-                          if (id == null) return;
+                          if (id == null) {
+                            // Blank page tap = show / hide the page pill.
+                            if (idle) {
+                              setState(() => _pageBarOpen = !_pageBarOpen);
+                            }
+                            return;
+                          }
+                          if (_pageBarOpen) {
+                            setState(() => _pageBarOpen = false);
+                          }
                           _tapSelectedByCanvas = true;
                           // Multi-select: a tap toggles the item in the group.
                           if (provider.multiSelectMode) {
@@ -7338,6 +7851,8 @@ _backgroundTab(
               ),
               ),
             ),
+            ),
+          ),
           ),
           // Small non-blocking save indicator. It lives above the canvas, not
           // inside the bottom toolbar.
@@ -7347,6 +7862,30 @@ _backgroundTab(
             child: IgnorePointer(child: saveIndicator),
           ),
           _buildZoomControls(provider, isDark),
+          Positioned(
+            left: 60,
+            right: 60,
+            bottom: 2,
+            child: _buildPageDots(provider, isDark),
+          ),
+          Positioned(
+            left: 0,
+            right: 0,
+            top: 8,
+            child: Center(child: _buildPagePill(provider, isDark)),
+          ),
+          if (provider.isPageHidden(
+            provider.pageIdAt(provider.currentPageIndex),
+          ))
+            Positioned(
+              left: 12,
+              top: 12,
+              child: ActionChip(
+                avatar: const Icon(Icons.visibility_off_outlined, size: 16),
+                label: const Text('Hidden · Tap to show'),
+                onPressed: () => _togglePageHidden(provider),
+              ),
+            ),
         ],
       ),
       ),
@@ -8298,21 +8837,11 @@ _backgroundTab(
             ),
             // Long press copies the current page.
             GestureDetector(
-              onLongPress: () {
-                provider.copyCurrentPage();
-                _toast(
-                  'Page copied. Go to another page and paste.',
-                  ToastType.success,
-                );
-              },
+              onLongPress: () => _copyPage(provider),
               child: _bottomTool(
-                Image.asset('assets/images/duplicate.png', color: Colors.white),
+                Icons.auto_stories_outlined,
                 'PAGES',
-                () async {
-                  await _captureCurrentPageThumb(provider);
-                  if (!mounted) return;
-                  _showPagesSheet(this.context, provider, isDark);
-                },
+                () => _showPageMenuSheet(provider, isDark),
               ),
             ),
             _bottomTool(
@@ -14718,7 +15247,13 @@ _backgroundTab(
   /// Returns true (and shows the unlock dialog) when the download must stop:
   /// a locked template, or a blank design without an active subscription.
   Future<bool> _blockIfLocked(BuildContext context) async {
-    final provider = context.read<EditorProvider>();
+    // A hidden page is never downloaded / exported.
+    final editor = context.read<EditorProvider>();
+    if (editor.isPageHidden(editor.pageIdAt(editor.currentPageIndex))) {
+      _toast('This page is hidden. Show it to download.', ToastType.info);
+      return true;
+    }
+    final provider = editor;
 
     // Looks locked? Ask the API again first: the user may have just bought
     // a plan, and the cached value is old.
@@ -15625,10 +16160,15 @@ _backgroundTab(
                             clipBehavior: Clip.antiAlias,
                             child: thumb == null
                                 ? null
-                                : Image.memory(
-                                    thumb,
-                                    fit: BoxFit.cover,
-                                    gaplessPlayback: true,
+                                : Opacity(
+                                    opacity: provider.isPageHidden(id)
+                                        ? 0.35
+                                        : 1,
+                                    child: Image.memory(
+                                      thumb,
+                                      fit: BoxFit.cover,
+                                      gaplessPlayback: true,
+                                    ),
                                   ),
                           ),
                           const SizedBox(width: 12),
@@ -15645,6 +16185,30 @@ _backgroundTab(
                             ),
                           ),
                           // Per-page actions.
+                          IconButton(
+                            tooltip: provider.isPageHidden(id)
+                                ? 'Show page'
+                                : 'Hide page',
+                            visualDensity: VisualDensity.compact,
+                            padding: EdgeInsets.zero,
+                            constraints: const BoxConstraints(
+                              minWidth: 36,
+                              minHeight: 36,
+                            ),
+                            iconSize: 20,
+                            onPressed: () {
+                              provider.togglePageHidden(id);
+                              setState(() {});
+                              setModalState(() {});
+                              _saveProjectNow(force: true);
+                            },
+                            icon: Icon(
+                              provider.isPageHidden(id)
+                                  ? Icons.visibility_off_outlined
+                                  : Icons.visibility_outlined,
+                              color: Colors.grey,
+                            ),
+                          ),
                           IconButton(
                             tooltip: 'Duplicate page',
                             visualDensity: VisualDensity.compact,
@@ -18623,6 +19187,59 @@ class _ProjectNameDialogState extends State<_ProjectNameDialog> {
           child: const Text('Save'),
         ),
       ],
+    );
+  }
+}
+
+/// Slides the canvas in when the page changes (the canvas is not rebuilt).
+class _PageSlideIn extends StatefulWidget {
+  const _PageSlideIn({
+    required this.pageId,
+    required this.direction,
+    required this.child,
+  });
+
+  final Object pageId;
+  final int direction;
+  final Widget child;
+
+  @override
+  State<_PageSlideIn> createState() => _PageSlideInState();
+}
+
+class _PageSlideInState extends State<_PageSlideIn>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 260),
+    value: 1,
+  );
+
+  @override
+  void didUpdateWidget(_PageSlideIn oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.pageId != widget.pageId) _controller.forward(from: 0);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _controller,
+      child: widget.child,
+      builder: (context, child) => FractionalTranslation(
+        translation: Offset(
+          widget.direction *
+              (1 - Curves.easeOutCubic.transform(_controller.value)),
+          0,
+        ),
+        child: child,
+      ),
     );
   }
 }
