@@ -6,6 +6,7 @@ import 'package:mmb_app/component/ai_app_bar.dart';
 import 'package:mmb_app/component/app_toast.dart';
 import 'package:mmb_app/component/custom_widget.dart';
 import 'package:mmb_app/global/native_picker.dart';
+import 'package:mmb_app/network/provider/custom_theme_provider.dart';
 import 'package:mmb_app/ui/screens/widget/ai_credit_gate.dart';
 import 'package:mmb_app/ui/screens/widget/ai_fab.dart';
 import 'package:mmb_app/utils/theme/app.colors.dart';
@@ -1007,33 +1008,116 @@ class _AiRemoveBgScreenState extends State<AiRemoveBgScreen> with AiThemeColors<
     }
   }
 
+  /// Same look as the template editor's Media sheet: CAMERA and GALLERY tiles.
   void _showImagePicker(BuildContext context, AiHubProvider provider) {
+    final isDark = context.read<CustomThemeProvider>().isDarkMode;
+
     showModalBottomSheet<void>(
       context: context,
+      backgroundColor: Colors.transparent,
       builder: (sheetContext) {
-        return SafeArea(
-          child: Wrap(
-            children: [
-              ListTile(
-                leading: const Icon(Icons.photo_library),
-                title: const AppText('Choose from gallery'),
-                onTap: () {
-                  Navigator.pop(sheetContext);
-                  provider.pickBackgroundImage();
-                },
+        void pick(VoidCallback action) {
+          Navigator.pop(sheetContext);
+          action();
+        }
+
+        return Container(
+          width: double.infinity,
+          decoration: BoxDecoration(
+            color: isDark ? const Color(0xFF17191E) : Colors.white,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+          ),
+          child: SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 20),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: AppText(
+                          'Media',
+                          style: TextStyle(
+                            fontSize: AppFontSize.fontSize18,
+                            fontWeight: FontWeight.w600,
+                            color: isDark ? Colors.white : Colors.black87,
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        onPressed: () => Navigator.pop(sheetContext),
+                        icon: Icon(
+                          Icons.close,
+                          color: isDark ? Colors.white : Colors.black87,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      _mediaTile(
+                        isDark,
+                        Icons.camera_alt,
+                        'CAMERA',
+                            () => pick(
+                              () => provider.pickBackgroundImage(
+                            source: ImageSource.camera,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      _mediaTile(
+                        isDark,
+                        Icons.photo_library,
+                        'GALLERY',
+                            () => pick(() => provider.pickBackgroundImage()),
+                      ),
+                    ],
+                  ),
+                ],
               ),
-              ListTile(
-                leading: const Icon(Icons.camera_alt),
-                title: const AppText('Take a photo'),
-                onTap: () {
-                  Navigator.pop(sheetContext);
-                  provider.pickBackgroundImage(source: ImageSource.camera);
-                },
-              ),
-            ],
+            ),
           ),
         );
       },
+    );
+  }
+
+  Widget _mediaTile(
+      bool isDark,
+      IconData icon,
+      String title,
+      VoidCallback onTap,
+      ) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        width: 95,
+        height: 95,
+        decoration: BoxDecoration(
+          color: isDark ? const Color(0xFF2A1A1C) : const Color(0xFFFFECEE),
+          borderRadius: BorderRadius.circular(16),
+        ),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(icon, color: Colors.red, size: 28),
+            const SizedBox(height: 6),
+            AppText(
+              title,
+              style: TextStyle(
+                color: Colors.red,
+                fontSize: AppFontSize.fontSize10,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
