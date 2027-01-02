@@ -1522,6 +1522,8 @@ class _EditorViewState extends State<EditorView> {
     animate: false,
   ));
   Offset? _swipeStart;
+  int? _swipePointer;
+  int _swipeStartMs = 0;
   bool _swiping = false;
 
   /// True while the page is sliding to its place after the finger lifts.
@@ -1535,6 +1537,19 @@ class _EditorViewState extends State<EditorView> {
       !provider.multiSelectMode &&
       _canvasZoom <= 1.01;
 
+  /// Swipe is tracked on the whole editor area (page AND the grey space
+  /// around it), by the first finger only.
+  void _swipeDown(PointerDownEvent e) {
+    if (_swipePointer != null) {
+      // second finger = pinch zoom, not a page swipe
+      _cancelSwipe();
+      return;
+    }
+    _swipePointer = e.pointer;
+    _swipeStart = e.position;
+    _swipeStartMs = DateTime.now().millisecondsSinceEpoch;
+  }
+
   void _cancelSwipe() {
     _swipeStart = null;
     if (!_swiping) return;
@@ -1544,7 +1559,7 @@ class _EditorViewState extends State<EditorView> {
 
   void _updateSwipe(EditorProvider provider, Offset position) {
     final start = _swipeStart;
-    if (start == null || _canvasMultiTouch || !_canSwipePages(provider)) return;
+    if (start == null || !_canSwipePages(provider)) return;
     var dx = position.dx - start.dx;
     if (!_swiping) {
       final dy = position.dy - start.dy;
@@ -1572,7 +1587,7 @@ class _EditorViewState extends State<EditorView> {
     _swiping = false;
     if (start == null || !wasSwiping) return;
     final dx = position.dx - start.dx;
-    final quick = DateTime.now().millisecondsSinceEpoch - _tapDownMs < 300;
+    final quick = DateTime.now().millisecondsSinceEpoch - _swipeStartMs < 300;
     final far = dx.abs() > MediaQuery.sizeOf(context).width * 0.22;
     final next = provider.currentPageIndex + (dx < 0 ? 1 : -1);
     if (!((far || (quick && dx.abs() > 40)) &&
@@ -7026,9 +7041,26 @@ _backgroundTab(
           },
           child: Listener(
             behavior: HitTestBehavior.translucent,
-            onPointerDown: _dtDown,
-            onPointerUp: _dtUp,
-            onPointerCancel: _dtCancel,
+            onPointerDown: (e) {
+              _dtDown(e);
+              _swipeDown(e);
+            },
+            onPointerMove: (e) {
+              if (e.pointer != _swipePointer) return;
+              _updateSwipe(context.read<EditorProvider>(), e.position);
+            },
+            onPointerUp: (e) {
+              _dtUp(e);
+              if (e.pointer != _swipePointer) return;
+              _swipePointer = null;
+              _endSwipe(context.read<EditorProvider>(), e.position);
+            },
+            onPointerCancel: (e) {
+              _dtCancel(e);
+              if (e.pointer != _swipePointer) return;
+              _swipePointer = null;
+              _cancelSwipe();
+            },
             child: SizedBox(
               key: _vpKey,
               width: vw,
@@ -7554,22 +7586,14 @@ _backgroundTab(
                           _canvasPointers = 0;
                           _canvasMultiTouch = false;
                           _tapDownPos = null;
-                          _cancelSwipe();
                         },
                         onPointerDown: (e) {
                           _canvasPointers++;
-                          if (_canvasPointers > 1) {
-                            _canvasMultiTouch = true;
-                            _cancelSwipe();
-                          } else {
-                            _swipeStart = e.position;
-                          }
+                          if (_canvasPointers > 1) _canvasMultiTouch = true;
                           _tapDownPos = e.localPosition;
                           _tapDownMs = DateTime.now().millisecondsSinceEpoch;
                           _tapSelectedByCanvas = false;
                         },
-                        onPointerMove: (e) =>
-                            _updateSwipe(provider, e.position),
                         onPointerUp: (e) {
                           final down = _tapDownPos;
                           _tapDownPos = null;
@@ -7582,12 +7606,9 @@ _backgroundTab(
                               provider.selectedItemId == null &&
                               !provider.multiSelectMode &&
                               _canvasZoom <= 1.01;
-                          // Swipe = next / previous page.
-                          if (_swiping) {
-                            _endSwipe(provider, e.position);
-                            return;
-                          }
-                          _swipeStart = null;
+                          // A swipe is not a tap (the editor area listener
+                          // turns the page).
+                          if (_swiping) return;
                           final quick =
                               DateTime.now().millisecondsSinceEpoch -
                                   _tapDownMs <

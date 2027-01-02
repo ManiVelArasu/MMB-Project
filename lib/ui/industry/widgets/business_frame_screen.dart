@@ -33,7 +33,7 @@ class BusinessFramesScreen extends StatelessWidget {
   final String initialFrameUid;
 
   /// true -> only "My Brand Frames" (frames the user already added / bought):
-  /// no Static / Animated tabs, no category chips. Used by the Profile screen.
+  /// no Static tab, no category chips. Used by the Profile screen.
   final bool myFramesOnly;
 
   const BusinessFramesScreen({
@@ -44,7 +44,7 @@ class BusinessFramesScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Loads static frames on create; animated frames load on first tab tap.
+    // Loads static frames on create.
     return ChangeNotifierProvider(
       create: (_) => BusinessProfileProvider(),
       child: BusinessFramesView(
@@ -185,7 +185,7 @@ class _BusinessFramesViewState extends State<BusinessFramesView> {
     if (_selectedTab == _myFramesTab) {
       provider.loadMyFrames(forceRefresh: true);
     } else {
-      provider.loadFrames(_selectedTab == 0 ? 'static' : 'animated');
+      provider.loadFrames('static');
     }
   }
 
@@ -329,7 +329,7 @@ class _BusinessFramesViewState extends State<BusinessFramesView> {
       _toast('Frame is still loading');
       return false;
     }
-    // owned frame: from any tab (Static / Animated / My Brand Frames)
+    // owned frame: from any tab (Static / My Brand Frames)
     final isOwned =
         _selectedTab == _myFramesTab ||
             '${detail['owned']}' == 'true' ||
@@ -578,8 +578,8 @@ class _BusinessFramesViewState extends State<BusinessFramesView> {
         final contentJson = frameContentJson(detail);
         FrameContent.assetPrefix = frameAssetPrefix(detail);
         FrameContent.frameUid = (detail?['uid'] ?? '').toString();
-        // Only the preview is squared; saving / sharing keep the original json.
-        final parsed = FrameContent.parse(_fitToSquare(contentJson));
+        // Only the preview is made 9:16; saving / sharing keep the original json.
+        final parsed = FrameContent.parse(_fitToStory(contentJson));
         final vs = detail?['versions'];
         if (vs is List) {
           for (final v in vs) {
@@ -630,8 +630,13 @@ class _BusinessFramesViewState extends State<BusinessFramesView> {
                       detail: detail,
                     ));
 
-        // same size for every frame: height = width
-        final previewHeight = MediaQuery.of(context).size.width - 32.w;
+        // same 9:16 size for every frame. The height is capped so the title,
+        // button and frames list are not pushed far below the screen.
+        final screen = MediaQuery.of(context).size;
+        final previewHeight = ((screen.width - 32.w) * 16 / 9)
+            .clamp(0.0, screen.height * 0.62)
+            .toDouble();
+        final previewWidth = previewHeight * 9 / 16;
 
         final detailImage = detail == null ? '' : frameDetailImageUrl(detail);
         final previewImage = detailImage.isNotEmpty
@@ -662,25 +667,30 @@ class _BusinessFramesViewState extends State<BusinessFramesView> {
                     SizedBox(height: 10.h),
                   ],
 
-                  FramePreview(
-                    height: previewHeight,
-                    hasFrame: activeFrame != null,
-                    imageUrl: previewImage,
-                    content: content,
-                    isLoading: profile.isFrameDetailLoading,
-                    // never drawn on top of the frame image while the frame
-                    // is still loading (it doubled the logo / phone / web)
-                    showLegacyOverlay:
-                    isBranded &&
-                        _form.enabled &&
-                        content == null &&
-                        !profile.isFrameDetailLoading &&
-                        detail != null,
-                    form: _form,
-                    slots: _slots,
-                    logoUrl: logoUrl,
-                    defaultPhone: business.mobileNumber,
-                    defaultEmail: business.email,
+                  Center(
+                    child: SizedBox(
+                      width: previewWidth,
+                      child: FramePreview(
+                        height: previewHeight,
+                        hasFrame: activeFrame != null,
+                        imageUrl: previewImage,
+                        content: content,
+                        isLoading: profile.isFrameDetailLoading,
+                        // never drawn on top of the frame image while the frame
+                        // is still loading (it doubled the logo / phone / web)
+                        showLegacyOverlay:
+                        isBranded &&
+                            _form.enabled &&
+                            content == null &&
+                            !profile.isFrameDetailLoading &&
+                            detail != null,
+                        form: _form,
+                        slots: _slots,
+                        logoUrl: logoUrl,
+                        defaultPhone: business.mobileNumber,
+                        defaultEmail: business.email,
+                      ),
+                    ),
                   ),
                   SizedBox(height: 16.h),
 
@@ -697,7 +707,7 @@ class _BusinessFramesViewState extends State<BusinessFramesView> {
                   ],
                   SizedBox(height: 24.h),
 
-                  // Static / Animated / My Brand Frames tabs are hidden in
+                  // Static / My Brand Frames tabs are hidden in
                   // "my frames only" mode (Profile -> My Brand Frames).
                   if (!widget.myFramesOnly) ...[
                     FrameTabs(selected: _selectedTab, onChanged: _onTabChanged),
@@ -740,9 +750,9 @@ class _BusinessFramesViewState extends State<BusinessFramesView> {
     );
   }
 
-  /// Makes the frame page square without stretching anything: objects in the
+  /// Makes the frame page 9:16 without stretching anything: objects in the
   /// bottom half move with the bottom edge (same rule as the editor).
-  String? _fitToSquare(String? raw) {
+  String? _fitToStory(String? raw) {
     if (raw == null || raw.trim().isEmpty) return raw;
 
     double n(dynamic v, [double d = 0]) =>
@@ -757,9 +767,12 @@ class _BusinessFramesViewState extends State<BusinessFramesView> {
       final page = pages.first as Map;
       final pw = n(page['width']);
       final ph = n(page['height']);
-      if (pw <= 0 || ph <= 0 || (pw - ph).abs() < 0.5) return raw;
+      if (pw <= 0 || ph <= 0) return raw;
 
-      final shift = pw - ph;
+      final target = pw * 16 / 9;
+      if ((target - ph).abs() < 0.5) return raw;
+
+      final shift = target - ph;
       final fabric = page['fabric'];
       final objects = fabric is Map && fabric['objects'] is List
           ? fabric['objects'] as List
@@ -778,7 +791,7 @@ class _BusinessFramesViewState extends State<BusinessFramesView> {
         if (centerY > ph / 2) o['top'] = top + shift;
       }
 
-      page['height'] = pw;
+      page['height'] = target;
       return jsonEncode(root);
     } catch (_) {
       return raw;

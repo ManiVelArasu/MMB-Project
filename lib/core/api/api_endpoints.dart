@@ -113,6 +113,7 @@ class ApiEndpoints {
   static const String access = '/subscriptions/access-pass';
   static const String asset = '/assets';
   static String quota(String quotaId) => '/quota/packs/${quotaId}/purchase';
+  static const String favouriteTemplates = '/users/me/favourites/templates';
   static String favoriteTemplate(String templateId) =>
       '/users/me/favourites/templates/${templateId}';
 

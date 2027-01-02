@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:mmb_app/component/custom_widget.dart';
+import 'package:mmb_app/ui/screens/favourite_templates_screen.dart';
 import 'package:mmb_app/ui/screens/nearme_screen.dart';
 import 'package:mmb_app/ui/screens/widget/legal_web_view_screen.dart';
 import 'package:mmb_app/ui/subscription/seven_days_plan.dart';
@@ -514,6 +515,19 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                   isDark: isDark,
                                   onTap: _openMyPlan,
                                 ),
+                                _buildSettingsTile(
+                                  title: 'Favourites',
+                                  icon: Icons.favorite_border_rounded,
+                                  isDark: isDark,
+                                  onTap: () {
+                                    Navigator.push(
+                                      context,
+                                      MaterialPageRoute(
+                                        builder: (_) => const FavouriteTemplatesScreen(),
+                                      ),
+                                    );
+                                  },
+                                ),
 
                                 _buildSettingsTile(
                                   title: 'Near Me',
@@ -624,6 +638,19 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                   iconAsset: "assets/images/my_plan.png",
                                   isDark: isDark,
                                   onTap: _openMyPlan,
+                                ),
+                                _buildSettingsTile(
+                                  title: 'Favourites',
+                                  icon: Icons.favorite_border_rounded,
+                                  isDark: isDark,
+                                  onTap: () {
+                                    Navigator.push(
+                                      context,
+                                      MaterialPageRoute(
+                                        builder: (_) => const FavouriteTemplatesScreen(),
+                                      ),
+                                    );
+                                  },
                                 ),
                                 _buildSettingsTile(
                                   title: 'Brand Series',

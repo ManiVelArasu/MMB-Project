@@ -7,17 +7,18 @@ import 'frame_helpers.dart';
 import 'frame_images.dart';
 
 // ========================================================================
-// TABS  (Static / Animated / My Brand Frames)
+// TABS  (Static / My Brand Frames)
 // ========================================================================
 
 class FrameTabs extends StatelessWidget {
   const FrameTabs({super.key, required this.selected, required this.onChanged});
 
-  static const _titles = [
-    'Static Frames',
-    'Animated Frames',
-    'My Brand Frames',
-  ];
+  /// Tab index -> title. The screen and the provider use 2 for
+  /// "My Brand Frames", so the indexes are kept as they were.
+  static const _titles = <int, String>{
+    0: 'Static Frames',
+    2: 'My Brand Frames',
+  };
 
   final int selected;
   final ValueChanged<int> onChanged;
@@ -28,12 +29,12 @@ class FrameTabs extends StatelessWidget {
       scrollDirection: Axis.horizontal,
       child: Row(
         children: [
-          for (var i = 0; i < _titles.length; i++) ...[
-            if (i > 0) SizedBox(width: 20.w),
+          for (final tab in _titles.entries) ...[
+            if (tab.key != _titles.keys.first) SizedBox(width: 20.w),
             _TabItem(
-              title: _titles[i],
-              isSelected: selected == i,
-              onTap: () => onChanged(i),
+              title: tab.value,
+              isSelected: selected == tab.key,
+              onTap: () => onChanged(tab.key),
             ),
           ],
         ],
@@ -132,15 +133,15 @@ class FrameCategoryChips extends StatelessWidget {
 
   Widget _buildChip(dynamic category, int index) {
     final title = pick(category, [
-      (c) => c.name,
-      (c) => c.title,
-      (c) => c.label,
+          (c) => c.name,
+          (c) => c.title,
+          (c) => c.label,
     ]);
     final slug = pick(category, [
-      (c) => c.slug,
-      (c) => c.uid,
-      (c) => c.id,
-      (c) => c.name,
+          (c) => c.slug,
+          (c) => c.uid,
+          (c) => c.id,
+          (c) => c.name,
     ]);
     final isSelected = selectedIndex == index;
 

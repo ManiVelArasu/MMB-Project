@@ -2273,7 +2273,7 @@ class _HomeScreenView extends StatelessWidget {
         title: '2000+ Business Templates',
         description: 'Find ready-made templates designed for your industry',
         button: 'BROWSE TEMPLATES',
-        onTap: () => Navigator.pushNamed(context, '/SpecialDaysScreen'),
+        onTap: () => _openBrowse(context, provider, video: false),
         gradient: const [Color(0xFFEEF4FF), Color(0xFFEEEAFF)],
         titleColor: const Color(0xFF8D77FB),
         descriptionColor: const Color(0xFF343434),
